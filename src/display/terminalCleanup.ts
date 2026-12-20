@@ -1,13 +1,12 @@
 /**
  * Terminal cleanup for abrupt exits.
  *
- * @clack/prompts' spinner and taskLog call stdin.setRawMode(true) and hide
- * the cursor via escape sequences. When the process is killed by a signal
- * handler that calls process.exit() directly, clack's own cleanup is
- * bypassed and the terminal is left in raw mode with the cursor hidden.
+ * @clack/prompts' spinner and taskLog call stdin.setRawMode(true) and hide the cursor via escape
+ * sequences. When the process is killed by a signal handler that calls process.exit() directly,
+ * clack's own cleanup is bypassed and the terminal is left in raw mode with the cursor hidden.
  *
- * Registering a process 'exit' listener that restores these guarantees the
- * terminal is always left in a usable state.
+ * Registering a process 'exit' listener that restores these guarantees the terminal is always left
+ * in a usable state.
  */
 
 /** Escape sequence to show the cursor (DECTCEM). */

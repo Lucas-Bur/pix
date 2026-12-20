@@ -1,5 +1,5 @@
 import { Effect, Option } from "effect"
-import { Command, Flag } from "effect/unstable/cli"
+import { Command, Flag } from "effect/cli"
 
 import { runIndex } from "../application/run-index.js"
 import type { IndexRequest, IndexResponse } from "../domain/index.js"
@@ -50,39 +50,40 @@ const emitIndexResult = (d: typeof Display.Service, result: IndexResponse): Effe
   })
 
 const indexCommandConfig = {
-  batchSize: Flag.integer("batch-size").pipe(
+  batchSize: Flag.Int("batch-size").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withAlias("b"),
     Flag.withMetavar("COUNT"),
     Flag.withDescription("Number of chunks embedded in one batch"),
     Flag.optional,
   ),
-  chunkTokens: Flag.integer("chunk-tokens").pipe(
+  chunkTokens: Flag.Int("chunk-tokens").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withAlias("t"),
     Flag.withMetavar("TOKENS"),
     Flag.withDescription("Maximum composite tokens in one source chunk"),
     Flag.optional,
   ),
-  chunkConcurrency: Flag.integer("chunk-concurrency").pipe(
+  chunkConcurrency: Flag.Int("chunk-concurrency").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withAlias("c"),
     Flag.withMetavar("COUNT"),
     Flag.withDescription("Maximum chunks processed concurrently"),
     Flag.optional,
   ),
-  skipExtension: Flag.string("skip-extension").pipe(
+  skipExtension: Flag.String("skip-extension").pipe(
     Flag.withAlias("s"),
     Flag.withMetavar("EXTENSION"),
     Flag.withDescription("File extension to skip, including its leading dot; may be repeated"),
     Flag.atLeast(0),
   ),
-  ignorePath: Flag.string("ignore-path").pipe(
+  ignorePath: Flag.String("ignore-path").pipe(
     Flag.withMetavar("PATTERN"),
     Flag.withDescription("Exclude a gitignore-style path pattern; may be repeated"),
     Flag.atLeast(0),
   ),
-  ignoreGitignore: Flag.boolean("ignore-gitignore").pipe(
+  ignoreGitignore: Flag.Boolean("ignore-gitignore").pipe(
+    Flag.withDefault(false),
     Flag.withDescription("Index files even when excluded by .gitignore or .git/info/exclude"),
   ),
 }

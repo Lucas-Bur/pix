@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { CliError, Command } from "effect/unstable/cli"
+import { CliError, Command } from "effect/cli"
 
 import { ClearEmbeddingCache } from "../application/clear-embedding-cache.js"
 import { Display } from "../domain/ports.js"

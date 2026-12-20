@@ -1,5 +1,5 @@
 import { Effect, Layer } from "effect"
-import { Command } from "effect/unstable/cli"
+import { Command } from "effect/cli"
 
 /** CLI command that runs the host-managed MCP stdio server until stdin closes. */
 export const mcpCommand = Command.make("mcp", {}, () =>

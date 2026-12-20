@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { CliError, Command } from "effect/unstable/cli"
+import { CliError, Command } from "effect/cli"
 
 import type { Config } from "../domain/config.js"
 import type { EmbeddingDtype } from "../domain/dtype.js"

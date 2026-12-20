@@ -10,6 +10,8 @@ Lightweight local semantic project indexer. Zero external services, 100% local a
 
 ## Quick Start
 
+Requires Node.js 22.19 or later.
+
 ```bash
 npm install --save-dev @lucas-bur/pix
 pix init
@@ -56,10 +58,13 @@ a global `.pix/config.json` setting.
 The installed `pix` executable includes a local MCP server. An MCP host starts `pix mcp` as a child
 process, communicates over stdio, and stops it by closing stdin. The server uses the host's working
 directory, refreshes that project's index before each query, and does not run as a detached daemon.
+The host must support MCP `2026-07-28`. Requests carry their own protocol and client metadata,
+and clients can discover tools without an initialization handshake.
 
 The server exposes `query`, `status`, `index`, `alias_list`, `alias_add`, `alias_remove`, and
 `alias_run`. Queries through saved aliases share the same retrieval options as the CLI. Reset, cache clearing,
 initialization, and config healing are intentionally not exposed through MCP.
+The `alias_list` tool returns structured content as `{ "aliases": [...] }`.
 
 After installing pix globally, add it to any MCP client. All clients use the same stdio shape — just the config file location differs.
 

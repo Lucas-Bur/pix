@@ -1,4 +1,4 @@
-import { CliConfig, GlobalFlag } from "effect/unstable/cli"
+import { CliConfig, GlobalFlag } from "effect/cli"
 
 /** Effect CLI runner configuration exposed by pix. */
 export const PixCliConfig = CliConfig.make({

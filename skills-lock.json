@@ -25,18 +25,6 @@
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
       "computedHash": "f54e391ce6cc28052af46840e3ef8519fd5e746331255510574f0270153186db"
     },
-    "effect-ts": {
-      "source": "Effect-TS/skills",
-      "sourceType": "github",
-      "skillPath": "skills/effect-ts/SKILL.md",
-      "computedHash": "bb916f6d9c9b3fe8e30fd486f3c1b174a888177c4a3f7d665e1b6c71ba7bdeb7"
-    },
-    "effect-v3-to-v4": {
-      "source": "Effect-TS/skills",
-      "sourceType": "github",
-      "skillPath": "skills/effect-v3-to-v4/SKILL.md",
-      "computedHash": "c62e6a576a3e41dd15e800adf59fd2c6d558c8b9c746a0139bd0feb52dc5057a"
-    },
     "grill-with-docs": {
       "source": "mattpocock/skills",
       "sourceType": "github",

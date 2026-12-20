@@ -1,5 +1,5 @@
 import { Effect, Option } from "effect"
-import { Command, Flag } from "effect/unstable/cli"
+import { Command, Flag } from "effect/cli"
 
 import { InitProject } from "../application/init-project.js"
 import { MODEL_REGISTRY } from "../domain/models.js"
@@ -10,7 +10,7 @@ import { reportError } from "../lib/errors/error-format.js"
 export const initCommand = Command.make(
   "init",
   {
-    model: Flag.choice("model", Object.keys(MODEL_REGISTRY)).pipe(
+    model: Flag.Literals("model", Object.keys(MODEL_REGISTRY)).pipe(
       Flag.withMetavar("MODEL"),
       Flag.withDescription("Dense embedding model to configure without an interactive prompt"),
       Flag.optional,

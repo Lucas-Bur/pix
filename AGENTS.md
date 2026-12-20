@@ -58,16 +58,13 @@ Fallow audit are non-blocking reporting steps.
 
 ## Effect-TS Guidelines
 
-When working with code that imports from `effect`, **invoke the `/effect-ts` skill** before starting implementation.
-
 Follow the coding standards in `@docs/rules/coding-standards.md` for Effect-TS patterns, TypeScript rules, and TDD process.
 
 ### Learning More About Effect
 
 Before writing Effect code, read `node_modules/effect/AGENTS.md` completely when the installed
-Effect version provides it, and follow its linked guidance. If it is absent, use the installed source
-under `node_modules/effect/src` together with this repository's rules. For v3-to-v4 migration lookups
-and upstream history, use the validated canonical checkout at `.repos/effect` and its `MIGRATION.md`.
+Effect version provides it, and follow its linked guidance. Use `node_modules/effect/src` to check
+APIs against the installed version.
 
 ### Stream Safety
 

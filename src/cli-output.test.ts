@@ -1,6 +1,6 @@
 import { it, expect } from "@effect/vitest"
 import { Effect } from "effect"
-import { Command } from "effect/unstable/cli"
+import { Command } from "effect/cli"
 import { vi } from "vitest"
 
 import { runCommand } from "../tests/test-utils/command.js"

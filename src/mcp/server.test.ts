@@ -1,13 +1,24 @@
 import { expect, it } from "@effect/vitest"
-import { Cause, Effect, Exit, Fiber, Layer, Queue, Ref, Sink, Stream } from "effect"
+import {
+  Cause,
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Queue,
+  Ref,
+  Schema,
+  Sink,
+  Stream,
+} from "effect"
+import * as McpClient from "effect/ai/McpClient"
+import * as McpProtocol from "effect/ai/McpProtocol"
+import * as McpSchema from "effect/ai/McpSchema"
+import * as McpServer from "effect/ai/McpServer"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import * as HttpRouter from "effect/http/HttpRouter"
 import * as Stdio from "effect/Stdio"
-import * as McpProtocol from "effect/unstable/ai/McpProtocol"
-import * as McpSchema from "effect/unstable/ai/McpSchema"
-import * as McpServer from "effect/unstable/ai/McpServer"
-import * as FetchHttpClient from "effect/unstable/http/FetchHttpClient"
-import * as HttpRouter from "effect/unstable/http/HttpRouter"
-import { RpcSerialization } from "effect/unstable/rpc"
-import * as RpcClient from "effect/unstable/rpc/RpcClient"
 
 import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
@@ -29,50 +40,42 @@ const makeTestClient = <E>(
   applicationLayer: Layer.Layer<IndexProject | QueryProject | GetStatus | QueryAliasStore, E>,
 ) =>
   Effect.gen(function* () {
-    const serverLayer = PixMcpToolsLive.pipe(
-      Layer.provide(
-        McpServer.layerHttp({
-          name: "pix",
-          version: "test",
-          path: "/mcp",
-          protocols: [McpProtocol.v2025_06_18],
-        }),
-      ),
-      Layer.provide(applicationLayer),
-    )
+    const serverLayer = McpServer.layerHttp({
+      name: "pix",
+      version: "test",
+      path: "/mcp",
+      protocols: [McpProtocol.v2026_07_28],
+      registrations: PixMcpToolsLive,
+    }).pipe(Layer.provide(applicationLayer))
     const { dispose, handler } = HttpRouter.toWebHandler(serverLayer, { disableLogger: true })
     yield* Effect.addFinalizer(() => Effect.promise(dispose))
 
-    let sessionId: string | null = null
-    const customFetch: typeof fetch = (input, init) => {
-      const request = input instanceof Request ? input : new Request(input, init)
-      request.headers.set("Accept", "application/json, text/event-stream")
-      request.headers.set("MCP-Protocol-Version", "2025-06-18")
-      if (sessionId !== null) request.headers.set("Mcp-Session-Id", sessionId)
-      return handler(request).then((response) => {
-        sessionId = response.headers.get("Mcp-Session-Id") ?? sessionId
-        return response
-      })
-    }
-    const clientLayer = RpcClient.layerProtocolHttp({ url: "http://localhost/mcp" }).pipe(
-      Layer.provideMerge(Layer.merge(FetchHttpClient.layer, RpcSerialization.layerJsonRpc())),
-      Layer.provide(Layer.succeed(FetchHttpClient.Fetch, customFetch)),
+    const fetchInProcess: typeof fetch = (input, init) => handler(new Request(input, init))
+    const clientLayer = McpClient.layerHttp({
+      name: "pix-test",
+      version: "1.0.0",
+      url: "http://localhost/mcp",
+      protocol: McpProtocol.v2026_07_28,
+    }).pipe(
+      Layer.provide(FetchHttpClient.layer),
+      Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchInProcess)),
     )
-    const client = yield* RpcClient.make(McpSchema.ClientRpcs).pipe(Effect.provide(clientLayer))
-    yield* client.initialize({
-      protocolVersion: "2025-06-18",
-      capabilities: {},
-      clientInfo: { name: "pix-test", version: "1.0.0" },
-    })
-    return client
+    const client = Context.get(yield* Layer.build(clientLayer), McpClient.McpClient)
+    const tools = yield* client.listTools()
+    return {
+      tools,
+      callTool: ({ name, arguments: args }: typeof McpSchema.CallTool.payloadSchema.Type) => {
+        const tool = tools.find((tool) => tool.name === name)
+        if (tool === undefined) return Effect.die(new Error(`Missing MCP tool: ${name}`))
+        return client.callTool({ tool, arguments: args })
+      },
+    }
   })
 
-it.effect("the MCP server initializes and exposes the shared query tool", () =>
+it.effect("the MCP server exposes the shared query tool through stateless discovery", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const tools = yield* client["tools/list"](undefined)
-
-    expect(tools.tools.map((tool) => tool.name)).toEqual([
+    expect(client.tools.map((tool) => tool.name)).toEqual([
       "query",
       "status",
       "index",
@@ -87,8 +90,7 @@ it.effect("the MCP server initializes and exposes the shared query tool", () =>
 it.effect("the MCP query tool publishes guidance and parameter descriptions", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const tools = yield* client["tools/list"](undefined)
-    const queryTool = tools.tools.find((tool) => tool.name === "query")
+    const queryTool = client.tools.find((tool) => tool.name === "query")
 
     expect(queryTool?.description).toContain("Semantic discovery search")
     expect(queryTool?.description).toContain("noContent=true")
@@ -120,7 +122,7 @@ it.effect("the MCP query tool publishes guidance and parameter descriptions", ()
 it.effect("the MCP query tool returns the shared structured response", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const response = yield* client["tools/call"]({
+    const response = yield* client.callTool({
       name: "query",
       arguments: { queryText: "test", top: 1, noContent: true },
     })
@@ -136,21 +138,22 @@ it.effect("the MCP query tool returns the shared structured response", () =>
 it.effect("the MCP query tool reports invalid shared request parameters", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const exit = yield* Effect.exit(
-      client["tools/call"]({
-        name: "query",
-        arguments: { top: 1 },
-      }),
-    )
+    const response = yield* client.callTool({
+      name: "query",
+      arguments: { top: 1 },
+    })
 
-    expect(Exit.isFailure(exit)).toBe(true)
+    expect(response.isError).toBe(true)
+    expect(response.content).toEqual([
+      expect.objectContaining({ type: "text", text: expect.stringContaining("queryText") }),
+    ])
   }),
 )
 
 it.effect("the MCP status tool returns structured index metadata", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const response = yield* client["tools/call"]({ name: "status", arguments: {} })
+    const response = yield* client.callTool({ name: "status", arguments: {} })
 
     expect(response.isError).not.toBe(true)
     expect(response.structuredContent).toMatchObject({
@@ -164,7 +167,7 @@ it.effect("the MCP status tool returns structured index metadata", () =>
 it.effect("the MCP index tool returns the shared structured refresh result", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const response = yield* client["tools/call"]({ name: "index", arguments: {} })
+    const response = yield* client.callTool({ name: "index", arguments: {} })
 
     expect(response.isError).not.toBe(true)
     expect(response.structuredContent).toMatchObject({
@@ -178,21 +181,23 @@ it.effect("the MCP index tool returns the shared structured refresh result", () 
 it.effect("the MCP alias_list tool returns saved aliases", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const response = yield* client["tools/call"]({ name: "alias_list", arguments: {} })
+    const response = yield* client.callTool({ name: "alias_list", arguments: {} })
 
     expect(response.isError).not.toBe(true)
-    expect(response.structuredContent).toEqual([{ name: "docs", queryText: "test", options: {} }])
+    expect(response.structuredContent).toEqual({
+      aliases: [{ name: "docs", queryText: "test", options: {} }],
+    })
   }),
 )
 
 it.effect("the MCP alias_add tool persists a shared query request", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const added = yield* client["tools/call"]({
+    const added = yield* client.callTool({
       name: "alias_add",
       arguments: { name: "architecture", queryText: "hexagonal ports", top: 3 },
     })
-    const listed = yield* client["tools/call"]({ name: "alias_list", arguments: {} })
+    const listed = yield* client.callTool({ name: "alias_list", arguments: {} })
 
     expect(added.isError).not.toBe(true)
     expect(added.structuredContent).toEqual({
@@ -200,32 +205,34 @@ it.effect("the MCP alias_add tool persists a shared query request", () =>
       queryText: "hexagonal ports",
       options: { top: 3 },
     })
-    expect(listed.structuredContent).toEqual([
-      { name: "architecture", queryText: "hexagonal ports", options: { top: 3 } },
-      { name: "docs", queryText: "test", options: {} },
-    ])
+    expect(listed.structuredContent).toEqual({
+      aliases: [
+        { name: "architecture", queryText: "hexagonal ports", options: { top: 3 } },
+        { name: "docs", queryText: "test", options: {} },
+      ],
+    })
   }),
 )
 
 it.effect("the MCP alias_remove tool removes a saved alias", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const removed = yield* client["tools/call"]({
+    const removed = yield* client.callTool({
       name: "alias_remove",
       arguments: { name: "docs" },
     })
-    const listed = yield* client["tools/call"]({ name: "alias_list", arguments: {} })
+    const listed = yield* client.callTool({ name: "alias_list", arguments: {} })
 
     expect(removed.isError).not.toBe(true)
     expect(removed.structuredContent).toEqual({ removed: "docs" })
-    expect(listed.structuredContent).toEqual([])
+    expect(listed.structuredContent).toEqual({ aliases: [] })
   }),
 )
 
 it.effect("the MCP alias_run tool executes the saved query with shared overrides", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const response = yield* client["tools/call"]({
+    const response = yield* client.callTool({
       name: "alias_run",
       arguments: { aliasName: "docs", top: 1, noContent: true },
     })
@@ -238,7 +245,7 @@ it.effect("the MCP alias_run tool executes the saved query with shared overrides
   }),
 )
 
-it.effect("the stdio MCP server stops when its host closes stdin", () =>
+it.effect("stdio serves the first tool call without a handshake and stops on EOF", () =>
   Effect.gen(function* () {
     const stdin = yield* Queue.make<Uint8Array, Cause.Done<void>>()
     const stdout = yield* Queue.make<string | Uint8Array, Cause.Done<void>>()
@@ -251,6 +258,39 @@ it.effect("the stdio MCP server stops when its host closes stdin", () =>
       Layer.provide(stdioLayer),
     )
     const fiber = yield* Layer.launch(serverLayer).pipe(Effect.forkChild)
+
+    yield* Queue.offer(
+      stdin,
+      new TextEncoder().encode(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "status",
+            arguments: {},
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientInfo": { name: "pix-test", version: "1.0.0" },
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        }) + "\n",
+      ),
+    )
+    const response = yield* Stream.fromQueue(stdout).pipe(
+      Stream.map((chunk) => (typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk)),
+      Stream.decodeText(),
+      Stream.splitLines,
+      Stream.runHead,
+      Effect.flatMap(Effect.fromOption),
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(McpSchema.JsonRpcResponse))),
+      Effect.timeout("2 seconds"),
+    )
+    expect(response).toMatchObject({
+      id: 1,
+      result: { structuredContent: { chunks: 2, files: 2 } },
+    })
 
     yield* Queue.end(stdin)
     const exit = yield* Fiber.await(fiber)
@@ -316,8 +356,8 @@ it.live("the MCP server serializes overlapping query executions", () =>
 
     yield* Effect.all(
       [
-        client["tools/call"]({ name: "query", arguments: { queryText: "first" } }),
-        client["tools/call"]({ name: "query", arguments: { queryText: "second" } }),
+        client.callTool({ name: "query", arguments: { queryText: "first" } }),
+        client.callTool({ name: "query", arguments: { queryText: "second" } }),
       ],
       { concurrency: "unbounded" },
     )

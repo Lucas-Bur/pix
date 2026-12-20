@@ -1,6 +1,6 @@
 import { Effect, Layer, Logger, Schema, Semaphore } from "effect"
-import { McpServer, Tool, Toolkit } from "effect/unstable/ai"
-import * as McpProtocol from "effect/unstable/ai/McpProtocol"
+import { McpServer, Tool, Toolkit } from "effect/ai"
+import * as McpProtocol from "effect/ai/McpProtocol"
 
 import { GetStatus } from "../application/get-status.js"
 import { IndexProject } from "../application/index-project.js"
@@ -26,7 +26,6 @@ const QueryTool = Tool.make("query", {
   parameters: QueryRequestSchema,
   success: QueryResponseSchema,
   failure: Schema.String,
-  dependencies: [IndexProject, QueryProject],
 })
   .annotate(Tool.Title, "Semantic Repository Discovery")
   .annotate(Tool.Readonly, true)
@@ -38,7 +37,6 @@ const StatusTool = Tool.make("status", {
     "Return metadata about the current pix index, including indexed files, chunks, size, and the embedding model. Use this to check whether the repository has an index before searching or refreshing it.",
   success: StatusResultSchema,
   failure: Schema.String,
-  dependencies: [GetStatus],
 })
   .annotate(Tool.Title, "Pix Index Status")
   .annotate(Tool.Readonly, true)
@@ -51,7 +49,6 @@ const IndexTool = Tool.make("index", {
   parameters: IndexRequestSchema,
   success: IndexResponseSchema,
   failure: Schema.String,
-  dependencies: [IndexProject],
 })
   .annotate(Tool.Title, "Refresh Pix Index")
   .annotate(Tool.Idempotent, true)
@@ -61,9 +58,8 @@ const IndexTool = Tool.make("index", {
 const AliasListTool = Tool.make("alias_list", {
   description:
     "List all saved pix query aliases. Use this to discover reusable named searches before constructing a new query.",
-  success: Schema.Array(QueryAliasSchema),
+  success: Schema.Struct({ aliases: Schema.Array(QueryAliasSchema) }),
   failure: Schema.String,
-  dependencies: [QueryAliasStore],
 })
   .annotate(Tool.Title, "List Saved Query Aliases")
   .annotate(Tool.Readonly, true)
@@ -76,7 +72,6 @@ const AliasAddTool = Tool.make("alias_add", {
   parameters: AliasAddRequestSchema,
   success: QueryAliasSchema,
   failure: Schema.String,
-  dependencies: [QueryAliasStore],
 })
   .annotate(Tool.Title, "Save Query Alias")
   .annotate(Tool.Idempotent, true)
@@ -89,7 +84,6 @@ const AliasRemoveTool = Tool.make("alias_remove", {
   parameters: AliasNameRequestSchema,
   success: AliasRemoveResponseSchema,
   failure: Schema.String,
-  dependencies: [QueryAliasStore],
 })
   .annotate(Tool.Title, "Remove Query Alias")
   .annotate(Tool.Destructive, true)
@@ -101,7 +95,6 @@ const AliasRunTool = Tool.make("alias_run", {
   parameters: AliasRunRequestSchema,
   success: QueryResponseSchema,
   failure: Schema.String,
-  dependencies: [QueryAliasStore, IndexProject, QueryProject],
 })
   .annotate(Tool.Title, "Run Saved Query Alias")
   .annotate(Tool.Readonly, true)
@@ -118,30 +111,32 @@ const PixToolkit = Toolkit.make(
   AliasRunTool,
 )
 
-const toToolFailure = <A, E extends { readonly message: string }, R>(
-  effect: Effect.Effect<A, E, R>,
-) => effect.pipe(Effect.mapError((error) => error.message))
-
 const QueryToolHandlersLive = PixToolkit.toLayer(
   Effect.gen(function* () {
+    const application = yield* Effect.context<
+      IndexProject | QueryProject | GetStatus | QueryAliasStore
+    >()
     const querySemaphore = yield* Semaphore.make(1)
+    const runTool = <A, E extends { readonly message: string }>(
+      effect: Effect.Effect<A, E, IndexProject | QueryProject | GetStatus | QueryAliasStore>,
+    ) =>
+      effect.pipe(
+        Effect.provideContext(application),
+        Effect.mapError((error) => error.message),
+      )
     return {
       query: (request: typeof QueryRequestSchema.Type) =>
-        querySemaphore.withPermits(1)(toToolFailure(runQuery(request))),
-      status: () =>
-        Effect.gen(function* () {
-          const getStatus = yield* GetStatus
-          return yield* toToolFailure(getStatus.getStatus)
-        }),
+        querySemaphore.withPermits(1)(runTool(runQuery(request))),
+      status: () => runTool(Effect.flatMap(GetStatus, (getStatus) => getStatus.getStatus)),
       index: (request: typeof IndexRequestSchema.Type) =>
-        querySemaphore.withPermits(1)(toToolFailure(runIndex(request))),
-      alias_list: () => toToolFailure(listAliases),
+        querySemaphore.withPermits(1)(runTool(runIndex(request))),
+      alias_list: () => runTool(Effect.map(listAliases, (aliases) => ({ aliases }))),
       alias_add: (request: typeof AliasAddRequestSchema.Type) =>
-        querySemaphore.withPermits(1)(toToolFailure(addAlias(request))),
+        querySemaphore.withPermits(1)(runTool(addAlias(request))),
       alias_remove: (request: typeof AliasNameRequestSchema.Type) =>
-        querySemaphore.withPermits(1)(toToolFailure(removeAlias(request))),
+        querySemaphore.withPermits(1)(runTool(removeAlias(request))),
       alias_run: (request: typeof AliasRunRequestSchema.Type) =>
-        querySemaphore.withPermits(1)(toToolFailure(runAlias(request))),
+        querySemaphore.withPermits(1)(runTool(runAlias(request))),
     }
   }),
 )
@@ -153,9 +148,10 @@ export const PixMcpToolsLive = McpServer.toolkit(PixToolkit).pipe(
 
 /** Build the stdio MCP layer while leaving application services and `Stdio` injectable. */
 export const pixMcpStdioLayer = (version: string) =>
-  PixMcpToolsLive.pipe(
-    Layer.provide(
-      McpServer.layerStdio({ name: "pix", version, protocols: [McpProtocol.v2025_06_18] }),
-    ),
-    Layer.provide(Layer.succeed(Logger.LogToStderr)(true)),
-  )
+  McpServer.layerStdio({
+    name: "pix",
+    version,
+    protocols: [McpProtocol.v2026_07_28],
+    registrations: PixMcpToolsLive,
+    onStdinEnd: "interrupt",
+  }).pipe(Layer.provide(Layer.succeed(Logger.LogToStderr)(true)))

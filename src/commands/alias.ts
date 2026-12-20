@@ -1,5 +1,5 @@
 import { Effect, Option } from "effect"
-import { Argument, CliError, Command } from "effect/unstable/cli"
+import { Argument, CliError, Command } from "effect/cli"
 
 import { addAlias, getAliasQuery, listAliases, removeAlias } from "../application/query-aliases.js"
 import { Display } from "../domain/ports.js"
@@ -10,7 +10,7 @@ import { executeQuery } from "./execute-query.js"
 import { queryAliasFlags, queryAliasRunFlags } from "./query-options.js"
 
 const aliasRunConfig = {
-  aliasName: Argument.string("name").pipe(
+  aliasName: Argument.String("name").pipe(
     Argument.withSchema(NonEmptyTextSchema),
     Argument.withMetavar("NAME"),
     Argument.withDescription("Saved alias name"),
@@ -28,12 +28,12 @@ const aliasToRow = (alias: QueryAlias): readonly string[] => [
 export const aliasAddCommand = Command.make(
   "add",
   {
-    name: Argument.string("name").pipe(
+    name: Argument.String("name").pipe(
       Argument.withSchema(NonEmptyTextSchema),
       Argument.withMetavar("NAME"),
       Argument.withDescription("Unique alias name"),
     ),
-    queryText: Argument.string("query").pipe(
+    queryText: Argument.String("query").pipe(
       Argument.withSchema(NonEmptyTextSchema),
       Argument.withMetavar("QUERY"),
       Argument.withDescription("Query text saved with the alias"),
@@ -94,7 +94,7 @@ export const aliasListCommand = Command.make("list", {}, () =>
 export const aliasRemoveCommand = Command.make(
   "remove",
   {
-    name: Argument.string("name").pipe(
+    name: Argument.String("name").pipe(
       Argument.withSchema(NonEmptyTextSchema),
       Argument.withMetavar("NAME"),
       Argument.withDescription("Alias name to delete"),

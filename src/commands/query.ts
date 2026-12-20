@@ -1,5 +1,5 @@
 import { Effect, Option } from "effect"
-import { Command } from "effect/unstable/cli"
+import { Command } from "effect/cli"
 
 import { reportError } from "../lib/errors/error-format.js"
 import { executeQuery } from "./execute-query.js"

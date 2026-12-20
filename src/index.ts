@@ -1,6 +1,6 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Effect } from "effect"
-import { CliConfig } from "effect/unstable/cli"
+import { CliConfig } from "effect/cli"
 
 import { PixCliConfig } from "./cli-config.js"
 import { cli } from "./cli.js"
