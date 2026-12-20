@@ -429,6 +429,14 @@ export interface IndexStats {
   readonly byteSize: number
 }
 
+/** Persisted statistics and diagnostics for one index generation. */
+export interface IndexStatus extends IndexStats {
+  readonly model: string
+  readonly lastIndex: number
+  readonly validationErrors: readonly ChunkValidationError[]
+  readonly diagnostics: readonly IndexDiagnostic[]
+}
+
 /** Result of a search operation, including any chunk line validation errors encountered. */
 export interface SearchResponse {
   readonly results: readonly SearchResult[]
@@ -480,12 +488,16 @@ export interface CachedSparseEmbedding {
   readonly vector: SparseVector
 }
 
-/** Committed index data used to plan an incremental refresh. */
-export interface IndexSnapshot extends SearchData {
-  readonly entries: readonly ChunkEntry[]
+/** Contracts and file observations from a single committed index. */
+export interface IndexManifest {
   readonly meta: IndexMeta
   readonly files: readonly FileManifestEntry[]
   readonly sparseContract: SparseContract
+}
+
+/** Committed index data used to plan an incremental refresh. */
+export interface IndexSnapshot extends SearchData, IndexManifest {
+  readonly entries: readonly ChunkEntry[]
   readonly sparseIdf: readonly SparseTerm[]
 }
 
@@ -539,22 +551,14 @@ export class IndexStore extends Context.Service<
     readonly loadSparseEmbeddingCache: Effect.Effect<readonly CachedSparseEmbedding[], StoreError>
     /** Remove both optional embedding caches without touching the committed index. */
     readonly clearEmbeddingCache: Effect.Effect<boolean, StoreError | DiskFullError>
+    /** Return status from the same commit when its manifest matches the scan. */
+    readonly getFreshStatus: (
+      matches: (manifest: IndexManifest) => boolean,
+    ) => Effect.Effect<Option.Option<IndexStatus>, StoreError>
     /** Load the committed snapshot without comparing it to current config. */
     readonly loadIndexSnapshot: Effect.Effect<Option.Option<IndexSnapshot>, StoreError>
     /** Return index statistics: chunk/file counts, model, last index time, etc. */
-    readonly getStatus: Effect.Effect<
-      {
-        chunks: number
-        files: number
-        model: string
-        lastIndex: number
-        totalLines: number
-        byteSize: number
-        validationErrors: readonly ChunkValidationError[]
-        diagnostics: readonly IndexDiagnostic[]
-      },
-      StoreError
-    >
+    readonly getStatus: Effect.Effect<IndexStatus, StoreError>
     /** Delete all index data (chunks + vectors) and return what was freed. */
     readonly reset: Effect.Effect<ResetResult, StoreError | DiskFullError>
   }

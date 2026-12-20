@@ -23,6 +23,8 @@ import {
   type IndexOptions,
   type ScannedFile,
   type IndexSnapshot,
+  type IndexManifest,
+  type IndexStatus,
   type CachedEmbedding,
   type ChunkingOptions,
 } from "../domain/ports.js"
@@ -328,7 +330,15 @@ const make = Effect.gen(function* () {
     readonly start: number
   }
 
-  const prepareIndexContext = (opts: IndexOptions): Effect.Effect<IndexContext, IndexError> =>
+  interface FreshIndex {
+    readonly status: IndexStatus
+    readonly reusedFiles: number
+    readonly start: number
+  }
+
+  const prepareIndexContext = (
+    opts: IndexOptions,
+  ): Effect.Effect<IndexContext | FreshIndex, IndexError> =>
     Effect.gen(function* () {
       const hasConfig = yield* configStore.configExists
       if (!hasConfig) {
@@ -343,21 +353,6 @@ const make = Effect.gen(function* () {
         embedder,
         sparseEmbedder,
       )
-      const snapshot = yield* indexStore.loadIndexSnapshot
-      const sparseContractMatches = Option.match(snapshot, {
-        onNone: () => false,
-        onSome: ({ sparseContract }) =>
-          sparseContractsEqual(sparseContract, sparseEmbedder.contract),
-      })
-      const contractMatches = Option.match(snapshot, {
-        onNone: () => false,
-        onSome: ({ meta, sparseContract }) =>
-          meta.model === config.embedder.model &&
-          meta.dtype === config.embedder.dtype &&
-          meta.dims === dims &&
-          meta.chunkTokens === maxTokens &&
-          sparseContractsEqual(sparseContract, sparseEmbedder.contract),
-      })
       const extensionRegistry = buildExtensionRegistry(eff.skipExtensions)
 
       yield* d.updateInteractive("Scanning source files...")
@@ -369,6 +364,31 @@ const make = Effect.gen(function* () {
         new Set(eff.skipExtensions),
       )
 
+      const start = yield* Clock.currentTimeMillis
+      const matchesContract = ({ meta, sparseContract }: IndexManifest) =>
+        meta.model === config.embedder.model &&
+        meta.dtype === config.embedder.dtype &&
+        meta.dims === dims &&
+        meta.chunkTokens === maxTokens &&
+        sparseContractsEqual(sparseContract, sparseEmbedder.contract)
+
+      const status = yield* indexStore.getFreshStatus((manifest) => {
+        if (!matchesContract(manifest) || manifest.files.length !== knownFiles.length) return false
+        const previous = new Map(manifest.files.map((file) => [file.file, file]))
+        return knownFiles.every((file) => {
+          const old = previous.get(file.path)
+          return old?.mtimeMs === file.mtimeMs && old.size === file.size
+        })
+      })
+      if (Option.isSome(status))
+        return { status: status.value, reusedFiles: knownFiles.length, start }
+
+      // Another writer may have committed since the check. Only reuse data from this snapshot.
+      const snapshot = yield* indexStore.loadIndexSnapshot
+      const contractMatches = Option.isSome(snapshot) && matchesContract(snapshot.value)
+      const sparseContractMatches =
+        Option.isSome(snapshot) &&
+        sparseContractsEqual(snapshot.value.sparseContract, sparseEmbedder.contract)
       const knownPaths = new Set(knownFiles.map((file) => file.path))
       const previousDiagnostics = Option.match(snapshot, {
         onNone: () => [],
@@ -409,7 +429,7 @@ const make = Effect.gen(function* () {
         contractMatches,
         sparseContractMatches,
         dims,
-        start: yield* Clock.currentTimeMillis,
+        start,
       }
     })
 
@@ -770,34 +790,12 @@ const make = Effect.gen(function* () {
       }
     })
 
-  const snapshotIsCurrent = (ctx: IndexContext, phase: Phase1Result): boolean =>
-    Option.match(ctx.snapshot, {
-      onNone: () => false,
-      onSome: (snapshot) => {
-        if (
-          !ctx.contractMatches ||
-          phase.processedFiles > 0 ||
-          snapshot.files.length !== phase.files.length
-        )
-          return false
-        const previous = new Map(snapshot.files.map((file) => [file.file, file]))
-        return phase.files.every((file) => {
-          const old = previous.get(file.file)
-          return (
-            old?.mtimeMs === file.mtimeMs &&
-            old.size === file.size &&
-            old.contentHash === file.contentHash
-          )
-        })
-      },
-    })
-
-  const freshIndexResult = (
-    ctx: IndexContext,
-    phase: Phase1Result,
-  ): Effect.Effect<IndexResult, IndexError> =>
+  const freshIndexResult = ({
+    status,
+    reusedFiles,
+    start,
+  }: FreshIndex): Effect.Effect<IndexResult, IndexError> =>
     Effect.gen(function* () {
-      const status = yield* indexStore.getStatus
       yield* d.log(
         `Index already fresh (${status.files} files, ${status.chunks} chunks)`,
         "success",
@@ -812,29 +810,28 @@ const make = Effect.gen(function* () {
           byteSize: status.byteSize,
           validationErrors: status.validationErrors,
         },
-        durationMs: (yield* Clock.currentTimeMillis) - ctx.start,
+        durationMs: (yield* Clock.currentTimeMillis) - start,
         cacheHits: 0,
         cacheMisses: 0,
-        reusedFiles: phase.reusedFiles,
+        reusedFiles,
         processedFiles: 0,
-        diagnostics: Option.match(ctx.snapshot, {
-          onNone: () => [],
-          onSome: (snapshot) => snapshot.meta.diagnostics,
-        }),
+        diagnostics: status.diagnostics,
       }
     })
 
   const index = (opts: IndexOptions = {}): Effect.Effect<IndexResult, IndexError> =>
     Effect.gen(function* () {
-      const { ctx, phase1 } = yield* d.spinner(
+      const prepared = yield* d.spinner(
         "Checking source files...",
         Effect.gen(function* () {
           const ctx = yield* prepareIndexContext(opts)
+          if ("status" in ctx) return ctx
           const phase1 = yield* scanAndChunkFiles(ctx)
           return { ctx, phase1 }
         }),
       )
-      if (snapshotIsCurrent(ctx, phase1)) return yield* freshIndexResult(ctx, phase1)
+      if ("status" in prepared) return yield* freshIndexResult(prepared)
+      const { ctx, phase1 } = prepared
       const identifierIndex = yield* extractIdentifiersForChunks(phase1.chunks, ctx.snapshot)
       const stats = yield* embedAndPersistChunks(
         ctx,

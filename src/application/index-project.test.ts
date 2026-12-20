@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest"
-import { Effect, Exit } from "effect"
+import { Effect, Exit, Layer, Option } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
 import { makeFailingIndexStore } from "../../tests/test-utils/command.js"
@@ -9,6 +9,7 @@ import type { Config } from "../domain/config.js"
 import { StoreError } from "../domain/errors.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
 import { ScannerLive } from "../services/scanner.js"
+import { SqliteIndexStoreBase } from "../services/sqlite-index-store.js"
 import { IndexProject } from "./index-project.js"
 import { QueryProject } from "./query-project.js"
 
@@ -123,6 +124,44 @@ it.effect("IndexProject.index rechunks unchanged files when the token contract c
     ),
     Effect.scoped,
   ),
+)
+
+it.effect(
+  "IndexProject rechecks the sparse contract if the snapshot changes after the scan",
+  () => {
+    const indexStoreLayer = Layer.effect(
+      IndexStore,
+      Effect.gen(function* () {
+        const store = yield* IndexStore
+        return {
+          ...store,
+          // Simulate another writer replacing the index between the freshness check and refresh.
+          loadIndexSnapshot: store.loadIndexSnapshot.pipe(
+            Effect.map(
+              Option.map((snapshot) => ({
+                ...snapshot,
+                sparseContract: { ...snapshot.sparseContract, modelRevision: "different-revision" },
+              })),
+            ),
+          ),
+        }
+      }),
+    ).pipe(Layer.provide(SqliteIndexStoreBase))
+
+    return Effect.gen(function* () {
+      const index = yield* IndexProject
+      yield* index.index()
+      yield* (yield* FileSystem).remove("src/b.ts")
+      const result = yield* index.index()
+      expect(result.refresh).toBe("full")
+      expect(result.processedFiles).toBe(1)
+      expect(result.reusedFiles).toBe(0)
+      expect(result.status.files).toBe(1)
+      expect((yield* index.index()).refresh).toBe("none")
+    }).pipe(
+      Effect.provide(testLayer({ contents: fixtures, scannerLayer: ScannerLive, indexStoreLayer })),
+    )
+  },
 )
 
 it.effect("IndexProject.index handles changed, deleted, and renamed files", () =>

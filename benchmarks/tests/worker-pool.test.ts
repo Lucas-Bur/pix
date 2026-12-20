@@ -3,13 +3,15 @@ import { availableParallelism } from "node:os"
 import { describe, expect, it } from "@effect/vitest"
 
 import type { Chunk } from "../../src/domain/chunk.js"
+import { FUSION_METHODS } from "../../src/domain/retrieval.js"
+import { fuseRankings } from "../../src/lib/retrieval/fusion.js"
 import { SEARCH_PRIORITY_PROFILE } from "../retrieval/evaluation/optimization-profiles.js"
+import { evaluateCandidate } from "../retrieval/evaluation/prepared-fusion-core.mjs"
 import { prepareFusion } from "../retrieval/evaluation/prepared-fusion.js"
 import { ROUTER_OBJECTIVES } from "../retrieval/evaluation/types.js"
 import {
   fitRecommendedEvidenceRouter,
   fitRecommendedFusionWeights,
-  fitRecommendedWeights,
   optimizeEvidenceRouter,
   optimizeFusionWeights,
   summarize,
@@ -109,6 +111,72 @@ const withoutSearchTimings = <
 }
 
 describe("benchmark candidate evaluation pool", () => {
+  it("preserves complete rankings and weighted metrics across ties and sparse targets", () => {
+    const dense = Array.from({ length: 64 }, (_, i) => ({ chunkIndex: 63 - i, score: 1 }))
+    const tied = { ...rankings, dense }
+    const samples = [
+      { ...searchSample, rankings: tied, targets: [] },
+      {
+        ...searchSample,
+        rankings: tied,
+        targets: [new Set([0, 63]), new Set([0]), new Set<number>()],
+      },
+      {
+        ...searchSample,
+        rankings: tied,
+        targets: [new Set([2, 61])],
+        queryKind: "searchPhrase" as const,
+      },
+    ]
+    const disabled = { identity: 0, camelcase: 0, bm25: 0, dense: 0, sparse: 0 }
+    const weights = [{ ...disabled, dense: 1 }, disabled, { ...disabled, identity: 1 }]
+    for (const method of FUSION_METHODS) {
+      const evaluator = prepareFusion(method, tied)
+      const inputs = createEvaluationSnapshot(
+        samples.map((sample) => ({
+          evaluator,
+          targets: sample.targets,
+          chunks,
+          sampleWeight: SEARCH_PRIORITY_PROFILE.queryFormWeights[sample.queryKind],
+        })),
+      )
+      const ranked = evaluator.evaluate(weights[0])
+      const results = evaluateCandidatesSerial(
+        inputs,
+        weights.map((weights) => ({ weights })),
+      )
+      expect(results).toEqual(weights.map((w) => summarize(samples, w, method)))
+      expect(ranked).toEqual(fuseRankings(method, tied, weights[0]))
+      expect(ranked).toHaveLength(64)
+    }
+  })
+
+  it("counts targets beyond rank 50 and stops before the first over-budget chunk", () => {
+    const dense = Array.from({ length: 60 }, (_, chunkIndex) => ({
+      chunkIndex,
+      score: 60 - chunkIndex,
+    }))
+    const fusion = prepareFusion("rrf", { ...rankings, dense }).snapshot
+    const sample = {
+      fusion,
+      targets: [[51], [52]],
+      sampleWeight: 1,
+      contextTokens: Array.from({ length: 60 }, (_, i) => (i === 51 ? 4096 : i === 52 ? 1 : 0)),
+    }
+    const result = evaluateCandidate(
+      { samples: [sample] },
+      {
+        weights: { identity: 0, camelcase: 0, bm25: 0, dense: 1, sparse: 0 },
+      },
+    )
+    expect(result).toMatchObject({
+      recallAt50: 0,
+      ndcgAt50: 0,
+      contextRecallAt4096: 0.5,
+      meanReciprocalRank: 1 / 52,
+    })
+  })
+
   it("runs holdout and fit-all jobs through one native queue", async () => {
     const candidateQueue = await createCandidateEvaluationQueue({ workerCount: 2 })
     try {
@@ -124,13 +192,11 @@ describe("benchmark candidate evaluation pool", () => {
           {
             workerCount: 0,
             evaluationQueue: candidateQueue,
-            routerSearchStrategy: "successive-halving",
           },
         ),
         fitRecommendedEvidenceRouter("fixture", "dbsf", [searchSample], SEARCH_PRIORITY_PROFILE, {
           workerCount: 0,
           evaluationQueue: candidateQueue,
-          routerSearchStrategy: "successive-halving",
         }),
       ])
       const serialHoldout = await optimizeEvidenceRouter(
@@ -141,14 +207,14 @@ describe("benchmark candidate evaluation pool", () => {
         [searchSample],
         [searchSample],
         SEARCH_PRIORITY_PROFILE,
-        { workerCount: 0, routerSearchStrategy: "successive-halving" },
+        { workerCount: 0 },
       )
       const serialFitAll = await fitRecommendedEvidenceRouter(
         "fixture",
         "dbsf",
         [searchSample],
         SEARCH_PRIORITY_PROFILE,
-        { workerCount: 0, routerSearchStrategy: "successive-halving" },
+        { workerCount: 0 },
       )
 
       expect(parallelHoldout.map(withoutSearchTimings)).toEqual(
@@ -174,7 +240,6 @@ describe("benchmark candidate evaluation pool", () => {
         {
           workerCount: 0,
           evaluationQueue: candidateQueue,
-          routerSearchStrategy: "successive-halving",
         },
       )
       const serial = await fitRecommendedEvidenceRouter(
@@ -182,14 +247,13 @@ describe("benchmark candidate evaluation pool", () => {
         "dbsf",
         halvingSamples,
         SEARCH_PRIORITY_PROFILE,
-        { workerCount: 0, routerSearchStrategy: "successive-halving" },
+        { workerCount: 0 },
       )
       expect(parallel.map(withoutSearchTimings)).toEqual(serial.map(withoutSearchTimings))
       const result = parallel[0]
       if (result === undefined) throw new Error("Missing halving router result")
       expect(result.searchDiagnostics.proxyEvaluations).toBeGreaterThan(0)
       expect(result.searchDiagnostics.proxyPromotions).toBeGreaterThan(0)
-      expect(result.searchDiagnostics.timings.randomSearchMs).toBe(0)
     } finally {
       await candidateQueue.close()
     }
@@ -302,19 +366,6 @@ describe("benchmark candidate evaluation pool", () => {
     expect(evaluateCandidatesSerial(snapshot, [{ weights }])[0]).toEqual(
       summarize(paritySamples, weights, "dbsf", SEARCH_PRIORITY_PROFILE),
     )
-  })
-
-  it("keeps the explicit parallel search result equal to the serial search", async () => {
-    const serial = await fitRecommendedWeights("fixture", "identifier", [searchSample])
-    const parallel = await fitRecommendedWeights(
-      "fixture",
-      "identifier",
-      [searchSample],
-      undefined,
-      { workerCount: 2, batchSize: 16 },
-    )
-
-    expect(parallel).toEqual(serial)
   })
 
   it("keeps static fusion fitting serial and parallel paths equivalent", async () => {

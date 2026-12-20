@@ -174,6 +174,7 @@ export const makeFailingIndexStore = (
     loadEmbeddingCache: Effect.succeed([]),
     loadSparseEmbeddingCache: Effect.succeed([]),
     clearEmbeddingCache: Effect.succeed(false),
+    getFreshStatus: () => Effect.succeed(Option.none()),
     loadIndexSnapshot: Effect.succeed(Option.none()),
     getStatus:
       failingMethod === "getStatus"
