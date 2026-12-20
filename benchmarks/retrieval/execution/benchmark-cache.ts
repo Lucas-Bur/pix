@@ -1,7 +1,7 @@
 import path from "node:path"
 
 import { Effect, Schema } from "effect"
-import { SqlClient, SqlSchema } from "effect/unstable/sql"
+import { SqlClient, SqlSchema } from "effect/sql"
 
 import { DEFAULT_CONFIG } from "../../../src/domain/config.js"
 import type { ChannelRankings } from "../../../src/domain/retrieval.js"

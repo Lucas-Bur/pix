@@ -1,12 +1,13 @@
 import { Effect, Layer } from "effect"
-import { Flag, GlobalFlag } from "effect/unstable/cli"
+import { Flag, GlobalFlag } from "effect/cli"
 
 import { ClackDisplayLive } from "./display/clack-display.js"
 import { JsonDisplayLive } from "./display/json-display.js"
 
 /** Global CLI setting for selecting machine-readable JSON output. */
-export const JsonOutput = GlobalFlag.setting("json-output")({
-  flag: Flag.boolean("json").pipe(
+export const JsonOutput = GlobalFlag.Setting("json-output")({
+  flag: Flag.Boolean("json").pipe(
+    Flag.withDefault(false),
     Flag.withAlias("j"),
     Flag.withDescription("Emit machine-readable JSON output"),
   ),

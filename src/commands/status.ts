@@ -1,5 +1,5 @@
 import { DateTime, Effect } from "effect"
-import { Command } from "effect/unstable/cli"
+import { Command } from "effect/cli"
 
 import { GetStatus } from "../application/get-status.js"
 import { Display } from "../domain/ports.js"

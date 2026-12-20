@@ -27,10 +27,10 @@ export const loadFirstAvailableDevice = <A>(
     }
     return yield* (
       lastError ??
-        new ModelLoadError({
-          message: `No device available for model "${model}"`,
-          model,
-        })
+      new ModelLoadError({
+        message: `No device available for model "${model}"`,
+        model,
+      })
     )
   })
 

@@ -2,6 +2,7 @@ import "vite-plus/test/config"
 import { defineConfig } from "vite-plus"
 
 export default defineConfig({
+  resolve: { dedupe: ["vitest"] },
   pack: {
     entry: ["src/index.ts"],
     format: ["esm"],
@@ -24,24 +25,16 @@ export default defineConfig({
         "@effect/sql-sqlite-node",
         "@clack/core",
         "@clack/prompts",
-        "detect-libc",
         "fast-string-truncated-width",
         "fast-string-width",
         "fast-wrap-ansi",
-        "find-my-way-ts",
         "ignore",
-        "ini",
-        "msgpackr",
-        "msgpackr-extract",
-        "multipasta",
-        "node-gyp-build-optional-packages",
         "sisteransi",
-        "toml",
-        "yaml",
       ],
     },
   },
   test: {
+    server: { deps: { inline: ["@effect/vitest"] } },
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
     coverage: {
       provider: "v8",
@@ -63,7 +56,7 @@ export default defineConfig({
     sortPackageJson: true,
     useTabs: false,
     trailingComma: "all",
-    ignorePatterns: ["CHANGELOG.md", ".release-please-manifest.json"],
+    ignorePatterns: ["CHANGELOG.md", ".release-please-manifest.json", ".agents/skills/**"],
   },
   staged: {
     "*.{ts,tsx,js,jsx}": "vp check --fix",

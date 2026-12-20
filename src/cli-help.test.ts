@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest"
 import { Console, Effect } from "effect"
-import { GlobalFlag } from "effect/unstable/cli"
+import { GlobalFlag } from "effect/cli"
 
 import { runCommand } from "../tests/test-utils/command.js"
 import { memoryFsLayer } from "../tests/test-utils/memfs.js"

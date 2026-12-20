@@ -8,7 +8,7 @@ import {
 import { expect } from "@effect/vitest"
 import type { FileTree } from "@lucas-bur/effect-memfs"
 import { Effect, Exit, Layer, Option, Ref } from "effect"
-import { CliConfig, Command } from "effect/unstable/cli"
+import { CliConfig, Command } from "effect/cli"
 
 import { PixCliConfig } from "../../src/cli-config.js"
 import { JsonOutput } from "../../src/cli-output.js"

@@ -14,7 +14,7 @@
 - One command per file: `src/commands/<name>.ts`
 - Attach each command's services with `Command.provide`. Keep command-layer modules behind
   `loadLayer(() => import(...))`: layers build lazily, but static ESM imports still load eagerly and regress CLI startup.
-- Define cross-cutting CLI settings once with `GlobalFlag.setting` on the root command. Consume their
+- Define cross-cutting CLI settings once with `GlobalFlag.Setting` on the root command. Consume their
   values from the Effect context instead of repeating local flags or inspecting raw arguments.
 - Give every public command and flag generated-help metadata. Use descriptions, unit-bearing
   metavariables, visible defaults, and focused examples.
@@ -56,6 +56,12 @@
 
 ## Effect-TS Rules
 
+- Use the public module paths for Effect v4 integrations, such as `effect/cli` and `effect/sql`.
+- Give boolean flags an explicit default when omission should resolve to a boolean.
+- In MCP, reserve tool `dependencies` for request-scoped services. Capture shared application
+  services when building the handler layer so every call reuses the process-level services.
+- MCP `2026-07-28` requests carry their own protocol metadata. Test stdio calls without an
+  initialization handshake and verify that closing stdin ends the process scope.
 - Use `Effect.gen` for imperative-style Effect code
 - Use `Effect.tryPromise` for async operations that can fail
 - Use `Data.TaggedError` for typed errors (e.g., `ConfigError`)
@@ -80,16 +86,16 @@ const MySchema = Schema.Struct({ ... })
 type MyType = typeof MySchema.Type
 ```
 
-| Desired behavior            | Schema pattern                                                                   | Example                             | Use when                                                   |
-| --------------------------- | -------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------- |
-| Required, non-null          | `Schema.String`                                                                  | `name: string`                      | Field must always be present and have a real value         |
-| Optional, non-null          | `Schema.optional(Schema.String)`                                                 | `name?: string`                     | Field may be omitted, but if present must be a string      |
-| Required, nullable          | `Schema.Union(Schema.String, Schema.Null)`                                       | `name: string \| null`              | Key must exist, but value may explicitly be null           |
-| Optional + nullable         | `Schema.optional(Schema.Union(Schema.String, Schema.Null))`                      | `name?: string \| null`             | Field may be missing, and if present can be string or null |
-| Optional with exact typing  | `Schema.optionalWith(Schema.String, { exact: true })`                            | `chunkConcurrency?: number` (exact) | Precise optional-field typing/encoding (config fields)     |
-| Optional + nullable + exact | `Schema.optionalWith(Schema.Union(Schema.String, Schema.Null), { exact: true })` | `note?: string \| null` (exact)     | Both missing-key support and exact optional semantics      |
+| Desired behavior            | Schema pattern                                                   | Example                             | Use when                                                   |
+| --------------------------- | ---------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------- |
+| Required, non-null          | `Schema.String`                                                  | `name: string`                      | Field must always be present and have a real value         |
+| Optional, non-null          | `Schema.optional(Schema.String)`                                 | `name?: string`                     | Field may be omitted, but if present must be a string      |
+| Required, nullable          | `Schema.Union([Schema.String, Schema.Null])`                     | `name: string \| null`              | Key must exist, but value may explicitly be null           |
+| Optional + nullable         | `Schema.optional(Schema.Union([Schema.String, Schema.Null]))`    | `name?: string \| null`             | Field may be missing, and if present can be string or null |
+| Optional with exact typing  | `Schema.optionalKey(Schema.String)`                              | `chunkConcurrency?: number` (exact) | Precise optional-field typing/encoding (config fields)     |
+| Optional + nullable + exact | `Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]))` | `note?: string \| null` (exact)     | Both missing-key support and exact optional semantics      |
 
-Config validation is strict (`optionalWith` + `exact: true`). Chunk validation is non-blocking (skip malformed lines, return errors in the success value).
+Config validation is strict (`Schema.optionalKey`). Chunk validation is non-blocking (skip malformed lines, return errors in the success value).
 Use `Schema.Finite` for domain, transport, and persisted numbers unless `NaN` or infinity is an
 explicit part of the model. Layer integer or range checks on that finite base.
 
@@ -102,6 +108,8 @@ explicit part of the model. Layer integer or range checks on that finite base.
   identifier expected by `@effect/tsgo`, not an npm dependency.
 - Use `@effect/vitest` test APIs for Effect-returning tests. Import `vi` from `vitest` where static
   `vi.mock` transformation requires the canonical Vitest module.
+- Inline `@effect/vitest` and deduplicate `vitest` in Vite test configs so the adapter uses the
+  runner's Vitest instance even when the lockfile resolves more than one peer context.
 
 ### Error Propagation in Services
 

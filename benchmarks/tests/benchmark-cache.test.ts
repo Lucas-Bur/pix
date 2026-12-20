@@ -6,7 +6,7 @@ import { NodeServices } from "@effect/platform-node"
 import { expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { FileSystem } from "effect/FileSystem"
-import { SqlClient } from "effect/unstable/sql"
+import { SqlClient } from "effect/sql"
 
 import type { ChannelRankings } from "../../src/domain/retrieval.js"
 import {

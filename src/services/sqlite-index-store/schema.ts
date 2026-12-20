@@ -1,5 +1,5 @@
 import { Effect, Schema, SchemaGetter, SchemaIssue } from "effect"
-import { Model } from "effect/unstable/schema"
+import { Model } from "effect/schema"
 
 import { IndexDiagnosticSchema } from "../../domain/diagnostics.js"
 import { EmbeddingDtypeSchema } from "../../domain/dtype.js"
@@ -10,7 +10,7 @@ const invalidVector = (value: unknown, message: string): SchemaIssue.InvalidValu
 /** SQLite BLOB codec for the Float32 vectors used by pix. */
 export const Float32ArrayFromBlob = Schema.Uint8Array.pipe(
   Schema.decodeTo(Schema.instanceOf(Float32Array), {
-    decode: SchemaGetter.transformOrFail((bytes) => {
+    decode: SchemaGetter.transformEffect((bytes) => {
       if (bytes.byteLength % Float32Array.BYTES_PER_ELEMENT !== 0) {
         return Effect.fail(
           invalidVector(bytes, "Vector BLOB byte length must be divisible by four"),

@@ -14,7 +14,7 @@ const testLayer = Layer.provideMerge(
 )
 
 const runModelTests = Effect.runSync(
-  Config.string("PIX_RUN_MODEL_TESTS").pipe(
+  Config.String("PIX_RUN_MODEL_TESTS").pipe(
     Config.withDefault(""),
     Effect.map((value) => value === "1"),
   ),

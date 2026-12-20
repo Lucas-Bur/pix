@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { Command, Flag } from "effect/unstable/cli"
+import { Command, Flag } from "effect/cli"
 
 import { BenchProject } from "../application/bench-project.js"
 import { BENCH_PROFILES, type BenchProfile } from "../domain/bench.js"
@@ -16,48 +16,49 @@ const DEFAULT_TIMEOUT = 60
 const DEFAULT_PROFILE: BenchProfile = "balanced"
 
 const benchCommandConfig = {
-  warmup: Flag.integer("warmup").pipe(
+  warmup: Flag.Int("warmup").pipe(
     Flag.withSchema(NonNegativeIntSchema),
     Flag.withMetavar("COUNT"),
     Flag.withDescription("Warmup batches per benchmark candidate (default: 5)"),
     Flag.withDefault(DEFAULT_WARMUP),
   ),
-  measureBatches: Flag.integer("measure-batches").pipe(
+  measureBatches: Flag.Int("measure-batches").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withMetavar("COUNT"),
     Flag.withDescription("Measured batches per benchmark candidate (default: 10)"),
     Flag.withDefault(DEFAULT_MEASURE_BATCHES),
   ),
-  batchSize: Flag.integer("batch-size").pipe(
+  batchSize: Flag.Int("batch-size").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withMetavar("COUNT"),
     Flag.withDescription("Dense batch candidate; may be repeated (default: 1,4,8,16,32,64,96,128)"),
     Flag.atLeast(0),
   ),
-  sparseBatchSize: Flag.integer("sparse-batch-size").pipe(
+  sparseBatchSize: Flag.Int("sparse-batch-size").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withMetavar("COUNT"),
     Flag.withDescription("Sparse batch candidate; may be repeated (default: 1,2,4,8)"),
     Flag.atLeast(0),
   ),
-  device: Flag.choice("device", DEVICE_PRIORITY).pipe(
+  device: Flag.Literals("device", DEVICE_PRIORITY).pipe(
     Flag.withMetavar("DEVICE"),
     Flag.withDescription("Compute device to benchmark; may be repeated (default: all available)"),
     Flag.atLeast(0),
   ),
-  timeout: Flag.integer("timeout").pipe(
+  timeout: Flag.Int("timeout").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withMetavar("SECONDS"),
     Flag.withDescription("Timeout per benchmark measurement in seconds (default: 60)"),
     Flag.withDefault(DEFAULT_TIMEOUT),
   ),
-  profile: Flag.choice("profile", BENCH_PROFILES).pipe(
+  profile: Flag.Literals("profile", BENCH_PROFILES).pipe(
     Flag.withAlias("p"),
     Flag.withMetavar("PROFILE"),
     Flag.withDescription("Optimization objective (default: balanced)"),
     Flag.withDefault(DEFAULT_PROFILE),
   ),
-  apply: Flag.boolean("apply").pipe(
+  apply: Flag.Boolean("apply").pipe(
+    Flag.withDefault(false),
     Flag.withDescription("Write the recommendation for --profile to .pix/config.json"),
   ),
 }

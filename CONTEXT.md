@@ -132,7 +132,8 @@ the same structured response through a read-only `query` tool.
 
 ### MCP Server
 
-`pix mcp` runs an Effect v4 MCP server over stdio. The MCP host owns its lifecycle: open stdin keeps
+`pix mcp` runs an Effect v4 MCP server over stdio using stateless MCP `2026-07-28`. Each request
+carries its own protocol and client metadata. The MCP host owns the process lifecycle: open stdin keeps
 the process alive and EOF interrupts the server scope. The server builds indexing, SQLite, and
 embedding layers once per process and serializes overlapping query tool calls with a semaphore.
 SQLite remains usable from separate CLI processes; its WAL-backed connection does not hold a

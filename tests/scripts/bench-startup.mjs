@@ -1,6 +1,7 @@
-import { spawnSync } from "node:child_process"
-import { appendFileSync, existsSync } from "node:fs"
-import { resolve, dirname } from "node:path"
+import { execFileSync } from "node:child_process"
+import { appendFileSync, existsSync, mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { resolve, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -26,9 +27,15 @@ const commands = [
   "reset",
 ]
 
+const fixture = mkdtempSync(join(tmpdir(), "pix-startup-"))
+process.on("exit", () => rmSync(fixture, { recursive: true, force: true }))
+const runPix = (args) =>
+  execFileSync(process.execPath, [PIX, ...args], { cwd: fixture, timeout: 30000 })
+runPix(["init", "--json", "--model", "Xenova/all-MiniLM-L6-v2"])
+
 const measure = (cmd) => {
   const start = performance.now()
-  spawnSync("node", [PIX, ...cmd.split(" ")], { cwd: ROOT, stdio: "ignore", timeout: 30000 })
+  runPix(cmd.split(" "))
   return performance.now() - start
 }
 
@@ -48,7 +55,7 @@ const stats = (times) => {
 const baseRuns = []
 for (let i = 0; i < RUNS + WARM; i++) {
   const start = performance.now()
-  spawnSync("node", ["-e", "process.exit(0)"], { stdio: "ignore" })
+  execFileSync(process.execPath, ["-e", "process.exit(0)"], { timeout: 30000 })
   if (i >= WARM) baseRuns.push(performance.now() - start)
 }
 const baseAvg = Math.round(baseRuns.reduce((a, b) => a + b, 0) / baseRuns.length)

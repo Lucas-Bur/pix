@@ -1,7 +1,7 @@
 import { Clock, Effect, Layer, Option, Schema, Stream } from "effect"
 import { FileSystem } from "effect/FileSystem"
-import { SqlClient } from "effect/unstable/sql"
-import * as SqlSchema from "effect/unstable/sql/SqlSchema"
+import { SqlClient } from "effect/sql"
+import * as SqlSchema from "effect/sql/SqlSchema"
 
 import type { Embedding } from "../domain/chunk.ts"
 import type { EmbeddingDtype, IndexMeta } from "../domain/dtype.js"

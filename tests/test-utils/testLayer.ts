@@ -2,7 +2,7 @@ import { NodePath } from "@effect/platform-node"
 import type { FileTree } from "@lucas-bur/effect-memfs"
 import { Effect, Layer, Stream } from "effect"
 import { FileSystem } from "effect/FileSystem"
-import { SqlClient } from "effect/unstable/sql"
+import { SqlClient } from "effect/sql"
 
 import { BenchProjectLive } from "../../src/application/bench-project.js"
 import { ClearEmbeddingCacheLive } from "../../src/application/clear-embedding-cache.js"

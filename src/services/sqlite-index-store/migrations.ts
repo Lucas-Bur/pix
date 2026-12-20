@@ -1,6 +1,6 @@
 import { SqliteMigrator } from "@effect/sql-sqlite-node"
 import { FileSystem } from "effect"
-import { Migrator } from "effect/unstable/sql"
+import { Migrator } from "effect/sql"
 
 import initialIndex from "./migrations/001_initial-index.js"
 import sparseIndex from "./migrations/002_sparse-index.js"
