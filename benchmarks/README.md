@@ -426,6 +426,31 @@ keeps profile seeds, optimizer search, holdout bookkeeping, and validation logic
 The Apache-2.0 OpenSearch
 v3 GTE comparison remains out of scope until the 67M Distill candidate has holdout evidence.
 
+### Performance follow-up
+
+In a local Windows CPU probe on a 1,414-chunk index, reading all Sparse postings took 154 ms
+warm (median). The exact Dense scan took 6 ms. These are isolated SQL timings. After moving the
+freshness check to file observations and contract metadata, the median warm `runQuery` time fell
+from 231 ms to 25 ms on 120 TypeScript files (Node 24.15, CPU, MiniLM and Learned Sparse, nine
+queries per variant). Unchanged queries went from one full snapshot load to zero. End-to-end CLI
+and MCP timings are pending.
+
+A cached six-repository benchmark artifact spent 2,983 of 3,293 seconds evaluating the evidence
+router. With the optimized scoring core, a fixed batch of 128 candidates and 12 prepared samples
+per candidate went from 2,108 to 3,668 candidates/s serially and from 3,319 to 5,580 candidates/s
+with two workers (batch size 32). These are medians of seven alternating timings on Node 24.15
+and a Ryzen 5 7600X. All rankings, scores, and ten metrics matched across 1,536 candidate-sample
+pairs. The throughput gain for the full matrix is unmeasured.
+
+Measure the current funnel with 1, 4, 6, and 11 workers on the same prepared samples before testing
+a new search strategy. Record elapsed time, candidate-sample evaluations, worker CPU and queue
+time, and peak RSS. Compare staged racing with the same scoring core and holdout quality rules.
+
+For Dense inference on Windows, compare in-process ONNX with a warm local `llama-server` using
+matching model weights when a compatible GGUF is available. Record first-response latency,
+warm latency, batch throughput, and retrieval parity on fixed inputs. Evaluate the pinned OpenSearch
+Sparse encoder independently. This comparison is pending.
+
 ## Metrics
 
 - `Recall@5/10/20/50`: fraction of authored gold targets represented by at least one returned chunk.
