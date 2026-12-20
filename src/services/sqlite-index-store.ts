@@ -4,11 +4,9 @@ import { SqlClient } from "effect/unstable/sql"
 import * as SqlSchema from "effect/unstable/sql/SqlSchema"
 
 import type { Embedding } from "../domain/chunk.ts"
-import type { IndexDiagnostic } from "../domain/diagnostics.js"
 import type { EmbeddingDtype, IndexMeta } from "../domain/dtype.js"
 import { DtypeMismatchError, VectorDecodeError } from "../domain/dtype.js"
-import { ChunkValidationError, NoIndexError, StoreError } from "../domain/errors.js"
-import type { FileManifestEntry } from "../domain/index-data.js"
+import { NoIndexError, StoreError } from "../domain/errors.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
 import type {
   CachedEmbedding,
@@ -17,6 +15,7 @@ import type {
   CachedSparseEmbedding,
   IndexSnapshot,
   IndexStats,
+  IndexStatus,
   PersistIndexInput,
   RankedChunk,
   SearchData,
@@ -44,16 +43,7 @@ import {
   SparseTermRow,
 } from "./sqlite-index-store/schema.js"
 
-const emptyStatus: {
-  chunks: number
-  files: number
-  model: string
-  lastIndex: number
-  totalLines: number
-  byteSize: number
-  validationErrors: readonly ChunkValidationError[]
-  diagnostics: readonly IndexDiagnostic[]
-} = {
+const emptyStatus: IndexStatus = {
   chunks: 0,
   files: 0,
   model: "",
@@ -736,48 +726,78 @@ const make = Effect.gen(function* () {
     return denseCount + sparseCount > 0
   }).pipe(Effect.mapError(asStoreError("clear embedding cache")))
 
-  const loadIndexSnapshot: Effect.Effect<Option.Option<IndexSnapshot>, StoreError> = Effect.gen(
-    function* () {
-      const meta = yield* readMeta()
-      if (Option.isNone(meta)) return Option.none()
-      const sparseMeta = yield* selectSparseMeta(undefined).pipe(
-        Effect.mapError(asStoreError("read sparse index metadata")),
+  const readManifest = Effect.gen(function* () {
+    const meta = yield* readMeta()
+    if (Option.isNone(meta)) return Option.none()
+    const sparseMeta = yield* selectSparseMeta(undefined).pipe(
+      Effect.mapError(asStoreError("read sparse index metadata")),
+    )
+    if (Option.isNone(sparseMeta)) return Option.none()
+    const files = yield* selectFiles(undefined).pipe(
+      Effect.mapError(asStoreError("read file manifest")),
+    )
+    const indexMeta: IndexMeta = {
+      model: meta.value.model,
+      dims: meta.value.dims,
+      dtype: meta.value.dtype,
+      lastIndex: meta.value.lastIndex,
+      chunkTokens: meta.value.chunkTokens,
+      diagnostics: meta.value.diagnostics,
+    }
+    const { id: _id, ...sparseContract } = sparseMeta.value
+    return Option.some({ meta: indexMeta, files, sparseContract })
+  })
+
+  const readStatus = (meta: IndexMeta): Effect.Effect<IndexStatus, StoreError> =>
+    Effect.gen(function* () {
+      const status = yield* selectStatus(undefined).pipe(
+        Effect.mapError(asStoreError("read index status")),
       )
-      if (Option.isNone(sparseMeta)) return Option.none()
-      const rows = yield* readChunks()
-      const sparseRows = yield* readSparseTerms()
-      const sparseIdf = yield* selectSparseIdf(undefined).pipe(
-        Effect.mapError(asStoreError("read sparse IDF")),
-      )
-      const entries = yield* toEntries(rows, meta.value.dims, sparseRows).pipe(
-        Effect.mapError(asStoreError("decode index snapshot vectors")),
-      )
-      const indexes = yield* readRetrievalIndexes()
-      const files = yield* selectFiles(undefined).pipe(
-        Effect.mapError(asStoreError("read file manifest")),
-      )
-      const indexMeta: IndexMeta = {
-        model: meta.value.model,
-        dims: meta.value.dims,
-        dtype: meta.value.dtype,
-        lastIndex: meta.value.lastIndex,
-        chunkTokens: meta.value.chunkTokens,
-        diagnostics: meta.value.diagnostics,
+      return {
+        ...status,
+        model: meta.model,
+        lastIndex: meta.lastIndex,
+        validationErrors: [],
+        diagnostics: meta.diagnostics,
       }
-      const manifest: readonly FileManifestEntry[] = files
-      const { id: _id, ...sparseContract } = sparseMeta.value
-      return Option.some({
-        entries,
-        bm25Index: indexes.bm25Index,
-        identifierIndex: indexes.identifierIndex,
-        malformedLines: 0,
-        meta: indexMeta,
-        files: manifest,
-        sparseContract,
-        sparseIdf,
-      })
-    },
-  )
+    })
+
+  const getFreshStatus: IndexStore["Service"]["getFreshStatus"] = (matches) =>
+    sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const manifest = yield* readManifest
+          if (Option.isNone(manifest) || !matches(manifest.value)) return Option.none()
+          return Option.some(yield* readStatus(manifest.value.meta))
+        }),
+      )
+      .pipe(Effect.mapError(asStoreError("check index freshness")))
+
+  const loadIndexSnapshot: Effect.Effect<Option.Option<IndexSnapshot>, StoreError> = sql
+    .withTransaction(
+      Effect.gen(function* () {
+        const manifest = yield* readManifest
+        if (Option.isNone(manifest)) return Option.none()
+        const rows = yield* readChunks()
+        const sparseRows = yield* readSparseTerms()
+        const sparseIdf = yield* selectSparseIdf(undefined).pipe(
+          Effect.mapError(asStoreError("read sparse IDF")),
+        )
+        const entries = yield* toEntries(rows, manifest.value.meta.dims, sparseRows).pipe(
+          Effect.mapError(asStoreError("decode index snapshot vectors")),
+        )
+        const indexes = yield* readRetrievalIndexes()
+        return Option.some({
+          ...manifest.value,
+          entries,
+          bm25Index: indexes.bm25Index,
+          identifierIndex: indexes.identifierIndex,
+          malformedLines: 0,
+          sparseIdf,
+        })
+      }),
+    )
+    .pipe(Effect.mapError(asStoreError("load index snapshot")))
 
   const loadSource = (request: SourceRequest): Effect.Effect<SourceContent, StoreError> =>
     Effect.gen(function* () {
@@ -810,16 +830,7 @@ const make = Effect.gen(function* () {
   const getStatus = Effect.gen(function* () {
     const meta = yield* readMeta()
     if (Option.isNone(meta)) return emptyStatus
-    const status = yield* selectStatus(undefined).pipe(
-      Effect.mapError(asStoreError("read index status")),
-    )
-    return {
-      ...status,
-      model: meta.value.model,
-      lastIndex: meta.value.lastIndex,
-      validationErrors: [],
-      diagnostics: meta.value.diagnostics,
-    }
+    return yield* readStatus(meta.value)
   })
 
   const reset: Effect.Effect<
@@ -858,6 +869,7 @@ const make = Effect.gen(function* () {
     loadEmbeddingCache,
     loadSparseEmbeddingCache,
     clearEmbeddingCache,
+    getFreshStatus,
     loadIndexSnapshot,
     getStatus,
     reset,
