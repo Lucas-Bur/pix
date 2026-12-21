@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.29.1](https://github.com/Lucas-Bur/pix/compare/pix-v0.29.0...pix-v0.29.1) (2026-12-21)
+
+- Build the CLI before npm reads the package manifest so the published package registers the `pix` executable.
+
 ## [0.29.0](https://github.com/Lucas-Bur/pix/compare/pix-v0.28.0...pix-v0.29.0) (2026-12-21)
 
 - Run local llama.cpp model presets from Pix with automatic setup on Windows x64, shared CLI and MCP settings, and optional BGE reranking after hybrid fusion. [PR #196](https://github.com/Lucas-Bur/pix/pull/196)
