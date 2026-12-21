@@ -1,6 +1,7 @@
 import { Clock, Effect, Layer, Option, Schema, Stream } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
+import { isSqlError } from "effect/sql/SqlError"
 import * as SqlSchema from "effect/sql/SqlSchema"
 
 import type { Embedding } from "../domain/chunk.ts"
@@ -561,7 +562,7 @@ const make = Effect.gen(function* () {
         )
         yield* insertMeta({
           id: 1,
-          model: config.embedder.model,
+          model: input.model ?? config.embedder.model,
           dims: input.dims,
           dtype: input.dtype,
           lastIndex: yield* Clock.currentTimeMillis,
@@ -578,7 +579,13 @@ const make = Effect.gen(function* () {
 
       yield* sql
         .withTransaction(transaction)
-        .pipe(Effect.mapError(asStoreError("persist index transaction")))
+        .pipe(
+          Effect.mapError((cause) =>
+            isSqlError(cause) || Schema.isSchemaError(cause)
+              ? asStoreError("persist index transaction")(cause)
+              : cause,
+          ),
+        )
       yield* removeLegacyIndexFiles().pipe(
         Effect.mapError(asStoreError("remove obsolete flat index files")),
       )

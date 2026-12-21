@@ -60,7 +60,10 @@ it.effect("pix init --model selects a model without prompting", () => {
 
 it.effect("pix init --json with failing ConfigStore produces error JSON", () => {
   const { ref, layer } = silentDisplay()
-  return assertCommandError(run(["init", "--json"]), ref).pipe(
+  return assertCommandError(
+    run(["init", "--model", "Xenova/all-MiniLM-L6-v2", "--json"]),
+    ref,
+  ).pipe(
     Effect.provide(
       testLayer({ configStoreLayer: makeFailingConfigStore("writeConfig"), displayLayer: layer }),
     ),

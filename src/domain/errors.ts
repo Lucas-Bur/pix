@@ -8,7 +8,7 @@ export class ConfigError extends Data.TaggedError("ConfigError")<{
   readonly cause?: unknown
 }> {}
 
-/** Config file or directory does not exist. Run pix init first. */
+/** Project settings do not exist yet. */
 export class ConfigNotFoundError extends Data.TaggedError("ConfigNotFoundError")<{
   readonly message: string
   readonly path?: string

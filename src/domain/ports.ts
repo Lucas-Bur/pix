@@ -232,6 +232,7 @@ export interface BoundEmbedder {
   ) => Effect.Effect<Embedding, ModelLoadError | InferenceError | TokenLimitError>
   readonly batch: (
     texts: readonly string[],
+    batchLimit?: number,
   ) => Effect.Effect<ReadonlyArray<Embedding>, ModelLoadError | InferenceError | TokenLimitError>
 }
 
@@ -256,6 +257,10 @@ export interface BoundSparseEmbedder {
 export class Embedder extends Context.Service<
   Embedder,
   {
+    /** Dense configuration captured when the runtime opened the backend. */
+    readonly settingsIdentity?: string
+    /** Prepare a lazily loaded runtime when indexing or benchmarking needs to embed inputs. */
+    readonly prepare?: Effect.Effect<void, ModelLoadError>
     /** Token limits reported by the loaded active Dense tokenizer/model. */
     readonly limits: EmbeddingLimits
     /** Count one input with special tokens and truncation disabled. */
@@ -267,6 +272,7 @@ export class Embedder extends Context.Service<
     /** Batch-embed texts. Fails with ModelLoadError or InferenceError. */
     readonly batch: (
       texts: readonly string[],
+      batchLimit?: number,
     ) => Effect.Effect<readonly Embedding[], ModelLoadError | InferenceError | TokenLimitError>
     /** Returns fallback info if GPU failed and fell back to CPU. */
     readonly getFallbackInfo: Effect.Effect<
@@ -278,6 +284,18 @@ export class Embedder extends Context.Service<
     ) => Effect.Effect<BoundEmbedder, ModelLoadError>
   }
 >()("Embedder") {}
+
+/** Reorder a bounded list of candidates by relevance to a query. */
+export class Reranker extends Context.Service<
+  Reranker,
+  {
+    readonly rank: (
+      settings: NonNullable<Config["reranker"]>,
+      query: string,
+      documents: readonly string[],
+    ) => Effect.Effect<readonly number[], InferenceError>
+  }
+>()("Reranker") {}
 
 /** Port for learned sparse document and query encoding. */
 export class SparseEmbedder extends Context.Service<
@@ -448,6 +466,8 @@ export type ChunkBatch = ReadonlyArray<readonly [StoredChunk, Embedding, SparseV
 
 /** Input handed to `IndexStore.persistIndex` — a stream of batches plus the identifier index. */
 export interface PersistIndexInput<E = never> {
+  /** Dense model identity captured before inference, including any external artifact. */
+  readonly model?: string
   /** Stream of chunk/embedding batches. Drained lazily; each batch is persisted as it arrives. */
   readonly chunks: Stream.Stream<ChunkBatch, E>
   /** Identifier index for the five-channel hybrid retrieval. */

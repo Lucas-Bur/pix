@@ -36,6 +36,14 @@ Structurally healed on read: missing fields are filled from `DEFAULT_CONFIG` via
 Component that turns text into vectors. Uses ONNX runtime with configurable dtype (`fp32` | `fp16` | `q8` | `q4`). Default model: `Xenova/all-MiniLM-L6-v2` (384 dims).
 Model cache lives in `.pix/cache/` (or `%LOCALAPPDATA%\pix\transformers-cache` for Windows projects below OneDrive). Batch size default: 16 (configurable). Produces `Embedding` values with `dtype` field matching the configured quantization.
 
+An optional `embedder.llamaServer` config selects the system llama-server through the same Dense port.
+The server provides pooled vectors and token counts. The deployment config supplies the GGUF
+artifact identity, dimensions, and token limit. Learned Sparse continues to use its own encoder.
+
+`pix config setup` writes project settings for Dense selection and the optional rank-pooling
+reranker. The CLI and MCP share this project ConfigStore. A running MCP process binds its Dense
+embedder at startup and reads reranking settings on each query through the same query use case.
+
 ### Embedding Cache
 
 Content-addressed reuse for Dense and learned Sparse embeddings displaced from the active index. Active and historical vectors live in separate tables inside `.pix/index.db`. Dense entries are keyed by exact embedded-text hash, model, dimensions, and dtype; Sparse entries use the exact embedded-text hash and full Sparse contract. `pix cache clear` removes both histories.

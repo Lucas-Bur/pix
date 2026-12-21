@@ -35,6 +35,7 @@ const emitIndexResult = (d: typeof Display.Service, result: IndexResponse): Effe
       totalLines: result.status.totalLines,
       byteSize: result.status.byteSize,
       durationMs: result.durationMs,
+      ...(result.timings && { timings: result.timings }),
       refresh: result.refresh,
       cacheHits: result.cacheHits,
       cacheMisses: result.cacheMisses,

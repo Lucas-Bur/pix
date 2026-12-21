@@ -1,12 +1,14 @@
-import { Effect } from "effect"
-import { CliError, Command } from "effect/cli"
+import { Effect, Option } from "effect"
+import { Command } from "effect/cli"
 
+import { JsonOutput } from "../cli-output.js"
 import type { Config } from "../domain/config.js"
 import type { EmbeddingDtype } from "../domain/dtype.js"
 import { ConfigHealError } from "../domain/errors.js"
 import { ConfigStore } from "../domain/ports.js"
 import { Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
+import { configureProject, setupFlags, showProjectConfig } from "./settings.js"
 
 /** Apply a single conflict resolution to the config. */
 const applyChoice = (config: Config, field: string, value: string): Config => {
@@ -88,14 +90,26 @@ export const healCommand = Command.make("heal", {}, () =>
 export const makeConfigCommand = <const Subcommands extends readonly any[]>(
   subcommands: Subcommands,
 ) =>
-  Command.make(
-    "config",
-    {},
-    () => new CliError.ShowHelp({ commandPath: ["pix", "config"], errors: [] }),
+  Command.make("config", setupFlags, (input) =>
+    Effect.gen(function* () {
+      const json = yield* JsonOutput
+      const hasFlags = Object.values(input).some((value) => Option.isSome<unknown>(value))
+      return yield* !hasFlags && (json || !process.stdin.isTTY)
+        ? showProjectConfig
+        : configureProject(input)
+    }),
   ).pipe(
     Command.withSubcommands(subcommands),
-    Command.withDescription("Inspect and repair project-local pix configuration"),
-    Command.withShortDescription("Manage and repair pix configuration"),
+    Command.withDescription("Inspect, configure and repair project-local pix settings"),
+    Command.withShortDescription("Manage project settings"),
+    Command.withExamples([
+      { command: "pix config", description: "Open the project settings menu" },
+      {
+        command: "pix config --backend llama.cpp --model f2llm-v2-80m",
+        description: "Select a local embedding model",
+      },
+      { command: "pix config --reranker off", description: "Keep the fused ranking" },
+    ]),
   )
 
 /** Config namespace with raw leaves, used by unit tests. */

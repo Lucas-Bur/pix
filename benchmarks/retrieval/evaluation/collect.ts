@@ -21,6 +21,7 @@ import type {
 } from "../../../src/domain/sparse.js"
 import { contentHash } from "../../../src/lib/content-hash.js"
 import { buildQueryTermCoverage } from "../../../src/lib/retrieval/evidence-router.js"
+import { createTokenAwareChunking } from "../../../src/lib/token-count.js"
 import { createAutoBoundEmbedder } from "../../../src/services/embedder.js"
 import type { CorpusManifest, QueryKind } from "../corpus/manifest.js"
 import { prepareCorpus, type PreparedCorpus } from "../corpus/prepare.js"
@@ -506,12 +507,18 @@ const collectRepositoryMeasurements = (
     const context = yield* resolveModelContext(models[0]!)
     const { model, info, embedder: boundEmbedder, maxTokens } = context
     const bound = { device: context.device, embedder: boundEmbedder }
-    const corpus = yield* prepareCorpus(repositoryPath, manifest, {
-      maxTokens,
-      overlapLines: DEFAULT_CONFIG.overlapLines,
-      countTokens: bound.embedder.countTokens,
-      onDiagnostic: () => Effect.void,
-    })
+    const corpus = yield* withSqliteBenchmarkStore(
+      model,
+      info.defaultDtype,
+      Effect.gen(function* () {
+        const sparse = yield* SparseEmbedder
+        return yield* prepareCorpus(repositoryPath, manifest, {
+          ...createTokenAwareChunking(DEFAULT_CONFIG.chunkTokens, bound.embedder, sparse),
+          overlapLines: DEFAULT_CONFIG.overlapLines,
+          onDiagnostic: () => Effect.void,
+        })
+      }),
+    )
     reportBenchmarkProgress(
       `${manifest.id}: prepared ${corpus.chunks.length} chunks on device ${bound.device}; embedding now`,
     )

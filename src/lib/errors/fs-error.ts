@@ -59,9 +59,9 @@ const toConfigError =
   }
 
 /** Wrap any fs Effect so failures become DiskFullError | ConfigError. */
-export const withConfigError = <A>(
-  op: Effect.Effect<A, unknown>,
+export const withConfigError = <A, R>(
+  op: Effect.Effect<A, unknown, R>,
   action: string,
   path?: string,
-): Effect.Effect<A, DiskFullError | ConfigError> =>
+): Effect.Effect<A, DiskFullError | ConfigError, R> =>
   op.pipe(Effect.mapError(toConfigError(action, path)))

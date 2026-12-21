@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Path } from "effect"
 import ignore from "ignore"
 
+import { denseModelIdentity } from "../domain/config.js"
 import type { DtypeMismatchError, VectorDecodeError } from "../domain/dtype.js"
 import {
   ModelMismatchError,
@@ -9,7 +10,7 @@ import {
   type AllEmbedderErrors,
   type AllStoreErrors,
 } from "../domain/errors.js"
-import { ConfigStore, Embedder, IndexStore, SparseEmbedder } from "../domain/ports.js"
+import { ConfigStore, Embedder, IndexStore, Reranker, SparseEmbedder } from "../domain/ports.js"
 import type { ChunkMetadata, SearchOptions, SearchResponse, SearchResult } from "../domain/ports.js"
 import {
   type EvidenceRouterConfig,
@@ -17,6 +18,7 @@ import {
   type ChannelRankings,
 } from "../domain/retrieval.js"
 import { buildChunkValidationErrors } from "../lib/config/validation.js"
+import { checkDenseSettings } from "../lib/embedder/resolve.js"
 import { rankBm25 } from "../lib/retrieval/bm25.js"
 import { rankCamelCase } from "../lib/retrieval/camelcase.js"
 import {
@@ -161,6 +163,18 @@ const make = Effect.gen(function* () {
   const sparseEmbedder = yield* SparseEmbedder
   const store = yield* IndexStore
   const configStore = yield* ConfigStore
+  const reranker = yield* Reranker
+
+  const loadSource = (result: RankedResult, contextLines: number) =>
+    store.loadSource({
+      file: result.file,
+      startLine: result.startLine,
+      endLine: result.endLine,
+      startOffset: result.startOffset,
+      endOffset: result.endOffset,
+      contentHash: result.contentHash,
+      contextLines,
+    })
 
   const queryProject = (
     queryText: string,
@@ -181,9 +195,11 @@ const make = Effect.gen(function* () {
         return yield* new NoIndexError({ message: "No index found. Run pix index first." })
       }
       const config = yield* configStore.readConfig
-      if (config.embedder.model !== status.model) {
+      yield* checkDenseSettings(config.embedder, embedder.settingsIdentity)
+      const denseModel = denseModelIdentity(config.embedder)
+      if (denseModel !== status.model) {
         return yield* new ModelMismatchError({
-          configModel: config.embedder.model,
+          configModel: denseModel,
           indexModel: status.model,
         })
       }
@@ -229,26 +245,42 @@ const make = Effect.gen(function* () {
         : []
       const filtered = filterResults(results, options, path, cwd)
 
+      const settings = config.reranker
+      const ranked = yield* Effect.gen(function* () {
+        if (!settings || filtered.length < 2) return filtered
+        const shortlist = filtered.slice(0, settings.candidates)
+        if (shortlist.length < 2) return filtered
+        const sources = yield* Effect.forEach(shortlist, (result) => loadSource(result, 0))
+        const available = sources.flatMap(({ text }, index) =>
+          text === null ? [] : [{ text, result: shortlist[index]! }],
+        )
+        if (available.length < 2) return filtered
+        const order = yield* reranker.rank(
+          settings,
+          queryText,
+          available.map(({ text }) => text),
+        )
+        let next = 0
+        return [
+          ...shortlist.map((result, index) =>
+            sources[index]?.text === null ? result : available[order[next++]!]!.result,
+          ),
+          ...filtered.slice(shortlist.length),
+        ]
+      })
+
       const topK = options?.topK
       const finalResults =
         topK != null
-          ? filtered.slice(0, Math.max(0, Math.min(Math.floor(topK), filtered.length)))
-          : filtered
+          ? ranked.slice(0, Math.max(0, Math.min(Math.floor(topK), ranked.length)))
+          : ranked
 
       const hydratedResults = options?.noContent
         ? finalResults
         : yield* Effect.forEach(finalResults, (result) =>
-            store
-              .loadSource({
-                file: result.file,
-                startLine: result.startLine,
-                endLine: result.endLine,
-                startOffset: result.startOffset,
-                endOffset: result.endOffset,
-                contentHash: result.contentHash,
-                contextLines: options?.contextLines ?? 0,
-              })
-              .pipe(Effect.map((source) => ({ ...result, ...source }))),
+            loadSource(result, options?.contextLines ?? 0).pipe(
+              Effect.map((source) => ({ ...result, ...source })),
+            ),
           )
 
       return {

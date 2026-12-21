@@ -14,9 +14,12 @@ export type BenchProfile = typeof BenchProfileSchema.Type
 /** Status of a single benchmark measurement. */
 export type BenchStatus = "ok" | "failed" | "timeout"
 
+/** A local device or a server whose device is fixed at startup. */
+export type BenchDevice = DeviceType | "llama.cpp"
+
 /** Single measurement from one benchmark configuration run. */
 export interface BenchMeasurement {
-  readonly device: DeviceType
+  readonly device: BenchDevice
   readonly batchSize: number
   readonly coldLatencyMs: number
   readonly warmChunksPerSec: number
@@ -48,7 +51,7 @@ export interface Corpus {
 
 /** Structured recommendation from a benchmark run. */
 export interface BenchRecommendation {
-  readonly device: DeviceType
+  readonly device: BenchDevice
   readonly batchSize: number
   readonly profile: BenchProfile
 }

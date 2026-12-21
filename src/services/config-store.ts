@@ -52,6 +52,7 @@ const validateCoupled = (
   Effect.gen(function* () {
     const conflicts: HealConflict[] = []
     let healed = config
+    if (config.embedder.llamaServer) return { config, conflicts }
 
     const modelInfo = yield* registry.get(config.embedder.model)
 
@@ -102,7 +103,8 @@ const readAndHeal = (
       Effect.mapError((cause) => {
         if (isPlatformReason(cause, "NotFound")) {
           return new ConfigNotFoundError({
-            message: "Config file not found. Run pix init first.",
+            message:
+              "Config file not found. Run pix index for defaults or pix config to choose settings.",
             path: CONFIG_PATH,
             cause,
           })
@@ -134,12 +136,22 @@ const make = Effect.gen(function* () {
         "write .pix/.gitignore",
         GITIGNORE_PATH,
       )
+      const temporaryPath = yield* withConfigError(
+        fs.makeTempFileScoped({ directory: CONFIG_DIR, prefix: "config-" }),
+        "create temporary configuration",
+        CONFIG_PATH,
+      )
       yield* withConfigError(
-        fs.writeFileString(CONFIG_PATH, configJson),
+        fs.writeFileString(temporaryPath, configJson),
         "write config.json",
         CONFIG_PATH,
       )
-    })
+      yield* withConfigError(
+        fs.rename(temporaryPath, CONFIG_PATH),
+        "replace config.json",
+        CONFIG_PATH,
+      )
+    }).pipe(Effect.scoped)
 
   const readConfig = readAndHeal(fs, registry).pipe(
     Effect.flatMap(({ config, conflicts }) => {

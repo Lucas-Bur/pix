@@ -75,6 +75,7 @@
   },
   "devDependencies": {
     "@clack/prompts": "^1.7.0",
+    "@effect/ai-openai-compat": "4.2.1",
     "@effect/platform-node": "4.2.1",
     "@effect/sql-sqlite-node": "4.2.1",
     "@effect/tsgo": "0.79.0",

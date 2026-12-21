@@ -56,12 +56,14 @@ it.effect("ConfigStore.writeConfig creates .pix config and self-ignore files", (
   }).pipe(Effect.provide(makeLayer())),
 )
 
-it.effect("ConfigStore.readConfig returns ConfigError when config doesn't exist", () =>
+it.effect("ConfigStore.readConfig reports a missing project config", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const result = expectLeft(yield* Effect.result(store.readConfig))
-    expect(result._tag).toBe("ConfigError")
-    expect(result.message).toBe("Failed to read config.json")
+    expect(result._tag).toBe("ConfigNotFoundError")
+    expect(result.message).toBe(
+      "Config file not found. Run pix index for defaults or pix config to choose settings.",
+    )
   }).pipe(Effect.provide(makeLayer())),
 )
 

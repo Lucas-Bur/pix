@@ -50,7 +50,8 @@ export const QueryOptionsSchema = Schema.Struct({
   noContent: Schema.optional(
     Schema.Boolean.pipe(
       Schema.annotate({
-        description: "Return file and line metadata without loading source text.",
+        description:
+          "Return file and line metadata without loading source text for display. An enabled reranker can still read candidate chunks.",
       }),
     ),
   ),

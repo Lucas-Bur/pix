@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Layer, Stream } from "effect"
+import { FetchHttpClient } from "effect/http"
 
 import {
   makeChunk,
@@ -101,6 +102,54 @@ const indexFixture = (
       sparseIdf,
     })
   })
+
+it.effect(
+  "changing the shared reranker setting reorders the shortlist before a metadata-only cutoff",
+  () => {
+    const first = makeChunk({ file: "first.ts", text: "hello" })
+    const second = makeChunk({ id: "b2", idx: 1, file: "second.ts", text: "other" })
+    const fetchReranker: typeof fetch = async (input, init) => {
+      const request = new Request(input, init)
+      expect(request.url).toBe("http://127.0.0.1:8091/v1/rerank")
+      expect(await request.json()).toMatchObject({ query: "hello", documents: ["hello", "other"] })
+      return Response.json({
+        results: [
+          { index: 0, relevance_score: 0.1 },
+          { index: 1, relevance_score: 0.9 },
+        ],
+      })
+    }
+    return Effect.gen(function* () {
+      yield* indexFixture([first, second], [makeEmbedding(), makeEmbedding()])
+      const project = yield* QueryProject
+      const store = yield* ConfigStore
+      const options = { topK: 1, noContent: true }
+      expect((yield* project.queryProject("hello", options)).results[0]?.file).toBe(first.file)
+      yield* store.writeConfig({
+        ...DEFAULT_CONFIG,
+        reranker: { url: "http://127.0.0.1:8091", candidates: 2, managed: false },
+      })
+      expect((yield* project.queryProject("hello", options)).results[0]).toMatchObject({
+        file: second.file,
+        text: null,
+      })
+      yield* store.writeConfig(DEFAULT_CONFIG)
+      expect((yield* project.queryProject("hello", options)).results[0]?.file).toBe(first.file)
+    }).pipe(
+      Effect.provide(
+        testLayer({
+          contents: {
+            ".pix/config.json": makeConfigJson(),
+            [first.file]: first.text,
+            [second.file]: second.text,
+          },
+          embedderLayer: nonZeroEmbedder,
+        }),
+      ),
+      Effect.provideService(FetchHttpClient.Fetch, fetchReranker),
+    )
+  },
+)
 
 it.effect("QueryProject.queryProject returns hybrid-ranked results via the selected profile", () =>
   Effect.gen(function* () {

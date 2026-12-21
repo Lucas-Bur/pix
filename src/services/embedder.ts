@@ -2,6 +2,7 @@ import type { FeatureExtractionPipeline, Tensor } from "@huggingface/transformer
 import { Effect, Layer, Ref, Option, Result } from "effect"
 
 import type { Embedding } from "../domain/chunk.js"
+import { DEFAULT_CONFIG, denseSettingsIdentity, type Config } from "../domain/config.js"
 import type { DeviceType } from "../domain/device.js"
 import type { EmbeddingDtype } from "../domain/dtype.js"
 import { InferenceError, ModelLoadError, TokenLimitError } from "../domain/errors.js"
@@ -138,15 +139,15 @@ const makeEmbedBatch = (
       return { vector, dims, dtype }
     })
 
-  const batchEmbed = (texts: readonly string[]) =>
+  const batchEmbed = (texts: readonly string[], batchLimit = batchSize) =>
     Effect.gen(function* () {
       if (texts.length === 0) return []
-      if (texts.length > batchSize) {
+      if (texts.length > batchLimit) {
         return yield* new TokenLimitError({
-          message: `Dense batch for "${model}" has ${texts.length} inputs; the batch limit is ${batchSize}`,
+          message: `Dense batch for "${model}" has ${texts.length} inputs; the batch limit is ${batchLimit}`,
           model,
           actualTokens: texts.length,
-          limit: batchSize,
+          limit: batchLimit,
           scope: "batch",
         })
       }
@@ -267,11 +268,11 @@ const withGpuFallback = (
   })
 
 const resolveEmbedderDeviceConfig = (
-  configStore: typeof ConfigStore.Service,
+  config: Config["embedder"],
   detection: typeof DeviceDetection.Service,
 ): Effect.Effect<EmbedderDeviceConfig, ModelLoadError> =>
   Effect.gen(function* () {
-    const resolved = yield* resolveEmbedderConfig(configStore)
+    const resolved = yield* resolveEmbedderConfig(config)
     const supportedDtypes = MODEL_REGISTRY[resolved.model]?.dtypes ?? []
     if (!supportedDtypes.includes(resolved.dtype)) {
       return yield* new ModelLoadError({
@@ -280,8 +281,7 @@ const resolveEmbedderDeviceConfig = (
       })
     }
 
-    const config = yield* configStore.readConfig.pipe(Effect.orElseSucceed(() => undefined))
-    const deviceConfig = config?.embedder.device ?? "auto"
+    const deviceConfig = config.device
     const device =
       deviceConfig === "auto"
         ? yield* detection.detect(resolved.model, resolved.dtype)
@@ -294,7 +294,7 @@ const resolveEmbedderDeviceConfig = (
       dims: resolved.dims,
       hardTokenLimit: MODEL_REGISTRY[resolved.model]!.hardTokenLimit,
       maxInputTokens: MODEL_REGISTRY[resolved.model]!.maxInputTokens,
-      batchSize: config?.embedder.batchSize ?? DEFAULT_BATCH_SIZE,
+      batchSize: config.batchSize,
     }
   })
 
@@ -302,7 +302,8 @@ const make = Effect.gen(function* () {
   const configStore = yield* ConfigStore
   const detection = yield* DeviceDetection
   const d = yield* Display
-  const cfg = yield* resolveEmbedderDeviceConfig(configStore, detection)
+  const config = yield* configStore.readConfig.pipe(Effect.orElseSucceed(() => DEFAULT_CONFIG))
+  const cfg = yield* resolveEmbedderDeviceConfig(config.embedder, detection)
   const fallbackRef = yield* Ref.make<Option.Option<FallbackInfo>>(Option.none())
   const bound = yield* withGpuFallback(
     {
@@ -325,10 +326,10 @@ const make = Effect.gen(function* () {
       return yield* b.embed(text)
     })
 
-  const batchEmbed = (texts: readonly string[]) =>
+  const batchEmbed = (texts: readonly string[], batchLimit?: number) =>
     Effect.gen(function* () {
       const b = yield* getExtractor
-      return yield* b.batch(texts)
+      return yield* b.batch(texts, batchLimit)
     })
 
   const countTokens = (text: string) =>
@@ -342,6 +343,7 @@ const make = Effect.gen(function* () {
   const createForDevice = createBoundEmbedder
 
   return {
+    settingsIdentity: denseSettingsIdentity(config.embedder),
     limits: bound.limits,
     countTokens,
     embed,

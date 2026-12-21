@@ -29,7 +29,7 @@ export const createCombinedTokenCounter = (
       counts.set(text, cached)
       return Effect.succeed(cached)
     }
-    return Effect.all([dense(text), sparse(text)]).pipe(
+    return Effect.all([dense(text), sparse(text)], { concurrency: 2 }).pipe(
       Effect.map(([denseCount, sparseCount]) => {
         const count = Math.max(denseCount, sparseCount)
         if (counts.size >= cacheSize) {

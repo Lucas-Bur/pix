@@ -1,7 +1,7 @@
 import { Clock, Context, Effect, Layer, Option, Ref, Stream } from "effect"
 
 import type { Chunk as DomainChunk, Embedding } from "../domain/chunk.js"
-import { DEFAULT_CONFIG } from "../domain/config.js"
+import { DEFAULT_CONFIG, denseModelIdentity } from "../domain/config.js"
 import type { Config } from "../domain/config.js"
 import type { IndexDiagnostic } from "../domain/diagnostics.js"
 import type { EmbeddingDtype } from "../domain/dtype.js"
@@ -9,6 +9,7 @@ import type { AllEmbedderErrors, AllProcessorErrors, IndexError } from "../domai
 import type { IdentifierIndexMaps } from "../domain/identifier-index.js"
 import type { Identifier } from "../domain/identifier.js"
 import type { FileManifestEntry, StoredChunk } from "../domain/index-data.js"
+import type { IndexResponse } from "../domain/index.js"
 import { Display } from "../domain/ports.js"
 import {
   ConfigStore,
@@ -33,6 +34,7 @@ import type { SparseVector } from "../domain/sparse.js"
 import { getExtension } from "../lib/config/extension.js"
 import { mergeConfig } from "../lib/config/validation.js"
 import { contentHash } from "../lib/content-hash.js"
+import { checkDenseSettings } from "../lib/embedder/resolve.js"
 import { embeddingCacheKey, sparseEmbeddingCacheKey } from "../lib/embedding-cache.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
@@ -45,6 +47,7 @@ interface IndexResult {
   readonly refresh: "full" | "incremental" | "none"
   readonly status: Omit<StatusResult, "model" | "lastIndex" | "diagnostics">
   readonly durationMs: number
+  readonly timings?: IndexResponse["timings"]
   readonly cacheHits: number
   readonly cacheMisses: number
   readonly reusedFiles: number
@@ -327,6 +330,7 @@ const make = Effect.gen(function* () {
     readonly contractMatches: boolean
     readonly sparseContractMatches: boolean
     readonly dims: number
+    readonly denseModel: string
     readonly start: number
   }
 
@@ -346,8 +350,14 @@ const make = Effect.gen(function* () {
       }
       const config = yield* configStore.readConfig
       const eff = mergeConfig(opts, config)
-      const modelInfo = yield* modelRegistry.get(config.embedder.model)
-      const dims = Option.match(modelInfo, { onNone: () => 0, onSome: (info) => info.dims })
+      const denseModel = denseModelIdentity(config.embedder)
+      const server = config.embedder.llamaServer
+      yield* checkDenseSettings(config.embedder, embedder.settingsIdentity)
+      const dims =
+        server?.dimensions ??
+        (yield* modelRegistry.get(config.embedder.model)).pipe(
+          Option.match({ onNone: () => 0, onSome: (info) => info.dims }),
+        )
       const { maxTokens, countTokens } = createTokenAwareChunking(
         eff.chunkTokens,
         embedder,
@@ -366,7 +376,7 @@ const make = Effect.gen(function* () {
 
       const start = yield* Clock.currentTimeMillis
       const matchesContract = ({ meta, sparseContract }: IndexManifest) =>
-        meta.model === config.embedder.model &&
+        meta.model === denseModel &&
         meta.dtype === config.embedder.dtype &&
         meta.dims === dims &&
         meta.chunkTokens === maxTokens &&
@@ -429,6 +439,7 @@ const make = Effect.gen(function* () {
         contractMatches,
         sparseContractMatches,
         dims,
+        denseModel,
         start,
       }
     })
@@ -445,7 +456,7 @@ const make = Effect.gen(function* () {
         }
       }
 
-      yield* d.updateInteractive(`Checking ${ctx.knownFiles.length} files for changes...`)
+      yield* d.updateInteractive(`Checking and chunking ${ctx.knownFiles.length} files...`)
       return yield* classifyAndCollectChunks(
         ctx.knownFiles,
         extractor,
@@ -513,6 +524,8 @@ const make = Effect.gen(function* () {
       cacheMisses: number
       reusedFiles: number
       processedFiles: number
+      denseBatchMs: number
+      sparseBatchMs: number
     },
     IndexError
   > =>
@@ -520,6 +533,8 @@ const make = Effect.gen(function* () {
       const embeddedRef = yield* Ref.make(0)
       const cacheHits = yield* Ref.make(0)
       const cacheMisses = yield* Ref.make(0)
+      let denseBatchMs = 0
+      let sparseBatchMs = 0
       const cached = yield* indexStore.loadEmbeddingCache
       const cachedSparse = yield* indexStore.loadSparseEmbeddingCache
       const dims = ctx.dims
@@ -586,7 +601,7 @@ const make = Effect.gen(function* () {
         historicalCache.delete(
           embeddingCacheKey(
             chunk.stored.contentHash,
-            ctx.config.embedder.model,
+            ctx.denseModel,
             dims,
             ctx.config.embedder.dtype,
           ),
@@ -611,10 +626,14 @@ const make = Effect.gen(function* () {
       const sparseIdf =
         ctx.sparseContractMatches && Option.isSome(ctx.snapshot)
           ? ctx.snapshot.value.sparseIdf
-          : yield* sparseEmbedder.loadIdf
+          : yield* d.spinner("Loading Sparse term weights...", sparseEmbedder.loadIdf)
 
       const stats = yield* d.progress(
-        { message: `Writing index with ${totalChunks} chunks...`, max: totalChunks },
+        {
+          message: `Preparing to embed ${totalChunks} chunks...`,
+          max: totalChunks,
+          stopMessage: "SQLite index saved",
+        },
         indexStore.persistIndex({
           chunks: Stream.fromIterable(batchPreparedChunks(chunks, ctx.eff.batchSize)).pipe(
             Stream.mapEffect((batch: readonly PreparedChunk[]) =>
@@ -622,7 +641,7 @@ const make = Effect.gen(function* () {
                 const keys = batch.map((chunk) =>
                   embeddingCacheKey(
                     chunk.stored.contentHash,
-                    ctx.config.embedder.model,
+                    ctx.denseModel,
                     dims,
                     ctx.config.embedder.dtype,
                   ),
@@ -658,10 +677,24 @@ const make = Effect.gen(function* () {
                   }
                 }
                 const missingSparse = [...missingSparseByKey.entries()]
+                const batchEnd = (yield* Ref.get(embeddedRef)) + batch.length
+                const batchLabel = `through chunk ${batchEnd}/${totalChunks}`
+                if (missing.length > 0) {
+                  yield* d.updateInteractive(`Dense embeddings · ${batchLabel}`)
+                }
+                const denseStart = yield* Clock.currentTimeMillis
                 const embedded =
                   missing.length > 0
-                    ? yield* embedder.batch(missing.map(([, chunk]) => chunk.text ?? ""))
+                    ? yield* embedder.batch(
+                        missing.map(([, chunk]) => chunk.text ?? ""),
+                        ctx.eff.batchSize,
+                      )
                     : []
+                denseBatchMs += (yield* Clock.currentTimeMillis) - denseStart
+                if (missingSparse.length > 0) {
+                  yield* d.updateInteractive(`Sparse embeddings · ${batchLabel}`)
+                }
+                const sparseStart = yield* Clock.currentTimeMillis
                 const sparseVectors: SparseVector[] = []
                 for (
                   let start = 0;
@@ -676,11 +709,12 @@ const make = Effect.gen(function* () {
                     ...(yield* sparseEmbedder.batch(group.map(([, chunk]) => chunk.text ?? ""))),
                   )
                 }
+                sparseBatchMs += (yield* Clock.currentTimeMillis) - sparseStart
                 for (let index = 0; index < missing.length; index++) {
                   const [key, chunk] = missing[index]!
                   available.set(key, {
                     contentHash: chunk.stored.contentHash,
-                    model: ctx.config.embedder.model,
+                    model: ctx.denseModel,
                     embedding: embedded[index]!,
                   })
                 }
@@ -706,7 +740,10 @@ const make = Effect.gen(function* () {
                 yield* Ref.update(cacheMisses, (misses) => misses + missing.length)
                 const count = yield* Ref.updateAndGet(embeddedRef, (n) => n + batch.length)
                 yield* d.updateInteractive({
-                  message: `Writing ${count} of ${totalChunks} chunks`,
+                  message:
+                    count === totalChunks
+                      ? "Finalizing SQLite index..."
+                      : `Writing to SQLite · ${batchLabel}`,
                   setTo: count,
                 })
                 return batch.map(
@@ -718,6 +755,7 @@ const make = Effect.gen(function* () {
           identifierIndex,
           bm25Index,
           files,
+          model: ctx.denseModel,
           dims: ctx.dims,
           dtype: ctx.config.embedder.dtype,
           chunkTokens: ctx.chunkingOptions.maxTokens,
@@ -734,6 +772,8 @@ const make = Effect.gen(function* () {
         cacheMisses: yield* Ref.get(cacheMisses),
         reusedFiles,
         processedFiles,
+        denseBatchMs,
+        sparseBatchMs,
       }
     })
 
@@ -826,13 +866,21 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const ctx = yield* prepareIndexContext(opts)
           if ("status" in ctx) return ctx
+          const setupStart = yield* Clock.currentTimeMillis
+          if (embedder.prepare && ctx.knownFiles.length > 0) {
+            yield* d.updateInteractive(`Starting Dense backend · ${embedder.limits.model}...`)
+            yield* embedder.prepare
+          }
+          const backendSetupMs = (yield* Clock.currentTimeMillis) - setupStart
           const phase1 = yield* scanAndChunkFiles(ctx)
-          return { ctx, phase1 }
+          yield* d.updateInteractive("Extracting code identifiers...")
+          const identifierIndex = yield* extractIdentifiersForChunks(phase1.chunks, ctx.snapshot)
+          return { ctx, phase1, backendSetupMs, identifierIndex }
         }),
       )
       if ("status" in prepared) return yield* freshIndexResult(prepared)
-      const { ctx, phase1 } = prepared
-      const identifierIndex = yield* extractIdentifiersForChunks(phase1.chunks, ctx.snapshot)
+      const { ctx, phase1, backendSetupMs, identifierIndex } = prepared
+      const preparedAt = yield* Clock.currentTimeMillis
       const stats = yield* embedAndPersistChunks(
         ctx,
         phase1.chunks,
@@ -842,6 +890,23 @@ const make = Effect.gen(function* () {
         phase1.reusedFiles,
         phase1.processedFiles,
       )
+      const persistedAt = yield* Clock.currentTimeMillis
+      const timings = {
+        backendSetupMs,
+        preparationMs: preparedAt - ctx.start - backendSetupMs,
+        embeddingAndWriteMs: persistedAt - preparedAt,
+        denseBatchMs: stats.denseBatchMs,
+        sparseBatchMs: stats.sparseBatchMs,
+      }
+      const seconds = (ms: number) => `${(ms / 1000).toFixed(2)}s`
+      yield* d.log(
+        `Prepare files ${seconds(timings.preparationMs)}${embedder.prepare ? ` · Dense startup ${seconds(backendSetupMs)}` : ""}`,
+        "info",
+      )
+      yield* d.log(
+        `Embed and save ${seconds(timings.embeddingAndWriteMs)} total · Dense batches ${seconds(timings.denseBatchMs)} · Sparse batches ${seconds(timings.sparseBatchMs)}`,
+        "info",
+      )
       return yield* buildIndexResult(
         {
           ...stats,
@@ -849,7 +914,7 @@ const make = Effect.gen(function* () {
         },
         ctx.diagnostics,
         ctx.start,
-      )
+      ).pipe(Effect.map((result) => ({ ...result, timings })))
     })
 
   return { index } as const
@@ -861,12 +926,28 @@ const displayDiagnostics = (
   d: typeof Display.Service,
   diagnostics: readonly IndexDiagnostic[],
 ): Effect.Effect<void> => {
-  if (diagnostics.length === 0) return Effect.void
-  return d.note(
-    diagnostics
-      .slice(0, 20)
-      .map((diagnostic) => `${diagnostic.kind}: ${diagnostic.file}: ${diagnostic.message}`)
-      .join("\n"),
-    `Index diagnostics (${diagnostics.length})`,
+  const normalFallbacks = diagnostics.filter(
+    (diagnostic) =>
+      diagnostic.kind === "parser-fallback" && diagnostic.message.startsWith("No AST parser"),
+  ).length
+  const details = diagnostics.filter(
+    (diagnostic) =>
+      diagnostic.kind !== "parser-fallback" || !diagnostic.message.startsWith("No AST parser"),
   )
+  return Effect.gen(function* () {
+    if (normalFallbacks > 0)
+      yield* d.log(
+        `Used line-based chunking for ${normalFallbacks} files without an AST parser.`,
+        "info",
+      )
+    if (details.length > 0) {
+      yield* d.note(
+        details
+          .slice(0, 20)
+          .map((diagnostic) => `${diagnostic.kind}: ${diagnostic.file}: ${diagnostic.message}`)
+          .join("\n"),
+        `Index diagnostics (${details.length})`,
+      )
+    }
+  })
 }

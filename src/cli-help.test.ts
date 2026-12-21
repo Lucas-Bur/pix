@@ -41,7 +41,7 @@ it.effect("namespace commands render their generated help when no subcommand is 
   Effect.gen(function* () {
     const root = yield* captureHelp([])
     const alias = yield* captureHelp(["alias"])
-    const config = yield* captureHelp(["config"])
+    const config = yield* captureHelp(["config", "--help"])
     const cache = yield* captureHelp(["cache"])
 
     expect(root).toContain("pix <subcommand>")

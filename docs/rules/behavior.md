@@ -28,6 +28,15 @@
 - Think through each field: what is it? why is it there?
 - File observations in `IndexStore` = mtime, size, and content hash used for incremental indexing
 - Document purpose and format of each field clearly
+- Persist CLI settings in the same project ConfigStore used by MCP. Reject a query against a stale Dense runtime when its configured settings changed. Resolve reranking settings per query.
+- Start managed llama.cpp presets on a free loopback port and tie the process to the CLI or MCP scope. Verify pinned downloads and leave explicitly configured servers under the caller's control.
+
+## Embedding Benchmarks
+
+- Compare runtimes on identical texts and separate model load, warm request latency, and batch throughput.
+- Record model artifacts, weight formats, and actual device placement. Verify retrieval quality on the same corpus before promoting a new Dense model or backend.
+- Test the exact artifact and output contract on the target runtime. Dense vectors, learned sparse weights, projected token vectors, and rank scores require different serving contracts.
+- Check candidate recall at the reranker input cutoff separately from final ranking quality. Use production token limits and fixed candidate pools when measuring reranking.
 
 ## Hexagonal Architecture (Goal)
 
