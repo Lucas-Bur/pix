@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { IndexDevicesSchema } from "./device.js"
 import { IndexDiagnosticSchema } from "./diagnostics.js"
 import { ChunkValidationErrorSchema } from "./errors.js"
 
@@ -13,4 +14,5 @@ export const StatusResultSchema = Schema.Struct({
   byteSize: Schema.Finite,
   validationErrors: Schema.Array(ChunkValidationErrorSchema),
   diagnostics: Schema.Array(IndexDiagnosticSchema),
+  devices: IndexDevicesSchema,
 })

@@ -1,5 +1,6 @@
 import { Context, Effect, Layer } from "effect"
 
+import type { IndexDevices } from "../domain/device.js"
 import type { IndexDiagnostic } from "../domain/diagnostics.js"
 import type { ChunkValidationError, StoreError } from "../domain/errors.js"
 import { IndexStore } from "../domain/ports.js"
@@ -14,6 +15,7 @@ export interface StatusResult {
   readonly byteSize: number
   readonly validationErrors: readonly ChunkValidationError[]
   readonly diagnostics: readonly IndexDiagnostic[]
+  readonly devices: IndexDevices
 }
 
 /** Use case: get index statistics. Depends on IndexStore via Effect tag. */

@@ -66,7 +66,11 @@ Metadata for a registered embedding model: `id` (HuggingFace ID), `dims`, `dtype
 
 ### DeviceDetection
 
-Port (`Context.Service` in `src/domain/ports.ts`) for detecting the best available compute device for embedding inference. Two methods: `detect(model, dtype) → DeviceType` (probes devices in priority order, returns first that loads the model) and `detectAll(model, dtype) → readonly DeviceType[]` (tests each independently). The live adapter in `src/services/device-detect.ts` uses the shared generic first-working-device loader with `cuda → dml → coreml → webgpu → wasm → cpu`. Dense uses `detectAll` for feature-extraction probing; the hardware benchmark probes Sparse devices through `SparseEmbedder.createForDevice()` because Sparse loads a masked-language model. Explicit devices bypass fallback.
+Port (`Context.Service` in `src/domain/ports.ts`) used by the hardware benchmark. `detectAll(model, dtype) → readonly DeviceType[]` tests each device independently. Production adapters load models through `loadFirstAvailableDevice` in `src/services/device-detect.ts`, which tries `cuda → dml → coreml → webgpu → wasm → cpu` for `auto` and loads the model once on the first working device. An explicit Dense device falls back to the CPU; an explicit Sparse device fails. The benchmark probes Sparse devices through `SparseEmbedder.createForDevice()` because Sparse loads a masked-language model.
+
+### Channel Device
+
+Device that computed the embeddings of one channel, plus the preferred devices that failed before it and why. `Embedder.getDevice` and `SparseEmbedder.getDevice` report it once the model is loaded. `pix index` stores both in `index_meta.devices`, so `pix status` can show them without loading a model. A refresh that reuses every vector keeps the stored value. Devices that do not exist on the platform are not reported as fallbacks. On Linux the reason for a CUDA failure names the libraries that `ldd` cannot resolve, because onnxruntime prints them only to native stderr. Managed llama.cpp servers report the backend from their startup log; external servers report `external`.
 
 ### Hardware Benchmark
 

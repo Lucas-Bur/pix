@@ -9,6 +9,7 @@ import {
 } from "../../tests/test-utils/command.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
+import { DisplayEntry } from "../display/entries.js"
 import { IndexStore } from "../domain/ports.js"
 import { statusCommand } from "./status.js"
 
@@ -23,6 +24,13 @@ const populatedStatusLayer = Layer.mock(IndexStore)({
     byteSize: 19,
     validationErrors: [],
     diagnostics: [{ kind: "parser-fallback", file: "src/test.ts", message: "fallback" }],
+    devices: {
+      dense: { device: "cuda", fallbacks: [] },
+      sparse: {
+        device: "cpu",
+        fallbacks: [{ device: "cuda", reason: "libcurand.so.10 not found" }],
+      },
+    },
   }),
 })
 
@@ -65,6 +73,15 @@ it.effect("pix status without --json logs status entries via Display", () => {
     expect(
       entries.some((entry) => entry._tag === "log" && entry.message === "Index diagnostics: 1"),
     ).toBe(true)
+    expect(entries).toContainEqual(
+      DisplayEntry.log({ message: "Dense device: cuda", severity: "info" }),
+    )
+    expect(entries).toContainEqual(
+      DisplayEntry.log({
+        message: "Sparse fell back to cpu. CUDA: libcurand.so.10 not found",
+        severity: "warn",
+      }),
+    )
   }).pipe(Effect.provide(testLayer({ indexStoreLayer: populatedStatusLayer, displayLayer: layer })))
 })
 

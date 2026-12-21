@@ -24,7 +24,7 @@ describe("DeviceDetection", () => {
   it.effect("loadFirstAvailableDevice returns the value loaded on the first working device", () =>
     Effect.gen(function* () {
       const attempted: string[] = []
-      const loaded = yield* loadFirstAvailableDevice("sparse-model", (device) =>
+      const loaded = yield* loadFirstAvailableDevice("sparse-model", "auto", (device) =>
         Effect.gen(function* () {
           attempted.push(device)
           if (device === "coreml") return { runtime: "sparse" }
@@ -35,7 +35,7 @@ describe("DeviceDetection", () => {
         }),
       )
 
-      expect(loaded).toEqual({ device: "coreml", value: { runtime: "sparse" } })
+      expect(loaded).toMatchObject({ device: "coreml", value: { runtime: "sparse" } })
       expect(attempted).toEqual(["cuda", "dml", "coreml"])
     }),
   )
@@ -44,7 +44,7 @@ describe("DeviceDetection", () => {
     Effect.gen(function* () {
       const attempted: string[] = []
       const error = yield* Effect.flip(
-        loadFirstAvailableDevice("sparse-model", (device) =>
+        loadFirstAvailableDevice("sparse-model", "auto", (device) =>
           Effect.gen(function* () {
             attempted.push(device)
             return yield* new ModelLoadError({
@@ -61,126 +61,43 @@ describe("DeviceDetection", () => {
     }),
   )
 
-  it.effect("detect returns 'cuda' when cuda succeeds", () =>
+  it.effect("auto reports failed devices but not devices missing on this platform", () =>
     Effect.gen(function* () {
-      mockedPipeline.mockResolvedValue(mockPipelineResult)
-
-      const detection = yield* DeviceDetection
-      const result = yield* detection.detect("test-model", "fp32")
-
-      expect(result).toBe("cuda")
-      expect(mockedPipeline).toHaveBeenCalledTimes(1)
-      expect(mockedPipeline).toHaveBeenCalledWith("feature-extraction", "test-model", {
-        device: "cuda",
-        dtype: "fp32",
+      const loaded = yield* loadFirstAvailableDevice("sparse-model", "auto", (device) => {
+        if (device === "cpu") return Effect.succeed("loaded")
+        const message =
+          device === "webgpu"
+            ? "no adapter found"
+            : `Unsupported device: "${device}". Should be one of: webgpu, cpu.`
+        return Effect.fail(
+          new ModelLoadError({
+            message: "Failed to load model",
+            model: "sparse-model",
+            cause: { cause: new Error(message) },
+          }),
+        )
       })
-    }).pipe(Effect.provide(DeviceDetectionLive), Effect.scoped),
+
+      expect(loaded.device).toBe("cpu")
+      expect(loaded.fallbacks).toContainEqual({ device: "webgpu", reason: "no adapter found" })
+      expect(loaded.fallbacks.some(({ device }) => device === "dml")).toBe(false)
+    }),
   )
 
-  it.effect("detect falls back to 'dml' when cuda fails", () =>
+  it.effect("an explicit device falls back to the CPU and keeps the reason", () =>
     Effect.gen(function* () {
-      mockedPipeline.mockRejectedValueOnce(new Error("cuda not available"))
-      mockedPipeline.mockResolvedValue(mockPipelineResult)
-
-      const detection = yield* DeviceDetection
-      const result = yield* detection.detect("test-model", "fp32")
-
-      expect(result).toBe("dml")
-      expect(mockedPipeline).toHaveBeenCalledTimes(2)
-    }).pipe(Effect.provide(DeviceDetectionLive), Effect.scoped),
-  )
-
-  it.effect("detect falls back to 'coreml' when cuda and dml fail", () =>
-    Effect.gen(function* () {
-      mockedPipeline.mockRejectedValueOnce(new Error("cuda not available"))
-      mockedPipeline.mockRejectedValueOnce(new Error("dml not available"))
-      mockedPipeline.mockResolvedValue(mockPipelineResult)
-
-      const detection = yield* DeviceDetection
-      const result = yield* detection.detect("test-model", "fp32")
-
-      expect(result).toBe("coreml")
-      expect(mockedPipeline).toHaveBeenCalledTimes(3)
-    }).pipe(Effect.provide(DeviceDetectionLive), Effect.scoped),
-  )
-
-  it.effect("detect falls back to 'cpu' when all GPU devices fail", () =>
-    Effect.gen(function* () {
-      mockedPipeline.mockRejectedValueOnce(new Error("cuda not available"))
-      mockedPipeline.mockRejectedValueOnce(new Error("dml not available"))
-      mockedPipeline.mockRejectedValueOnce(new Error("coreml not available"))
-      mockedPipeline.mockRejectedValueOnce(new Error("webgpu not available"))
-      mockedPipeline.mockRejectedValueOnce(new Error("wasm not available"))
-      mockedPipeline.mockResolvedValue(mockPipelineResult)
-
-      const detection = yield* DeviceDetection
-      const result = yield* detection.detect("test-model", "fp32")
-
-      expect(result).toBe("cpu")
-      expect(mockedPipeline).toHaveBeenCalledTimes(6)
-    }).pipe(Effect.provide(DeviceDetectionLive), Effect.scoped),
-  )
-
-  it.effect("detect fails with ModelLoadError when all devices including cpu fail", () =>
-    Effect.gen(function* () {
-      mockedPipeline.mockRejectedValue(new Error("device not available"))
-
-      const detection = yield* DeviceDetection
-      const result = yield* Effect.flip(detection.detect("test-model", "fp32"))
-
-      expect(result).toBeInstanceOf(ModelLoadError)
-      expect(result.message).toContain('Failed to load model "test-model" on device "cpu"')
-      expect(mockedPipeline).toHaveBeenCalledTimes(6)
-    }).pipe(Effect.provide(DeviceDetectionLive), Effect.scoped),
-  )
-
-  it.effect("detect error contains cause from last failed device", () =>
-    Effect.gen(function* () {
-      const cpuError = new Error("cpu failed too")
-      mockedPipeline.mockRejectedValue(cpuError)
-
-      const detection = yield* DeviceDetection
-      const result = yield* Effect.flip(detection.detect("test-model", "fp32"))
-
-      expect(result).toBeInstanceOf(ModelLoadError)
-      expect(result.cause).toMatchObject({ cause: cpuError })
-    }).pipe(Effect.provide(DeviceDetectionLive), Effect.scoped),
-  )
-
-  it.effect("detect uses correct dtype in pipeline options", () =>
-    Effect.gen(function* () {
-      mockedPipeline.mockResolvedValue(mockPipelineResult)
-
-      const detection = yield* DeviceDetection
-      yield* detection.detect("test-model", "q8")
-
-      expect(mockedPipeline).toHaveBeenCalledWith("feature-extraction", "test-model", {
-        device: "cuda",
-        dtype: "q8",
+      const attempted: string[] = []
+      const loaded = yield* loadFirstAvailableDevice("dense-model", "webgpu", (device) => {
+        attempted.push(device)
+        return device === "cpu"
+          ? Effect.succeed("loaded")
+          : Effect.fail(new ModelLoadError({ message: "no adapter found", model: "dense-model" }))
       })
-    }).pipe(Effect.provide(DeviceDetectionLive), Effect.scoped),
-  )
 
-  it.effect("device priority order is cuda → dml → coreml → webgpu → wasm → cpu", () =>
-    Effect.gen(function* () {
-      mockedPipeline.mockRejectedValueOnce(new Error("fail"))
-      mockedPipeline.mockRejectedValueOnce(new Error("fail"))
-      mockedPipeline.mockRejectedValueOnce(new Error("fail"))
-      mockedPipeline.mockRejectedValueOnce(new Error("fail"))
-      mockedPipeline.mockRejectedValueOnce(new Error("fail"))
-      mockedPipeline.mockResolvedValue(mockPipelineResult)
-
-      const detection = yield* DeviceDetection
-      yield* detection.detect("test-model", "fp32")
-
-      const calls = mockedPipeline.mock.calls
-      expect(calls[0]![2]!.device).toBe("cuda")
-      expect(calls[1]![2]!.device).toBe("dml")
-      expect(calls[2]![2]!.device).toBe("coreml")
-      expect(calls[3]![2]!.device).toBe("webgpu")
-      expect(calls[4]![2]!.device).toBe("wasm")
-      expect(calls[5]![2]!.device).toBe("cpu")
-    }).pipe(Effect.provide(DeviceDetectionLive), Effect.scoped),
+      expect(attempted).toEqual(["webgpu", "cpu"])
+      expect(loaded.device).toBe("cpu")
+      expect(loaded.fallbacks).toEqual([{ device: "webgpu", reason: "no adapter found" }])
+    }),
   )
 
   it.effect("detectAll returns all devices when all succeed", () =>

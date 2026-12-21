@@ -3,7 +3,7 @@ import type { Stream } from "effect"
 
 import type { Chunk, Embedding } from "./chunk.js"
 import type { Config } from "./config.js"
-import type { DeviceType } from "./device.js"
+import type { ChannelDevice, DeviceType, IndexDevices } from "./device.js"
 import type { IndexDiagnostic } from "./diagnostics.js"
 import type { EmbeddingDtype } from "./dtype.js"
 import type { DtypeMismatchError, IndexMeta, VectorDecodeError } from "./dtype.js"
@@ -274,10 +274,8 @@ export class Embedder extends Context.Service<
       texts: readonly string[],
       batchLimit?: number,
     ) => Effect.Effect<readonly Embedding[], ModelLoadError | InferenceError | TokenLimitError>
-    /** Returns fallback info if GPU failed and fell back to CPU. */
-    readonly getFallbackInfo: Effect.Effect<
-      { readonly originalDevice: string; readonly reason: string } | undefined
-    >
+    /** Device that runs the model, or `undefined` while a lazily loaded runtime has not started. */
+    readonly getDevice: Effect.Effect<ChannelDevice | undefined>
     /** Create a fresh embedder instance for a specific device (used by benchmark). */
     readonly createForDevice: (
       cfg: EmbedderDeviceConfig,
@@ -311,6 +309,8 @@ export class SparseEmbedder extends Context.Service<
     readonly batch: (
       texts: readonly string[],
     ) => Effect.Effect<readonly SparseVector[], ModelLoadError | InferenceError | TokenLimitError>
+    /** Device that runs the document model, or `undefined` while the model has not been loaded. */
+    readonly getDevice: Effect.Effect<ChannelDevice | undefined>
     /** Create a fresh sparse encoder for an explicit device and batch size (used by benchmark). */
     readonly createForDevice: (
       cfg: SparseDeviceConfig,
@@ -330,11 +330,6 @@ export class SparseEmbedder extends Context.Service<
 export class DeviceDetection extends Context.Service<
   DeviceDetection,
   {
-    /** Detect the best available device by attempting model load on each device in priority order. */
-    readonly detect: (
-      model: string,
-      dtype: EmbeddingDtype,
-    ) => Effect.Effect<DeviceType, ModelLoadError>
     /** Test all devices independently and return the working devices in priority order. */
     readonly detectAll: (
       model: string,
@@ -453,6 +448,8 @@ export interface IndexStatus extends IndexStats {
   readonly lastIndex: number
   readonly validationErrors: readonly ChunkValidationError[]
   readonly diagnostics: readonly IndexDiagnostic[]
+  /** Devices that last computed embeddings for this index. */
+  readonly devices: IndexDevices
 }
 
 /** Result of a search operation, including any chunk line validation errors encountered. */
@@ -492,6 +489,8 @@ export interface PersistIndexInput<E = never> {
   readonly sparseIdf: readonly SparseTerm[]
   /** Non-fatal parser and skipped-chunk diagnostics committed with this snapshot. */
   readonly diagnostics?: readonly IndexDiagnostic[]
+  /** Devices to record, read after `chunks` is drained because models may load during the stream. */
+  readonly devices?: Effect.Effect<IndexDevices>
 }
 
 /** Decoded embedding retained across index runs by content and embedding contract. */

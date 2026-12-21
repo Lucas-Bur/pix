@@ -3,6 +3,7 @@ import { Clock, Context, Effect, Layer, Option, Ref, Stream } from "effect"
 import type { Chunk as DomainChunk, Embedding } from "../domain/chunk.js"
 import { DEFAULT_CONFIG, denseModelIdentity } from "../domain/config.js"
 import type { Config } from "../domain/config.js"
+import type { IndexDevices } from "../domain/device.js"
 import type { IndexDiagnostic } from "../domain/diagnostics.js"
 import type { EmbeddingDtype } from "../domain/dtype.js"
 import type { AllEmbedderErrors, AllProcessorErrors, IndexError } from "../domain/errors.js"
@@ -36,6 +37,7 @@ import { mergeConfig } from "../lib/config/validation.js"
 import { contentHash } from "../lib/content-hash.js"
 import { checkDenseSettings } from "../lib/embedder/resolve.js"
 import { embeddingCacheKey, sparseEmbeddingCacheKey } from "../lib/embedding-cache.js"
+import { formatDeviceWarnings } from "../lib/formatting/devices.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
 import { buildIdentifierIndex, rebuildIdentifierIndex } from "../lib/retrieval/identifier-index.js"
@@ -45,7 +47,7 @@ import type { StatusResult } from "./get-status.js"
 interface IndexResult {
   readonly success: true
   readonly refresh: "full" | "incremental" | "none"
-  readonly status: Omit<StatusResult, "model" | "lastIndex" | "diagnostics">
+  readonly status: Omit<StatusResult, "model" | "lastIndex" | "diagnostics" | "devices">
   readonly durationMs: number
   readonly timings?: IndexResponse["timings"]
   readonly cacheHits: number
@@ -53,10 +55,7 @@ interface IndexResult {
   readonly reusedFiles: number
   readonly processedFiles: number
   readonly diagnostics: readonly IndexDiagnostic[]
-  readonly embedderFallback?: {
-    readonly originalDevice: string
-    readonly reason: string
-  }
+  readonly devices: IndexDevices
 }
 
 interface FileClassification {
@@ -339,6 +338,20 @@ const make = Effect.gen(function* () {
     readonly reusedFiles: number
     readonly start: number
   }
+
+  /** Devices of the models loaded by this process. */
+  const activeDevices: Effect.Effect<IndexDevices> = Effect.gen(function* () {
+    const dense = yield* embedder.getDevice
+    const sparse = yield* sparseEmbedder.getDevice
+    return { ...(dense && { dense }), ...(sparse && { sparse }) }
+  })
+
+  /** Keep the recorded device for channels that reused every vector and never loaded a model. */
+  const resolveDevices = (snapshot: Option.Option<IndexSnapshot>): Effect.Effect<IndexDevices> =>
+    Effect.map(activeDevices, (active) => ({
+      ...(Option.isSome(snapshot) && snapshot.value.meta.devices),
+      ...active,
+    }))
 
   const prepareIndexContext = (
     opts: IndexOptions,
@@ -764,6 +777,7 @@ const make = Effect.gen(function* () {
           sparseContract: sparseEmbedder.contract,
           sparseIdf,
           diagnostics: sortDiagnostics(yield* Ref.get(ctx.diagnostics)),
+          devices: resolveDevices(ctx.snapshot),
         }),
       )
       return {
@@ -789,8 +803,7 @@ const make = Effect.gen(function* () {
       processedFiles: number
       refresh: "full" | "incremental"
     },
-    diagnostics: Ref.Ref<readonly IndexDiagnostic[]>,
-    start: number,
+    { diagnostics, snapshot, start }: IndexContext,
   ): Effect.Effect<IndexResult> =>
     Effect.gen(function* () {
       const collected = sortDiagnostics(yield* Ref.get(diagnostics))
@@ -808,7 +821,9 @@ const make = Effect.gen(function* () {
         "info",
       )
 
-      const fallbackInfo = yield* embedder.getFallbackInfo
+      yield* Effect.forEach(formatDeviceWarnings(yield* activeDevices), (warning) =>
+        d.log(warning, "warn"),
+      )
 
       return {
         success: true as const,
@@ -826,7 +841,7 @@ const make = Effect.gen(function* () {
         reusedFiles: stats.reusedFiles,
         processedFiles: stats.processedFiles,
         diagnostics: collected,
-        embedderFallback: fallbackInfo,
+        devices: yield* resolveDevices(snapshot),
       }
     })
 
@@ -856,6 +871,7 @@ const make = Effect.gen(function* () {
         reusedFiles,
         processedFiles: 0,
         diagnostics: status.diagnostics,
+        devices: status.devices,
       }
     })
 
@@ -912,8 +928,7 @@ const make = Effect.gen(function* () {
           ...stats,
           refresh: !ctx.contractMatches || Option.isNone(ctx.snapshot) ? "full" : "incremental",
         },
-        ctx.diagnostics,
-        ctx.start,
+        ctx,
       ).pipe(Effect.map((result) => ({ ...result, timings })))
     })
 

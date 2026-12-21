@@ -4,6 +4,7 @@ import { EmbeddingModel } from "effect/ai/EmbeddingModel"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 
 import { denseSettingsIdentity, type Config } from "../domain/config.js"
+import type { ChannelDevice } from "../domain/device.js"
 import { InferenceError, ModelLoadError, TokenLimitError } from "../domain/errors.js"
 import { Embedder } from "../domain/ports.js"
 
@@ -17,6 +18,7 @@ export const llamaEmbedderLayer = (
   server: NonNullable<Config["embedder"]["llamaServer"]>,
   verify = false,
   apiKey?: Redacted.Redacted<string>,
+  device: ChannelDevice = { device: "external", fallbacks: [] },
 ) => {
   const { model, dtype } = config
   const { dimensions: dims, maxInputTokens, queryPrefix = "" } = server
@@ -151,7 +153,7 @@ export const llamaEmbedderLayer = (
       return {
         ...bound(batchSize),
         settingsIdentity: denseSettingsIdentity(config),
-        getFallbackInfo: Effect.succeed(undefined),
+        getDevice: Effect.succeed(device),
         createForDevice: (options) => Effect.succeed(bound(options.batchSize ?? batchSize)),
       }
     }),

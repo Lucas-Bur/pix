@@ -326,6 +326,7 @@ it.live("the MCP server serializes overlapping query executions", () =>
             reusedFiles: 0,
             processedFiles: 0,
             diagnostics: [],
+            devices: {},
           } as const
         }),
     })
@@ -342,6 +343,7 @@ it.live("the MCP server serializes overlapping query executions", () =>
         byteSize: 0,
         validationErrors: [],
         diagnostics: [],
+        devices: {},
       }),
     })
     const aliasLayer = Layer.succeed(QueryAliasStore, {

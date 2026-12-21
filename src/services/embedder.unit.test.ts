@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it } from "@effect/vitest"
-import { Effect, Exit, Layer, Ref } from "effect"
+import { Effect, Exit, Layer } from "effect"
 import { vi } from "vitest"
 
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
-import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { InferenceError, ModelLoadError } from "../domain/errors.js"
 import type { EmbedderDeviceConfig } from "../domain/ports.js"
 import { Embedder } from "../domain/ports.js"
@@ -47,13 +46,8 @@ const makeMockExtractor = (): MockExtractor => {
 }
 
 const buildLayer = (configJson: string) => {
-  const { ref, layer: displayLayer } = silentDisplay()
   return {
-    ref,
-    layer: Layer.provideMerge(
-      OnnxEmbedderLive,
-      Layer.mergeAll(memoryFsLayer({ ".pix/config.json": configJson }), displayLayer),
-    ),
+    layer: Layer.provideMerge(OnnxEmbedderLive, memoryFsLayer({ ".pix/config.json": configJson })),
   }
 }
 
@@ -69,10 +63,11 @@ const defaultCpuLayer = () => {
 
 const gpuFallbackLayer = (configDevice: "auto" | "cpu" = "auto") => {
   const extractor = makeMockExtractor()
-  mockedPipeline
-    .mockResolvedValueOnce(extractor)
-    .mockRejectedValueOnce(new Error("cuda not available"))
-    .mockResolvedValueOnce(extractor)
+  mockedPipeline.mockImplementation((_task, _model, { device }) =>
+    device === "cpu"
+      ? Promise.resolve(extractor)
+      : Promise.reject(new Error(`${device} not available`)),
+  )
   return buildLayer(
     makeConfigJson({
       embedder: {
@@ -99,8 +94,7 @@ describe("OnnxEmbedder GPU fallback", () => {
       expect(result.dims).toBe(DIMS)
       expect(result.vector.length).toBe(DIMS)
 
-      const fallback = yield* embedder.getFallbackInfo
-      expect(fallback).toBeUndefined()
+      expect(yield* embedder.getDevice).toEqual({ device: "cpu", fallbacks: [] })
     }).pipe(Effect.provide(layer), Effect.scoped)
   })
 
@@ -112,26 +106,9 @@ describe("OnnxEmbedder GPU fallback", () => {
       const result = yield* embedder.embed("hello world")
       expect(result.dims).toBe(DIMS)
 
-      const fallback = yield* embedder.getFallbackInfo
-      expect(fallback).toBeDefined()
-      expect(fallback!.originalDevice).toBe("cuda")
-      expect(fallback!.reason).toContain("cuda")
-    }).pipe(Effect.provide(layer), Effect.scoped)
-  })
-
-  it.effect("logs warning when GPU fallback occurs", () => {
-    const { ref, layer } = gpuFallbackLayer("auto")
-
-    return Effect.gen(function* () {
-      const embedder = yield* Embedder
-      yield* embedder.embed("hello world")
-
-      const entries = yield* Ref.get(ref)
-      const logEntries = entries.filter((e) => e._tag === "log")
-      const warnEntry = logEntries.find(
-        (e) => e._tag === "log" && e.severity === "warn" && e.message.includes("falling back"),
-      )
-      expect(warnEntry).toBeDefined()
+      const device = yield* embedder.getDevice
+      expect(device?.device).toBe("cpu")
+      expect(device?.fallbacks.map(({ device: failed }) => failed)).toContain("webgpu")
     }).pipe(Effect.provide(layer), Effect.scoped)
   })
 

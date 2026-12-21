@@ -14,6 +14,7 @@ const fake = vi.hoisted(() => ({
   stopped: vi.fn(),
   corrupt: false,
   exitCode: null as number | null,
+  log: "",
 }))
 
 vi.mock("node:fs/promises", () => ({
@@ -68,6 +69,7 @@ vi.mock("node:child_process", () => ({
   spawn: (_file: string, args: string[]) => {
     fake.args = args
     const stderr = new PassThrough()
+    stderr.write(fake.log)
     const child = Object.assign(new EventEmitter(), {
       pid: 123,
       exitCode: fake.exitCode,
@@ -98,6 +100,7 @@ afterEach(() => {
   fake.args = []
   fake.corrupt = false
   fake.exitCode = null
+  fake.log = ""
 })
 
 it.effect("provisions the pinned Windows assets and owns the server until its scope closes", () =>
@@ -171,5 +174,31 @@ it.effect("uses a system server and reports its startup failure while releasing 
     expect(error.message).toContain("llama-server exited during startup")
     expect(fake.stopped).toHaveBeenCalledOnce()
     expect(fetch).not.toHaveBeenCalled()
+  }),
+)
+
+it.effect("reports the backend llama-server offloaded to and why it stayed on the CPU", () =>
+  Effect.gen(function* () {
+    useFakeWindows()
+    const fetch = vi.fn(async () => {
+      await new Promise((done) => setImmediate(done))
+      return new Response("asset")
+    })
+    vi.stubGlobal("fetch", fetch)
+    const start = (useCpu?: boolean) =>
+      Effect.scoped(startManagedLlama("f2llm-v2-80m", useCpu)).pipe(
+        Effect.map(({ device }) => device),
+      )
+
+    fake.log =
+      "I llama_prepare_model_devices: using device CUDA0 (NVIDIA RTX)\nI load_tensors: offloaded 9/9 layers to GPU\n"
+    expect(yield* start()).toEqual({ device: "cuda", fallbacks: [] })
+
+    fake.log = "I llama_server: initializing ...\n"
+    expect(yield* start()).toEqual({
+      device: "cpu",
+      fallbacks: [{ device: "gpu", reason: "llama-server found no GPU device" }],
+    })
+    expect(yield* start(true)).toEqual({ device: "cpu", fallbacks: [] })
   }),
 )

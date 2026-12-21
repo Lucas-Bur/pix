@@ -92,7 +92,7 @@ const defaultEmbedderLayer = Layer.succeed(Embedder, {
     Effect.succeed(
       texts.map(() => ({ vector: new Float32Array(384), dims: 384, dtype: "fp32" as const })),
     ),
-  getFallbackInfo: Effect.map(Effect.void, () => undefined),
+  getDevice: Effect.succeed(undefined),
   createForDevice: () =>
     Effect.succeed({
       limits: {
@@ -134,12 +134,12 @@ const defaultSparseEmbedderLayer = Layer.succeed(SparseEmbedder, {
       batch: (texts: readonly string[]) =>
         Effect.succeed(texts.map(() => ({ terms: [] as const }))),
     }),
+  getDevice: Effect.succeed(undefined),
   loadIdf: Effect.succeed([]),
   tokenizeQuery: () => Effect.succeed({ tokenIds: [], contract: TEST_SPARSE_CONTRACT }),
 })
 
 const defaultDeviceDetectionLayer = Layer.succeed(DeviceDetection, {
-  detect: () => Effect.succeed("cpu" as const),
   detectAll: () => Effect.succeed(["cpu"] as const),
 })
 

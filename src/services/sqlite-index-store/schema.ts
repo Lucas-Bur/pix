@@ -1,6 +1,7 @@
 import { Effect, Schema, SchemaGetter, SchemaIssue } from "effect"
 import { Model } from "effect/schema"
 
+import { IndexDevicesSchema } from "../../domain/device.js"
 import { IndexDiagnosticSchema } from "../../domain/diagnostics.js"
 import { EmbeddingDtypeSchema } from "../../domain/dtype.js"
 
@@ -63,6 +64,7 @@ export class IndexMetaRow extends Model.Class<IndexMetaRow>("IndexMetaRow")({
   chunkTokens: Schema.Finite,
   quantized: Schema.Literals([0, 1]),
   diagnostics: Schema.fromJsonString(Schema.Array(IndexDiagnosticSchema)),
+  devices: Schema.fromJsonString(IndexDevicesSchema),
 }) {}
 
 /** Persisted chunk metadata and its Float32 embedding. */
