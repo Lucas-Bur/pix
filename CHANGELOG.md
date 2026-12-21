@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/Lucas-Bur/pix/compare/pix-v0.28.0...pix-v0.29.0) (2026-12-21)
+
+- Run local llama.cpp model presets from Pix with automatic setup on Windows x64, shared CLI and MCP settings, and optional BGE reranking after hybrid fusion. [PR #196](https://github.com/Lucas-Bur/pix/pull/196)
+- Show indexing phases and separate Dense and Sparse batch timings. Benchmark the active llama.cpp runtime with `pix bench`.
+- Check the file manifest before loading index vectors, reuse ranking buffers, and expand retrieval benchmark coverage. [PR #191](https://github.com/Lucas-Bur/pix/pull/191)
+- Upgrade the runtime to Effect 4.2.1. [PR #195](https://github.com/Lucas-Bur/pix/pull/195)
+
 ## [0.28.0](https://github.com/Lucas-Bur/pix/compare/pix-v0.27.0...pix-v0.28.0) (2026-09-04)
 
 
