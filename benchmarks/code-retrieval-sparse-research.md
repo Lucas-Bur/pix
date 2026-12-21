@@ -54,7 +54,7 @@ License checks need the exact revision and all included artifacts. In particular
 
 ## Sources
 
-- [pix ADR-0020: Learned sparse retrieval with SQLite postings](adr/0020-learned-sparse-retrieval.md)
+- [pix ADR-0020: Learned sparse retrieval with SQLite postings](../docs/adr/0020-learned-sparse-retrieval.md)
 - [Hugging Face: OpenSearch inference-free SPLADE collection](https://huggingface.co/collections/sparse-encoder/inference-free-splade-models)
 - [Hugging Face: SPLADE-Code-8B model card and license](https://huggingface.co/naver/splade-code-8B)
 - [Hugging Face: BGE-M3 model card](https://huggingface.co/BAAI/bge-m3)

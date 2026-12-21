@@ -1,0 +1,111 @@
+# System llama.cpp for pix Dense code retrieval
+
+## Use a local llama-server
+
+Choose a preset in `pix config`, or save it from a script. `pix index` builds the index with the
+selected model, including after switching presets. The first run fetches the pinned GGUF if needed.
+
+```bash
+pix config --backend llama.cpp --model f2llm-v2-80m
+pix index
+pix bench --batch-size 1 --batch-size 4 --batch-size 16
+```
+
+Pix starts a server on a free loopback port and stops it when the CLI or MCP process exits. Pix
+looks for `llama-server` on PATH first. On Windows x64 it can use or fetch the portable b13559
+build in `.pix`. Other platforms use a system installation. Use `Get-Command llama-server` in
+PowerShell to check PATH. The downloaded build is local to pix and has its DLLs alongside the
+executable.
+
+For manual operation with the benchmark files on Windows, run one of these commands. Keep
+the chosen server running and pass its origin explicitly:
+
+```powershell
+.\.pix\llama-b13559\llama-server.exe -m .\.pix\f2llm-v2-80m-mrad-q8_0.gguf --alias f2llm-v2-80m --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
+.\.pix\llama-b13559\llama-server.exe -m .\.pix\bekko-embedding-v1-a25m-Q8_0.gguf --alias bekko-a25m --host 127.0.0.1 --port 8080 --embeddings --pooling mean --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
+.\.pix\llama-b13559\llama-server.exe -m .\.pix\qwen3-embedding-0.6b-q8_0.gguf --alias qwen3-embedding-0.6b --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
+pix config --backend llama.cpp --model f2llm-v2-80m --server-url http://127.0.0.1:8080
+```
+
+In the source checkout, use `vp run build` then `vp exec node dist/index.mjs` in place of
+`pix`. The `-m` argument selects the GGUF weights, while `--alias` names the model exposed by
+the API. Match both to the preset. To return to a pix-managed server, select the preset again
+without `--server-url`. To switch to ONNX, choose it in the menu or use
+`pix config --backend onnx --model jinaai/jina-embeddings-v2-base-code`.
+
+### Project settings and model presets
+
+ONNX is the project default. It uses MiniLM, automatic device detection, and the settings
+from `DEFAULT_CONFIG`. Opting into llama.cpp through the menu applies an evaluated GGUF preset.
+F2LLM is the first choice when switching to llama.cpp. It uses Q8_0, 320 dimensions and a default
+batch size of four. Other choices are Bekko a25m, Qwen3 Embedding 0.6B, and Jina v2 Code.
+`pix config --json` reports whether each server is managed by pix or external.
+
+| Alias                  | Benchmark file in `.pix/`           | Server pooling |
+| ---------------------- | ----------------------------------- | -------------- |
+| `f2llm-v2-80m`         | `f2llm-v2-80m-mrad-q8_0.gguf`       | `last`         |
+| `bekko-a25m`           | `bekko-embedding-v1-a25m-Q8_0.gguf` | `mean`         |
+| `qwen3-embedding-0.6b` | `qwen3-embedding-0.6b-q8_0.gguf`    | `last`         |
+| `jina-v2-code`         | `jina-code-q8_0.gguf`               | `mean`         |
+
+`queryPrefix` is the model's task instruction for search queries. Pix prepends it during query
+embedding and counts its tokens against the input limit. Document chunks are embedded as source
+text. F2LLM and Qwen presets set a code-search instruction. Bekko, Jina and a custom configuration
+with an omitted prefix embed queries without a Pix instruction.
+
+For a custom GGUF, set the following fields in the project's `embedder` object. This example shows
+the values that the F2LLM menu preset already writes:
+
+```json
+{
+  "model": "f2llm-v2-80m",
+  "dtype": "q8",
+  "batchSize": 4,
+  "llamaServer": {
+    "managed": false,
+    "url": "http://127.0.0.1:8080",
+    "artifact": "F2LLM-v2-80M.Q8_0.gguf:last:v1",
+    "dimensions": 320,
+    "maxInputTokens": 1024,
+    "queryPrefix": "Instruct: Given a question, retrieve code that can help answer the question.\nQuery: "
+  }
+}
+```
+
+Use the model's pooling mode and output dimensions. For Jina v2 Base Code these are `mean` and
+`768`, and the query prefix can be omitted. Match `dtype` to the weight precision. Set the token
+limit at or below both the server's sequence context and physical microbatch, including extra
+tokens added by its tokenizer. Select the execution device on the server command line.
+
+The `artifact` value identifies the exact GGUF and pooling settings. Update it when either changes.
+Pix uses the artifact identity, model, dimensions and dtype to separate document vector caches.
+Changing only the query prefix keeps cached document vectors. CLI and MCP use the same
+`.pix/config.json` relative to the project working directory. Restart a running MCP process
+after a Dense settings change so it can bind the updated backend. `pix bench` tests the selected
+llama.cpp server or probes ONNX devices. With llama.cpp the first-batch timing excludes server
+startup and `--device` applies to Sparse. The first learned Sparse build caches the pinned IDF
+file. `pix index` reports elapsed time for Dense startup, scan and chunk preparation, and
+embedding plus persistence.
+
+[F2LLM GGUF used in the smoke test](https://huggingface.co/mradermacher/F2LLM-v2-80M-GGUF/tree/main),
+[F2LLM model card and query instructions](https://huggingface.co/codefuse-ai/F2LLM-v2-80M)
+
+### Optional reranker
+
+Reranking starts off. `pix config --reranker llama.cpp` starts the BGE Reranker v2 M3 on the first
+query that has a shortlist to rerank. Pix fuses the retrieval channels, applies path filters,
+reranks up to 20 candidates by default, then applies the requested result limit. This works
+with either Dense backend. To use your own rank-pooling server instead:
+
+```powershell
+.\.pix\llama-b13559\llama-server.exe -m .\.pix\bge-reranker-v2-m3-Q4_K_M.gguf --host 127.0.0.1 --port 8091 --reranking --pooling rank --parallel 1 -c 2048 -b 2048 -ub 2048
+pix config --reranker llama.cpp --reranker-url http://127.0.0.1:8091
+```
+
+Run `pix config --reranker off` to switch reranking off. The menu exposes the same choice.
+Results keep their original fusion scores and use the reranked order. Metadata-only output can
+still send shortlist text to the local reranking server. CLI and MCP pick up this toggle on the
+next query, without rebuilding the index. The LateOn ONNX experiment uses a separate benchmark
+path. [Reranking results](../benchmarks/code-retrieval-staged-quality.md)
+
+See the [llama.cpp benchmark report](../benchmarks/llama-cpp-embedding-research.md) for measurements and model comparisons.

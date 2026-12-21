@@ -14,8 +14,8 @@ The suite answers five questions independently:
 4. How much authored ground truth fits into fixed context budgets?
 5. Can one evidence-based router outperform static weights without knowing the authored query form?
 
-The retrieval matrix evaluates first-stage ranking. The separate
-[staged quality benchmark](../docs/code-retrieval-staged-quality.md) measures recall at the reranker
+[llama.cpp measurements](./llama-cpp-embedding-research.md) cover embedding speed and model compatibility. The retrieval matrix evaluates first-stage ranking. The separate
+[staged quality benchmark](./code-retrieval-staged-quality.md) measures recall at the reranker
 cutoff and LateOn quality on frozen candidate lists. It provides evidence for issue #101.
 
 ## Local-First Retrieval Strategy

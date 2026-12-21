@@ -29,7 +29,7 @@ pix bench
 
 Pix starts and stops the server for the selected preset. It reuses `llama-server` on PATH and can
 download the portable build on Windows x64. The first run downloads the selected weights. See the
-[local model presets and manual server commands](./docs/llama-cpp-embedding-research.md#use-a-local-llama-server).
+[local model presets and manual server commands](./docs/llama-cpp.md#use-a-local-llama-server).
 
 The first index downloads both the Dense model and the pinned OpenSearch learned Sparse document model
 into `.pix/cache/`. On Windows projects stored below OneDrive, model files are placed in
@@ -147,7 +147,7 @@ pix follows hexagonal architecture (ports and adapters) with three layers:
 - **Application** (`src/application/`) — Use cases orchestrating business logic
 - **Infrastructure** (`src/services/`) — Concrete adapters (filesystem, ONNX models, gitignore-based scanning)
 
-For details on local Dense inference, see the [llama.cpp setup](./docs/llama-cpp-embedding-research.md#use-a-local-llama-server).
+For details on local Dense inference, see the [llama.cpp setup](./docs/llama-cpp.md#use-a-local-llama-server).
 
 See [CONTEXT.md](./CONTEXT.md) for architecture decisions and [docs/adr/](./docs/adr/) for decision records.
 
