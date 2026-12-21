@@ -1,10 +1,11 @@
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 
 import { NodePath } from "@effect/platform-node"
 import { AutoConfig, AutoModelForMaskedLM, AutoTokenizer, env } from "@huggingface/transformers"
-import { Effect, Layer, Path, Schema } from "effect"
+import { Effect, FileSystem, Layer, Path, Schema } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 
+import { DEFAULT_CONFIG } from "../domain/config.js"
 import type { DeviceType } from "../domain/device.js"
 import { InferenceError, ModelLoadError, TokenLimitError } from "../domain/errors.js"
 import { SPARSE_MODEL_REGISTRY } from "../domain/models.js"
@@ -65,45 +66,57 @@ const loadIdf = (
   revision: string,
   expectedHash: string,
   tokenizer: SparseTokenizer,
+  cache: { readonly fs: FileSystem.FileSystem; readonly directory: string; readonly file: string },
 ): Effect.Effect<readonly SparseTerm[], ModelLoadError> =>
   Effect.gen(function* () {
     const fetch = yield* FetchHttpClient.Fetch
-    const file = yield* Effect.tryPromise(() =>
-      fetch(
-        `https://huggingface.co/${encodeModelPath(model)}/resolve/${encodeURIComponent(revision)}/idf.json`,
-        { signal: AbortSignal.timeout(IDF_DOWNLOAD_TIMEOUT_MS) },
-      )
-        .then((response) => {
+    const { fs, directory, file: cacheFile } = cache
+    const validHash = (bytes: Uint8Array) =>
+      createHash("sha256").update(bytes).digest("hex") === expectedHash
+    const cached = yield* fs.readFile(cacheFile).pipe(Effect.orElseSucceed(() => undefined))
+    const hasCachedIdf = cached !== undefined && validHash(cached)
+    const bytes = hasCachedIdf
+      ? cached
+      : yield* Effect.tryPromise(async (signal) => {
+          const response = await fetch(
+            `https://huggingface.co/${encodeModelPath(model)}/resolve/${encodeURIComponent(revision)}/idf.json`,
+            { signal: AbortSignal.any([signal, AbortSignal.timeout(IDF_DOWNLOAD_TIMEOUT_MS)]) },
+          )
           if (!response.ok)
             throw new Error(`Sparse IDF download failed with HTTP ${response.status}`)
-          return response.arrayBuffer()
+          return new Uint8Array(await response.arrayBuffer())
         })
-        .then((buffer) => {
-          const file = new Uint8Array(buffer)
-          const actualHash = createHash("sha256").update(file).digest("hex")
-          if (actualHash !== expectedHash) {
-            throw new Error(`Sparse IDF hash mismatch: expected ${expectedHash}, got ${actualHash}`)
-          }
-          return Schema.decodePromise(IdfJsonSchema)(new TextDecoder().decode(file))
-        })
-        .then((parsed) => {
-          const specialTokenIds = new Set(tokenizer.all_special_ids)
-          const weights: SparseTerm[] = []
-          for (const [token, tokenId] of tokenizer.get_vocab()) {
-            const weight = Reflect.get(parsed, token)
-            if (
-              typeof weight === "number" &&
-              Number.isFinite(weight) &&
-              weight > 0 &&
-              !specialTokenIds.has(tokenId)
-            ) {
-              weights.push({ tokenId, weight })
-            }
-          }
-          return weights.sort((left, right) => left.tokenId - right.tokenId)
-        }),
-    )
-    return file
+    if (!hasCachedIdf && !validHash(bytes)) {
+      return yield* new ModelLoadError({
+        model,
+        message: `Sparse IDF did not match SHA-256 ${expectedHash}`,
+      })
+    }
+    const parsed = yield* Schema.decodeUnknownEffect(IdfJsonSchema)(new TextDecoder().decode(bytes))
+    if (!hasCachedIdf) {
+      const temporary = `${cacheFile}.${randomUUID()}.part`
+      yield* fs
+        .makeDirectory(directory, { recursive: true })
+        .pipe(
+          Effect.andThen(fs.writeFile(temporary, bytes)),
+          Effect.andThen(fs.rename(temporary, cacheFile)),
+          Effect.ensuring(fs.remove(temporary, { force: true }).pipe(Effect.ignore)),
+        )
+    }
+    const specialTokenIds = new Set(tokenizer.all_special_ids)
+    const weights: SparseTerm[] = []
+    for (const [token, tokenId] of tokenizer.get_vocab()) {
+      const weight = Reflect.get(parsed, token)
+      if (
+        typeof weight === "number" &&
+        Number.isFinite(weight) &&
+        weight > 0 &&
+        !specialTokenIds.has(tokenId)
+      ) {
+        weights.push({ tokenId, weight })
+      }
+    }
+    return weights.sort((left, right) => left.tokenId - right.tokenId)
   }).pipe(Effect.mapError(asModelLoadError(model, `Failed to load sparse IDF from "${model}"`)))
 
 const loadDocumentModel = (
@@ -129,9 +142,15 @@ const loadDocumentModel = (
 
 const make = Effect.gen(function* () {
   const path = yield* Path.Path
-  env.cacheDir = yield* resolveTransformersCacheDir({ projectRoot: path.resolve() })
-  const config = yield* (yield* ConfigStore).readConfig
+  const fs = yield* FileSystem.FileSystem
+  const directory = yield* resolveTransformersCacheDir({ projectRoot: path.resolve() })
+  env.cacheDir = directory
+  const config = yield* (yield* ConfigStore).readConfig.pipe(
+    Effect.catchTag("ConfigNotFoundError", () => Effect.succeed(DEFAULT_CONFIG)),
+  )
   const sparse = config.sparseEmbedder
+  const cacheKey = createHash("sha256").update(sparse.idfContentHash).digest("hex")
+  const idfCache = { fs, directory, file: path.join(directory, `idf-${cacheKey}.json`) }
   const modelInfo = SPARSE_MODEL_REGISTRY[sparse.model]
   if (modelInfo === undefined) {
     return yield* new ModelLoadError({
@@ -294,6 +313,7 @@ const make = Effect.gen(function* () {
         sparse.queryRevision,
         sparse.idfContentHash,
         tokenizer,
+        idfCache,
       )
     },
   )

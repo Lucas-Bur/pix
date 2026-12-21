@@ -1,0 +1,56 @@
+# Code retrieval: late interaction and reranking research
+
+Research snapshot: 2026-12-21. This note covers ColBERT-style multi-vector models, compact code retrievers/rerankers, CoREB/CodeRAG, and llama.cpp support. Claims below link to primary model, project, or paper sources. Model weights and benchmark pages can change; recheck artifact revisions before selecting a deployment.
+
+## Findings
+
+### LateOn-Code-edge-pretrain and the fine-tuned model
+
+`lightonai/LateOn-Code-edge-pretrain` is a 16.8M-parameter ColBERT-style model based on Mixedbread’s Ettin-17M edge-colbert architecture. It was pretrained using the CoRNStack methodology. `lightonai/LateOn-Code-edge` adds supervised fine-tuning on CoIR training data using NV-Retriever hard-negative mining. Both are Apache-2.0 and distributed with safetensors plus ONNX exports. The Hugging Face repository reports about 157 MB total per repo, with a 67.2 MB safetensors file, a 68 MB full ONNX file, and a 17.2 MB INT8 ONNX file. The compact ONNX export is a practical local option; tokenizer files add several MB. See the [pretrain model card](https://huggingface.co/lightonai/LateOn-Code-edge-pretrain), [fine-tuned model card](https://huggingface.co/lightonai/LateOn-Code-edge), and [LateOn-Code collection](https://huggingface.co/collections/lightonai/lateon-code).
+
+On the model card’s CoIR-derived comparison, the edge pretrain row averages 57.50 and the fine-tuned edge row 66.64 across the listed tasks. This is a useful within-family before/after comparison. It is not a universal score or directly comparable to CoREB: task composition, candidate pool, labels, and metric protocol differ. The cards use a legacy evaluation table and do not establish that these numbers share a protocol with every competing row.
+
+The upstream [Mixedbread 17M model card](https://huggingface.co/mixedbread-ai/mxbai-edge-colbert-v0-17m) describes a 48-dimensional projected per-token representation and recommends it for reranking a first-stage candidate set. The PyLate examples encode query and document separately and score with MaxSim. LateOn-Code’s public usage follows the same ColBERT/PyLate route. That is a bi-encoder with late interaction, not a conventional cross-encoder that concatenates query and passage into one sequence and outputs one relevance logit.
+
+Late interaction’s quality/storage tradeoff matters for repository search. A single query-to-document score is the sum, over query token vectors, of each query vector’s best similarity against any document token vector. Keeping token vectors can preserve exact identifiers and localized code matches that a pooled vector may dilute. Conversely, stored document vectors scale with document token count and projection dimension, and scoring requires MaxSim over query/document token sets. The original [ColBERT paper](https://people.eecs.berkeley.edu/~matei/papers/2020/sigir_colbert.pdf) and Hugging Face’s [multi-vector encoder overview](https://huggingface.co/blog/multi-vector-encoder) describe the method and tradeoffs.
+
+### Compact alternatives and model categories
+
+- **LateOn-Code-edge (16.8M)** is the strongest directly code-specialized compact candidate found here. Apache-2.0; PyLate and ONNX artifacts; about 17 MB for the published INT8 ONNX model, or ~157 MB for the whole repository. It is trained for code retrieval, not merely a generic reranker. The [LightOn collection](https://huggingface.co/collections/lightonai/lateon-code) also includes the 0.1B LateOn-Code model and pretraining variants.
+- **mxbai-edge-colbert-v0-17m (16.8M)** is the generic English 17M parent/alternative, Apache-2.0. Its card explicitly supports late-interaction reranking and PyLate / Sentence Transformers. The collection also lists a 31.9M variant. It provides ONNX and safetensors artifacts, but this research did not establish a code-specific evaluation for the generic checkpoint. See [model card](https://huggingface.co/mixedbread-ai/mxbai-edge-colbert-v0-17m) and [collection](https://huggingface.co/collections/mixedbread-ai/mxbai-edge-colbert-v0-series).
+- **mxbai-colbert-large-v1 (~0.3B)** is a larger generic English ColBERT reranker, Apache-2.0, with its card reporting BM25-first-stage BEIR reranking results. This is a reranking benchmark, not code search, and its parameter count/artifact footprint is substantially above the edge models. See its [model card](https://huggingface.co/mixedbread-ai/mxbai-colbert-large-v1).
+- **CoREB-Reranker (Qwen3-Reranker-4B + LoRA)** is a cross-encoder-style code reranker, not ColBERT. The merged Hugging Face artifact is ~8.04 GB in safetensors, so it is not a compact local candidate absent substantial quantization and runtime support. Project/model license is reported as Apache-2.0. See the [CoREB project](https://github.com/hq-bench/coreb), [model card](https://huggingface.co/hq-bench/coreb-code-reranker), and [weights file metadata](https://huggingface.co/hq-bench/coreb-code-reranker/blob/main/model.safetensors).
+
+Avoid comparing parameter count alone: ColBERT uses a small encoder but creates many persistent vectors per chunk; a cross-encoder keeps no document vectors but must run query-document inference for every candidate. A sensible evaluation should record model load, warm latency, candidate count/batch throughput, index bytes per chunk, and retrieval quality on the same pix corpus.
+
+### CoREB and CodeRAG are different evidence
+
+[CoREB](https://hq-bench.github.io/coreb-page/) is a newer contamination-limited benchmark spanning text-to-code, code-to-text, and code-to-code search with graded relevance. Its published reranker experiment reranks top-128 results and evaluates transfer from one benchmark release to a later one. Their report says off-the-shelf rerankers are task-asymmetric; Qwen3-Reranker-0.6B was negative on all three task deltas in that experiment, while the much larger CoREB-Reranker improved all three. This is valuable evidence against assuming that a general reranker will improve every code-search workload. It does not show that the 4B CoREB model is appropriate for local low-footprint use, nor directly compare it with LateOn-Code-edge under the same first-stage candidates and evaluation protocol.
+
+[CodeRAG](https://arxiv.org/abs/2509.16112) addresses repository-level code completion. It combines log-probability-guided query construction, multi-path retrieval, and preference-aligned BestFit reranking. Its setting and end-to-end objective differ from interactive source-code search. Treat it as a pipeline/benchmark reference rather than evidence for a drop-in compact reranker. The paper’s released implementation/model particulars should be checked directly if investigating that pipeline.
+
+### llama.cpp support: endpoint versus ColBERT inference
+
+Current llama.cpp server documentation describes `POST /reranking` (aliases include `/v1/rerank`) and requires a rank-pooling reranker, enabled with `--embedding --pooling rank` or `--reranking`. Its examples use models such as BGE reranker and the server computes one relevance score per query/document input. The [server API documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) and [route implementation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-context.cpp) make this rank-pooling contract explicit.
+
+That endpoint does **not** by itself implement ColBERT. ColBERT inference needs (1) token-level hidden states, (2) the model’s trained per-token projection, typically followed by normalization/masking, and (3) query-token × document-token MaxSim with the model’s query/document tokenization rules. A pooled rank head returning one scalar is a different output contract. Likewise `/embedding` and OpenAI-compatible `/v1/embeddings` produce pooled embeddings, not an API for projected token-vector sequences plus MaxSim.
+
+The llama.cpp source/docs checked here do not document a native general ColBERT API that returns per-token projected vectors and performs MaxSim. External evidence is a useful caution: a third-party GGUF ColBERT note says it carries the projection tensor but is “Not compatible with llama.cpp” and uses a separate runtime/scorer ([artifact project](https://huggingface.co/cstr/lfm2-colbert-GGUF)). There are experimental forks/conversions for other late-interaction models, but that is not proof of upstream support for LateOn-Code. Recheck upstream on a pinned revision before making a final capability claim.
+
+Practical conclusion: llama.cpp’s `/rerank` may serve a supported cross-encoder/rank-pooling reranker, but should not be treated as a ColBERT serving path. LateOn-Code-edge is currently more naturally evaluated through PyLate or its ONNX export plus an explicit MaxSim scorer. Do not equate “GGUF exists” with “llama.cpp natively implements late interaction.”
+
+## Benchmark comparability and follow-up checks
+
+1. Compare LateOn-Code-edge, current pix Dense/Sparse channels, and any ranker on identical repository chunks, query set, qrels, top-K candidate list, and metrics. Report first-stage recall separately from reranker nDCG/MRR so a reranker is not credited for candidates it never received.
+2. Measure the actual projected token-vector footprint per indexed chunk (including token count, dtype, and any compression), not just model download size. Compare total index/cache growth and warm query latency at realistic candidate counts.
+3. Confirm whether pix’s existing chunk sizes fit model input limits and whether long code is truncated; test identifier-heavy, natural-language, code-to-code, and short keyword queries separately.
+4. Pin exact model revisions and record artifact format (INT8 ONNX vs F32 safetensors), runtime, device placement, and license. The Hub repo’s total bytes and the runtime-loaded artifact are different quantities.
+5. For llama.cpp, test on a pinned build and model conversion: verify token-level projected output and external MaxSim, or establish that only rank-pooling `/rerank` is available. Current upstream docs support the latter interface; no native ColBERT path was found in the reviewed docs/source.
+6. For CoREB comparisons, reproduce its top-128 and release-based protocol before interpreting its delta percentages. Its models use a different task mix and candidate pipeline than the LateOn/CoIR table.
+
+## Cross-check points for peer exchange
+
+- Dense research: check whether either LateOn variant was exported/benchmarked as a pooled single-vector model. The checked cards characterize them as multi-vector; using the first `Dense` module output as a pooled embedding would change the model’s intended scoring contract.
+- Sparse research: check whether any lightweight learned sparse or hybrid channel can retain identifier recall while avoiding per-token ColBERT index growth; evaluate fusion before calling a reranker “net positive.”
+- Runtime research: verify llama.cpp’s current server endpoint, accepted model metadata/pooling mode, and whether any claimed ColBERT GGUF relies on a fork or external scorer. Distinguish rank-pooling scalar scores from token vectors + MaxSim.
+- Benchmark research: align source corpora, candidate pools, query types, and relevance protocol before comparing headline numbers across CoIR, CoREB, and repository-specific tests.

@@ -12,11 +12,54 @@ import {
 const DeviceSchema = Schema.Literals(["auto", "cpu", "cuda", "dml", "coreml", "webgpu", "wasm"])
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0))
 
+/** Origin of a local llama-server, without the /v1 API prefix. */
+export const LocalLlamaUrlSchema = Schema.String.check(
+  Schema.makeFilter((value) => {
+    const url = URL.parse(value)
+    return (
+      (url !== null &&
+        ["http://127.0.0.1", "http://localhost", "http://[::1]"].includes(
+          `${url.protocol}//${url.hostname}`,
+        ) &&
+        url.href === `${url.origin}/`) ||
+      "Expected a loopback HTTP origin such as http://127.0.0.1:8080"
+    )
+  }),
+)
+
+/** Size of a shortlist sent to the optional reranker. */
+export const RerankCandidatesSchema = PositiveInt.check(Schema.isLessThanOrEqualTo(100))
+
+const LlamaServerConfigSchema = Schema.Struct({
+  /** Whether pix owns the server process. Old presets at the default URL are managed. */
+  managed: Schema.optionalKey(Schema.Boolean),
+  url: LocalLlamaUrlSchema,
+  /** Stable identifier for the exact GGUF and pooling settings, changed when either changes. */
+  artifact: Schema.NonEmptyString,
+  /** Full dimension returned by the server's embedding endpoint. */
+  dimensions: PositiveInt,
+  /** Per-input limit including special tokens, within the server's context and microbatch. */
+  maxInputTokens: PositiveInt,
+  /** Optional task instruction prepended only to search queries. */
+  queryPrefix: Schema.optionalKey(Schema.String),
+})
+
+const RerankerConfigSchema = Schema.Struct({
+  /** Whether pix owns the rank-pooling server. Old settings at the default URL are managed. */
+  managed: Schema.optionalKey(Schema.Boolean),
+  /** Origin of a local llama-server started in rank-pooling mode. */
+  url: LocalLlamaUrlSchema,
+  /** Number of hybrid candidates reranked after path filtering. */
+  candidates: RerankCandidatesSchema,
+})
+
 const EmbedderConfigSchema = Schema.Struct({
   model: Schema.String,
   device: DeviceSchema,
   dtype: EmbeddingDtypeSchema,
   batchSize: Schema.Finite,
+  /** Select the local llama.cpp backend when present. */
+  llamaServer: Schema.optionalKey(LlamaServerConfigSchema),
 })
 
 const SparseEmbedderConfigSchema = Schema.Struct({
@@ -49,12 +92,41 @@ export const ConfigSchema = Schema.Struct({
   ignoredPaths: Schema.Array(Schema.String),
   ignoreGitignore: Schema.Boolean,
   embedder: EmbedderConfigSchema,
+  /** Enable an optional llama.cpp rank-pooling server when present. */
+  reranker: Schema.optionalKey(RerankerConfigSchema),
   sparseEmbedder: SparseEmbedderConfigSchema,
   vectorSearch: VectorSearchConfigSchema,
 })
 
 /** Domain config type inferred from ConfigSchema. */
 export type Config = typeof ConfigSchema.Type
+
+/** Configuration used when opting into the optional reranker. */
+export const DEFAULT_RERANKER = {
+  url: "http://127.0.0.1:8091",
+  candidates: 20,
+} satisfies NonNullable<Config["reranker"]>
+
+/** Dense model identity shared by index metadata, query compatibility and vector caches. */
+export const denseModelIdentity = (embedder: Config["embedder"]): string => {
+  const server = embedder.llamaServer
+  return server
+    ? `llama.cpp:${JSON.stringify([embedder.model, server.artifact, server.dimensions])}`
+    : embedder.model
+}
+
+/** Dense process configuration, including runtime details that do not alter cached vectors. */
+export const denseSettingsIdentity = (embedder: Config["embedder"]): string =>
+  JSON.stringify([
+    denseModelIdentity(embedder),
+    embedder.device,
+    embedder.dtype,
+    embedder.batchSize,
+    embedder.llamaServer?.url,
+    embedder.llamaServer?.managed,
+    embedder.llamaServer?.maxInputTokens,
+    embedder.llamaServer?.queryPrefix ?? "",
+  ])
 
 export const DEFAULT_CONFIG: Config = {
   overlapLines: 10,

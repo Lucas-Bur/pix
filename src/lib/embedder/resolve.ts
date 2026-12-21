@@ -1,9 +1,9 @@
 import { Effect } from "effect"
 
+import { denseSettingsIdentity, type Config } from "../../domain/config.js"
 import type { EmbeddingDtype } from "../../domain/dtype.js"
 import { ModelLoadError } from "../../domain/errors.js"
 import { MODEL_REGISTRY } from "../../domain/models.js"
-import type { ConfigStore } from "../../domain/ports.js"
 
 /** Resolved embedder model + dtype + dims, as a value object (not an Effect). */
 export interface ResolvedEmbedderConfig {
@@ -12,23 +12,15 @@ export interface ResolvedEmbedderConfig {
   readonly dims: number
 }
 
-/**
- * Read `.pix/config.json` and resolve the embedder model metadata from the registry.
- *
- * Shared by `Embedder` (which then layers device detection on top) and `BenchProject` (which only
- * needs the model metadata to enumerate devices). Falls back to the default model when the config
- * is unreadable (so benchmarks can run on a project without an explicit embedder.model setting) —
- * callers that require an explicit model should layer a check on top.
- *
- * Fails with `ModelLoadError` if `config.embedder.model` is set to a registry-unknown ID.
- */
+/** Resolve the Dense output contract from a single snapshot of the project configuration. */
 export const resolveEmbedderConfig = (
-  configStore: typeof ConfigStore.Service,
+  config: Config["embedder"],
 ): Effect.Effect<ResolvedEmbedderConfig, ModelLoadError> =>
   Effect.gen(function* () {
-    const config = yield* configStore.readConfig.pipe(Effect.orElseSucceed(() => undefined))
-    const model = config?.embedder.model ?? "Xenova/all-MiniLM-L6-v2"
-    const dtype: EmbeddingDtype = config?.embedder.dtype ?? "fp32"
+    const { model, dtype } = config
+    if (config.llamaServer) {
+      return { model, dtype, dims: config.llamaServer.dimensions }
+    }
     const modelInfo = MODEL_REGISTRY[model]
     if (!modelInfo) {
       return yield* new ModelLoadError({
@@ -38,3 +30,15 @@ export const resolveEmbedderConfig = (
     }
     return { model, dtype, dims: modelInfo.dims }
   })
+
+/** Reject an in-process request if it would use a stale Dense runtime. */
+export const checkDenseSettings = (config: Config["embedder"], loaded: string | undefined) =>
+  loaded === undefined || loaded === denseSettingsIdentity(config)
+    ? Effect.void
+    : Effect.fail(
+        new ModelLoadError({
+          message:
+            "Dense settings changed. Restart the pix MCP process to load the configured embedder.",
+          model: config.model,
+        }),
+      )

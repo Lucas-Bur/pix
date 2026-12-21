@@ -5,9 +5,106 @@ import { assertCommandError, runCommand } from "../../tests/test-utils/command.j
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
+import { ConfigStore } from "../domain/ports.js"
 import { healCommand } from "./config.js"
+import { setupCommand } from "./settings.js"
 
 const run = runCommand(healCommand)
+
+it.effect("settings save the selected llama.cpp model preset and optional reranker", () =>
+  Effect.gen(function* () {
+    yield* runCommand(setupCommand)([
+      "setup",
+      "--backend",
+      "llama.cpp",
+      "--model",
+      "f2llm-v2-80m",
+      "--reranker",
+      "llama.cpp",
+    ])
+    const store = yield* ConfigStore
+    const config = yield* store.readConfig
+    expect(config.embedder).toMatchObject({
+      model: "f2llm-v2-80m",
+      dtype: "q8",
+      batchSize: 4,
+      llamaServer: {
+        url: "http://127.0.0.1:8080",
+        dimensions: 320,
+        queryPrefix: expect.stringContaining("Instruct:"),
+      },
+    })
+    expect(config.reranker).toEqual({ url: "http://127.0.0.1:8091", candidates: 20 })
+    yield* runCommand(setupCommand)(["setup", "--reranker", "off"])
+    const disabled = yield* store.readConfig
+    expect(disabled.embedder).toEqual(config.embedder)
+    expect("reranker" in disabled).toBe(false)
+    yield* runCommand(setupCommand)([
+      "setup",
+      "--backend",
+      "onnx",
+      "--model",
+      "jinaai/jina-embeddings-v2-base-code",
+    ])
+    const restored = yield* store.readConfig
+    expect(restored.embedder.llamaServer).toBeUndefined()
+    expect(restored.embedder.model).toBe("jinaai/jina-embeddings-v2-base-code")
+  }).pipe(Effect.provide(testLayer({ contents: { ".pix/config.json": makeConfigJson() } }))),
+)
+
+it.effect(
+  "settings menu offers backend, model and reranker choices using the current defaults",
+  () => {
+    const { ref, layer } = silentDisplay()
+    return Effect.gen(function* () {
+      yield* runCommand(setupCommand)(["setup"])
+      const entries = yield* Ref.get(ref)
+      expect(
+        entries.filter((entry) => entry._tag === "select").map((entry) => entry.message),
+      ).toEqual(["Dense embedding backend", "ONNX model", "Optional reranker after hybrid fusion"])
+      const store = yield* ConfigStore
+      const saved = yield* store.readConfig
+      expect(saved.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
+      expect(saved.reranker).toBeUndefined()
+    }).pipe(
+      Effect.provide(
+        testLayer({ contents: { ".pix/config.json": makeConfigJson() }, displayLayer: layer }),
+      ),
+    )
+  },
+)
+
+it.effect(
+  "accepting the settings menu defaults preserves external server origins and shortlist size",
+  () =>
+    Effect.gen(function* () {
+      const setup = runCommand(setupCommand)
+      yield* setup([
+        "setup",
+        "--backend",
+        "llama.cpp",
+        "--model",
+        "bekko-a25m",
+        "--server-url",
+        "http://127.0.0.1:8137",
+        "--reranker",
+        "llama.cpp",
+        "--reranker-url",
+        "http://127.0.0.1:8138",
+        "--rerank-candidates",
+        "42",
+      ])
+      const store = yield* ConfigStore
+      const previous = yield* store.readConfig
+      yield* setup(["setup"])
+      expect(yield* store.readConfig).toEqual(previous)
+
+      yield* setup(["setup", "--model", "bekko-a25m", "--reranker", "llama.cpp"])
+      const managed = yield* store.readConfig
+      expect(managed.embedder.llamaServer?.managed).toBeUndefined()
+      expect(managed.reranker).toEqual({ url: "http://127.0.0.1:8091", candidates: 42 })
+    }).pipe(Effect.provide(testLayer({ contents: { ".pix/config.json": makeConfigJson() } }))),
+)
 
 it.effect("pix config heal --json with healthy config emits success", () => {
   const { ref, layer } = silentDisplay()

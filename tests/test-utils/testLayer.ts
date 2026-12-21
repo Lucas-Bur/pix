@@ -34,6 +34,7 @@ import { ChunkerBase } from "../../src/services/chunker.js"
 import { ConfigStoreLive } from "../../src/services/config-store.js"
 import { ContentExtractorLive } from "../../src/services/content-extractor.js"
 import { IdentifierExtractorLive } from "../../src/services/identifier-extractor.js"
+import { LlamaRerankerLive } from "../../src/services/llama-reranker.js"
 import { ModelRegistryLive } from "../../src/services/models.js"
 import { QueryAliasStoreLive } from "../../src/services/query-alias-store.js"
 import { SqliteIndexStoreBase } from "../../src/services/sqlite-index-store.js"
@@ -188,6 +189,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     scannerLayer ?? defaultScannerLayer,
     embedderLayer ?? defaultEmbedderLayer,
     sparseEmbedderLayer ?? defaultSparseEmbedderLayer,
+    LlamaRerankerLive,
     configuredIndexStore,
     queryAliasStoreLayer ?? QueryAliasStoreLive,
     ContentExtractorLive,

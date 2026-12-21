@@ -15,7 +15,7 @@ it.effect("InitProject.init writes DEFAULT_CONFIG via ConfigStore", () =>
 
 it.effect("InitProject.init returns ConfigError when writeConfig fails", () =>
   Effect.gen(function* () {
-    const result = yield* (yield* InitProject).init().pipe(Effect.result)
+    const result = yield* (yield* InitProject).init("Xenova/all-MiniLM-L6-v2").pipe(Effect.result)
 
     expect(Result.isFailure(result)).toBe(true)
     if (Result.isFailure(result)) {

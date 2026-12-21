@@ -14,13 +14,22 @@ Requires Node.js 22.19 or later.
 
 ```bash
 npm install --save-dev @lucas-bur/pix
-pix init
 pix index
 pix query "authentication middleware"
 ```
 
-`pix init` creates `.pix/.gitignore`, so generated pix data stays out of Git without changing the
-project's root `.gitignore`.
+`pix index` creates the project settings on first use. Pix keeps its generated data out of Git
+with `.pix/.gitignore`. Run `pix config` to choose another embedding model or enable reranking.
+
+```bash
+pix config --backend llama.cpp --model f2llm-v2-80m
+pix index
+pix bench
+```
+
+Pix starts and stops the server for the selected preset. It reuses `llama-server` on PATH and can
+download the portable build on Windows x64. The first run downloads the selected weights. See the
+[local model presets and manual server commands](./docs/llama-cpp.md#use-a-local-llama-server).
 
 The first index downloads both the Dense model and the pinned OpenSearch learned Sparse document model
 into `.pix/cache/`. On Windows projects stored below OneDrive, model files are placed in
@@ -33,6 +42,8 @@ not run the document transformer.
 | Command                      | Description                                                                                                                                                                      | JSON flag |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | `pix init [--model MODEL]`   | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                | `--json`  |
+| `pix config`                 | Open the project settings for Dense backend, model preset, and optional reranking after fusion                                                                                   | `--json`  |
+| `pix config show`            | Show the project settings read by the CLI and MCP                                                                                                                                | `--json`  |
 | `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                      | `--json`  |
 | `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-content`, `--profile`) | `--json`  |
 | `pix mcp`                    | Run the host-managed MCP stdio server with the same retrieval options as `pix query`                                                                                             | —         |
@@ -58,6 +69,10 @@ a global `.pix/config.json` setting.
 The installed `pix` executable includes a local MCP server. An MCP host starts `pix mcp` as a child
 process, communicates over stdio, and stops it by closing stdin. The server uses the host's working
 directory, refreshes that project's index before each query, and does not run as a detached daemon.
+Set the MCP process working directory to the project root so both entry points read its
+`.pix/config.json`. Use `pix config` to change those project settings and `pix config --json`
+to inspect them. Restart the MCP process after Dense settings change. Reranker settings take
+effect on the next search, with the current index.
 The host must support MCP `2026-07-28`. Requests carry their own protocol and client metadata,
 and clients can discover tools without an initialization handshake.
 
@@ -131,6 +146,8 @@ pix follows hexagonal architecture (ports and adapters) with three layers:
 - **Domain** (`src/domain/`) — Pure types, entities, port declarations
 - **Application** (`src/application/`) — Use cases orchestrating business logic
 - **Infrastructure** (`src/services/`) — Concrete adapters (filesystem, ONNX models, gitignore-based scanning)
+
+For details on local Dense inference, see the [llama.cpp setup](./docs/llama-cpp.md#use-a-local-llama-server).
 
 See [CONTEXT.md](./CONTEXT.md) for architecture decisions and [docs/adr/](./docs/adr/) for decision records.
 

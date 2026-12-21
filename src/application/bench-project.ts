@@ -1,6 +1,7 @@
 import { Clock, Context, Effect, Layer, Random, Result, Stream } from "effect"
 
 import type {
+  BenchDevice,
   BenchMeasurement,
   BenchOptions,
   BenchRecommendation,
@@ -10,7 +11,7 @@ import type {
 import type { Chunk as DomainChunk } from "../domain/chunk.js"
 import { DEFAULT_CONFIG } from "../domain/config.js"
 import type { Config } from "../domain/config.js"
-import { DEVICE_PRIORITY, type DeviceType } from "../domain/device.js"
+import { DEVICE_PRIORITY } from "../domain/device.js"
 import type {
   AllConfigErrors,
   AllEmbedderErrors,
@@ -47,7 +48,7 @@ type BenchmarkBatcher = {
 }
 
 type CreateBenchmarkBatcher = (
-  device: DeviceType,
+  device: BenchDevice,
   batchSize: number,
 ) => Effect.Effect<BenchmarkBatcher, ModelLoadError>
 
@@ -138,6 +139,10 @@ const make = Effect.gen(function* () {
         return { chunks: [], fileCount: 0, chunkCount: 0 }
       }
 
+      if (embedder.prepare) {
+        yield* d.updateInteractive(`Preparing ${embedder.limits.model} embeddings...`)
+        yield* embedder.prepare
+      }
       yield* d.updateInteractive(`Chunking ${knownFiles.length} files...`)
       const needed = totalWork(opts)
       const sampledChunks: DomainChunk[] = []
@@ -199,7 +204,7 @@ const make = Effect.gen(function* () {
 
   const measureColdStart = (
     createBatcher: CreateBenchmarkBatcher,
-    device: DeviceType,
+    device: BenchDevice,
     corpus: Corpus,
     batchSize: number,
   ): Effect.Effect<{ latencyMs: number; error: string | undefined }, never> =>
@@ -227,7 +232,7 @@ const make = Effect.gen(function* () {
 
   const measureWarmPath = (
     createBatcher: CreateBenchmarkBatcher,
-    device: DeviceType,
+    device: BenchDevice,
     corpus: Corpus,
     batchSize: number,
     warmupBatches: number,
@@ -287,6 +292,10 @@ const make = Effect.gen(function* () {
 
   const bench = (opts: BenchOptions): Effect.Effect<BenchResult, BenchError> =>
     Effect.gen(function* () {
+      const { embedder: settings } = yield* configStore.readConfig.pipe(
+        Effect.orElseSucceed(() => DEFAULT_CONFIG),
+      )
+      const ecfg = yield* resolveEmbedderConfig(settings)
       const corpus = yield* prepareCorpus(opts)
 
       if (corpus.chunks.length === 0) {
@@ -301,10 +310,10 @@ const make = Effect.gen(function* () {
         }
       }
 
-      const ecfg = yield* resolveEmbedderConfig(configStore)
       const requestedDevices = opts.devices ?? DEVICE_PRIORITY
-      const availableDevices =
-        opts.devices === undefined
+      const availableDevices: readonly BenchDevice[] = settings.llamaServer
+        ? ["llama.cpp"]
+        : opts.devices === undefined
           ? yield* detection.detectAll(ecfg.model, ecfg.dtype)
           : requestedDevices
       const sparseBatchSizes = opts.sparseBatchSizes ?? opts.batchSizes
@@ -315,6 +324,12 @@ const make = Effect.gen(function* () {
         "info",
       )
       yield* d.log(`Sparse devices to probe: ${requestedDevices.join(", ")}`, "info")
+      if (settings.llamaServer) {
+        yield* d.log(
+          "Dense measurements use the active llama-server. First-batch timing excludes server startup.",
+          "info",
+        )
+      }
 
       const totalSteps =
         availableDevices.length * (1 + opts.batchSizes.length) +
@@ -323,7 +338,7 @@ const make = Effect.gen(function* () {
 
       const createDenseBatcher: CreateBenchmarkBatcher = (device, batchSize) => {
         const devCfg: EmbedderDeviceConfig = {
-          device,
+          device: device === "llama.cpp" ? "cpu" : device,
           model: ecfg.model,
           dtype: ecfg.dtype,
           dims: ecfg.dims,
@@ -335,12 +350,12 @@ const make = Effect.gen(function* () {
       }
       const createSparseBatcher: CreateBenchmarkBatcher = (device, batchSize) =>
         sparseEmbedder
-          .createForDevice({ device, batchSize })
+          .createForDevice({ device: device === "llama.cpp" ? "cpu" : device, batchSize })
           .pipe(Effect.map((bound) => ({ batch: bound.batch }) satisfies BenchmarkBatcher))
 
       const benchmarkChannel = (
         label: string,
-        devices: readonly DeviceType[],
+        devices: readonly BenchDevice[],
         batchSizes: readonly number[],
         createBatcher: CreateBenchmarkBatcher,
       ): Effect.Effect<BenchMeasurement[], never> =>
@@ -351,7 +366,7 @@ const make = Effect.gen(function* () {
           for (const device of devices) {
             currentStep++
             yield* d.updateInteractive({
-              message: `${label} cold-start: ${device} (${currentStep}/${totalSteps})`,
+              message: `${label} ${device === "llama.cpp" ? "first batch" : "cold-start"}: ${device} (${currentStep}/${totalSteps})`,
               advanceBy: 1,
             })
 
@@ -408,7 +423,8 @@ const make = Effect.gen(function* () {
 
       const renderChannel = (label: string, measurements: readonly BenchMeasurement[]) =>
         Effect.gen(function* () {
-          const header = ["device", "batchSize", "cold (ms)", "warm (ch/s)", "time (ms)", "status"]
+          const firstTiming = label === "Dense" && settings.llamaServer ? "first (ms)" : "cold (ms)"
+          const header = ["device", "batchSize", firstTiming, "warm (ch/s)", "time (ms)", "status"]
           const rows = measurements.map((m) => [
             m.device,
             m.status === "failed" && m.batchSize === 0 ? "—" : String(m.batchSize),
@@ -490,13 +506,16 @@ const make = Effect.gen(function* () {
         ...currentConfig,
         embedder: {
           ...currentConfig.embedder,
-          device,
+          device: device === "llama.cpp" ? currentConfig.embedder.device : device,
           batchSize,
         },
         sparseEmbedder: sparseRecommendation
           ? {
               ...currentConfig.sparseEmbedder,
-              device: sparseRecommendation.device,
+              device:
+                sparseRecommendation.device === "llama.cpp"
+                  ? currentConfig.sparseEmbedder.device
+                  : sparseRecommendation.device,
               batchSize: sparseRecommendation.batchSize,
             }
           : currentConfig.sparseEmbedder,

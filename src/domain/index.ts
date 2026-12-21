@@ -57,6 +57,15 @@ export const IndexResponseSchema = Schema.Struct({
     validationErrors: Schema.Array(ChunkValidationErrorSchema),
   }),
   durationMs: Schema.Finite,
+  timings: Schema.optionalKey(
+    Schema.Struct({
+      backendSetupMs: Schema.Finite,
+      preparationMs: Schema.Finite,
+      embeddingAndWriteMs: Schema.Finite,
+      denseBatchMs: Schema.Finite,
+      sparseBatchMs: Schema.Finite,
+    }),
+  ),
   cacheHits: Schema.Finite,
   cacheMisses: Schema.Finite,
   reusedFiles: Schema.Finite,

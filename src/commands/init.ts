@@ -3,7 +3,7 @@ import { Command, Flag } from "effect/cli"
 
 import { InitProject } from "../application/init-project.js"
 import { MODEL_REGISTRY } from "../domain/models.js"
-import { Display, ModelRegistry } from "../domain/ports.js"
+import { Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
 
 /** CLI command: pix init [--json] */
@@ -19,31 +19,21 @@ export const initCommand = Command.make(
   ({ model }) =>
     Effect.gen(function* () {
       const d = yield* Display
-      const registry = yield* ModelRegistry
-      const modelIds = yield* registry.list
-
-      const defaultModel = "Xenova/all-MiniLM-L6-v2"
-      const selectedModel = yield* Option.match(model, {
-        onNone: () =>
-          d.select(
-            "Select embedding model:",
-            modelIds.map((id) => ({ value: id, label: id })),
-            defaultModel,
-          ),
-        onSome: Effect.succeed,
-      })
-
       const result = yield* d.spinner(
         "Initializing...",
-        Effect.flatMap(InitProject, (svc) => svc.init(selectedModel)),
+        Effect.flatMap(InitProject, (svc) => svc.init(Option.getOrUndefined(model))),
       )
 
       yield* d.json(result)
-      yield* d.log(`Created .pix/config.json with model "${selectedModel}".`, "success")
+      const action = result.created ? "Created" : Option.isSome(model) ? "Updated" : "Using"
+      yield* d.log(
+        `${action} .pix/config.json with model "${result.config.embedder.model}". Use pix config to change project settings.`,
+        "success",
+      )
     }).pipe(Effect.catch(reportError)),
 ).pipe(
   Command.withDescription(
-    "Create pix configuration and local Git exclusions in the current project",
+    "Create default settings if needed. Use pix config to choose models and reranking.",
   ),
   Command.withShortDescription("Initialize pix in the current project"),
 )

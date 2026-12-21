@@ -16,6 +16,7 @@ import { initCommand } from "./commands/init.js"
 import { mcpCommand } from "./commands/mcp.js"
 import { queryCommand } from "./commands/query.js"
 import { resetCommand } from "./commands/reset.js"
+import { setupCommand, showConfigCommand } from "./commands/settings.js"
 import { statusCommand } from "./commands/status.js"
 import { loadLayer } from "./layers/load-layer.js"
 import { VERSION } from "./version.js"
@@ -55,7 +56,11 @@ export const pixCommand = rootCommand.pipe(
     benchCommand.pipe(
       Command.provide(loadLayer(() => import("./layers/bench-layer.js").then((m) => m.BenchLayer))),
     ),
-    makeConfigCommand([healCommand.pipe(Command.provide(configHealLayer))]),
+    makeConfigCommand([
+      showConfigCommand.pipe(Command.provide(configHealLayer)),
+      setupCommand.pipe(Command.provide(configHealLayer)),
+      healCommand.pipe(Command.provide(configHealLayer)),
+    ]).pipe(Command.provide(configHealLayer)),
     makeAliasCommand([
       aliasAddCommand.pipe(Command.provide(aliasLayer)),
       aliasListCommand.pipe(Command.provide(aliasLayer)),

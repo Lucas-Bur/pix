@@ -20,6 +20,7 @@ export default defineConfig({
       ],
       onlyBundle: [
         "effect",
+        "@effect/ai-openai-compat",
         "@effect/platform-node-shared",
         "@effect/platform-node",
         "@effect/sql-sqlite-node",

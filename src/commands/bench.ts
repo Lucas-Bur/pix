@@ -5,12 +5,13 @@ import { BenchProject } from "../application/bench-project.js"
 import { BENCH_PROFILES, type BenchProfile } from "../domain/bench.js"
 import { DEVICE_PRIORITY } from "../domain/device.js"
 import { NonNegativeIntSchema, PositiveIntSchema } from "../domain/numeric.js"
-import { Display } from "../domain/ports.js"
+import { ConfigStore, Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
 
 const DEFAULT_WARMUP = 5
 const DEFAULT_MEASURE_BATCHES = 10
 const DEFAULT_BATCH_SIZES = [1, 4, 8, 16, 32, 64, 96, 128] as const
+const DEFAULT_LLAMA_BATCH_SIZES = [1, 4, 8, 16] as const
 const DEFAULT_SPARSE_BATCH_SIZES = [1, 2, 4, 8] as const
 const DEFAULT_TIMEOUT = 60
 const DEFAULT_PROFILE: BenchProfile = "balanced"
@@ -31,7 +32,9 @@ const benchCommandConfig = {
   batchSize: Flag.Int("batch-size").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withMetavar("COUNT"),
-    Flag.withDescription("Dense batch candidate; may be repeated (default: 1,4,8,16,32,64,96,128)"),
+    Flag.withDescription(
+      "Dense batch candidate; may be repeated (llama.cpp default: 1,4,8,16; ONNX default: 1,4,8,16,32,64,96,128)",
+    ),
     Flag.atLeast(0),
   ),
   sparseBatchSize: Flag.Int("sparse-batch-size").pipe(
@@ -42,7 +45,9 @@ const benchCommandConfig = {
   ),
   device: Flag.Literals("device", DEVICE_PRIORITY).pipe(
     Flag.withMetavar("DEVICE"),
-    Flag.withDescription("Compute device to benchmark; may be repeated (default: all available)"),
+    Flag.withDescription(
+      "ONNX device to benchmark; llama.cpp uses its active device (default: all available ONNX devices)",
+    ),
     Flag.atLeast(0),
   ),
   timeout: Flag.Int("timeout").pipe(
@@ -69,7 +74,14 @@ const benchCommand = Command.make(
   ({ warmup, measureBatches, batchSize, sparseBatchSize, device, timeout, profile, apply }) =>
     Effect.gen(function* () {
       const d = yield* Display
-      const denseCandidates = batchSize.length > 0 ? batchSize : DEFAULT_BATCH_SIZES
+      const store = yield* ConfigStore
+      const config = yield* store.readConfig.pipe(
+        Effect.catchTag("ConfigNotFoundError", () => Effect.succeed(undefined)),
+      )
+      const defaultCandidates = config?.embedder.llamaServer
+        ? DEFAULT_LLAMA_BATCH_SIZES
+        : DEFAULT_BATCH_SIZES
+      const denseCandidates = batchSize.length > 0 ? batchSize : defaultCandidates
       const sparseCandidates =
         sparseBatchSize.length > 0 ? sparseBatchSize : DEFAULT_SPARSE_BATCH_SIZES
       const selectedDevices = device.length > 0 ? device : undefined
