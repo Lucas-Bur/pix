@@ -49,7 +49,8 @@ same chunks and scores as a separate complete index. A query takes 0.6 s as in t
 
 - Worktrees that already have an index keep it. `pix reset` followed by `pix index` moves them to a base.
 - `pix reset` in the main checkout also deletes the shared base, so new worktrees do not start from content
-  that was removed. Worktrees that already use it keep their link until `pix reset` runs there.
+  that was removed. Worktrees that already use it keep their link until `pix reset` runs there. In a bare
+  repository nothing deletes it. Remove `pix/base-*.db` in the Git directory by hand.
 - A worktree keeps its base while it is used. Its own part grows with the distance to that base.
 - Quantized search needs all vectors in one table. With `vectorSearch.mode: turboquant` there is no overlay,
   and with `auto` a worktree with a base uses exact search.

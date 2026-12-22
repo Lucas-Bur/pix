@@ -485,11 +485,14 @@ const make = (directory: string | null) =>
         const config = yield* configStore.readConfig.pipe(
           Effect.mapError(asStoreError("read config for index commit")),
         )
-        const isRefresh = Option.exists(yield* readManifest, (index) => fitsContract(index, input))
         const base =
           currentBase && !isQuantizedOnly(config) && fitsContract(currentBase, input)
             ? currentBase
             : undefined
+        // Only a new index may become the base. Refreshes would otherwise replace it again and again.
+        // Reading the previous index can close `currentBase`, so a run that uses it skips this.
+        const isNewBase =
+          !base && !Option.exists(yield* readManifest, (index) => fitsContract(index, input))
         const baseChunks = new Map(
           base
             ? (yield* base.reader
@@ -552,8 +555,7 @@ const make = (directory: string | null) =>
         yield* removeLegacyIndexFiles().pipe(
           Effect.mapError(asStoreError("remove obsolete flat index files")),
         )
-        // Only a new index may become the base. Refreshes would otherwise replace it again and again.
-        if (!base && !isRefresh) yield* bases.publish(sql, input)
+        if (isNewBase) yield* bases.publish(sql, input)
         return stats
       })
 
@@ -757,7 +759,13 @@ const make = (directory: string | null) =>
         if (Option.isNone(acquired)) return Option.none()
         const { reader, meta, sparseContract } = acquired.value
         const indexes = yield* readRetrievalIndexes(reader)
-        const files = yield* reader.selectFiles(undefined)
+        // This worktree can have other secret patterns, so it checks the skipped files itself.
+        const skipped = new Set(
+          meta.diagnostics.flatMap(({ kind, file }) => (kind === "skipped-secret" ? [file] : [])),
+        )
+        const files = (yield* reader.selectFiles(undefined)).filter(
+          ({ file }) => !skipped.has(file),
+        )
         currentBase = acquired.value
         return Option.some({
           meta: toIndexMeta(meta),

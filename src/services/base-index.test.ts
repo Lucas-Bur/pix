@@ -9,6 +9,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 
 import { NodeServices } from "@effect/platform-node"
 import { afterEach, expect, it } from "@effect/vitest"
@@ -22,6 +23,7 @@ import {
   TEST_SPARSE_CONTRACT,
 } from "../../tests/test-utils/fixtures.js"
 import { ONNX_CONFIG, type Config } from "../domain/config.js"
+import type { IndexDiagnostic } from "../domain/diagnostics.js"
 import type { IndexContract } from "../domain/index-data.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
@@ -83,6 +85,7 @@ const indexFiles = (
   files: Record<string, string>,
   contract: IndexContract = TEST_INDEX_CONTRACT,
   config = ONNX_CONFIG,
+  diagnostics: readonly IndexDiagnostic[] = [],
 ) =>
   inCheckout(
     directory,
@@ -109,6 +112,7 @@ const indexFiles = (
             contentHash: makeStoredChunk(chunk).contentHash,
           })),
           sparseIdf: Array.from({ length: 50 }, (_, tokenId) => ({ tokenId, weight: 1.5 })),
+          diagnostics,
         })
         return Option.getOrUndefined(snapshot)
       }),
@@ -212,6 +216,44 @@ it.effect("a missing or damaged base leads to a new index instead of wrong resul
       yield* indexFiles(worktree, manyFiles)
       expect(yield* observe(worktree)).toEqual(yield* observe(repository.main))
     }
+  }),
+)
+
+it.effect("a worktree moves to the new base when its own is lost or from an older version", () =>
+  Effect.gen(function* () {
+    for (const damage of [
+      (worktree: string) => rmSync(baseLink(worktree)),
+      (worktree: string) => {
+        // Also outdates the shared base, because both are links to one file.
+        const base = new DatabaseSync(baseLink(worktree))
+        base.exec("DELETE FROM pix_migrations WHERE migration_id > 1")
+        base.close()
+      },
+    ]) {
+      const repository = makeRepository()
+      const worktree = repository.addWorktree("w")
+      yield* indexFiles(repository.main, manyFiles)
+      yield* indexFiles(worktree, manyFiles)
+      // Another worktree replaces the shared base, because the main checkout changed completely.
+      yield* indexFiles(repository.main, { "src/only.ts": "abc" })
+      yield* indexFiles(repository.addWorktree("other"), { "src/only.ts": "abc" })
+
+      damage(worktree)
+      expect((yield* indexFiles(worktree, manyFiles))?.entries).toHaveLength(1)
+      yield* indexFiles(repository.main, manyFiles)
+      expect(yield* observe(worktree)).toEqual(yield* observe(repository.main))
+    }
+  }),
+)
+
+it.effect("a worktree checks files itself that the main checkout skipped as secrets", () =>
+  Effect.gen(function* () {
+    const repository = makeRepository()
+    yield* indexFiles(repository.main, manyFiles, TEST_INDEX_CONTRACT, ONNX_CONFIG, [
+      { kind: "skipped-secret", file: "src/00.ts", message: "secret", startLine: 1 },
+    ])
+    const start = yield* indexFiles(repository.addWorktree("w"), manyFiles)
+    expect(start?.files.map(({ file }) => file)).toEqual(Object.keys(withoutFirst))
   }),
 )
 
