@@ -1,33 +1,16 @@
-import { Effect, Option, type Layer } from "effect"
+import { Effect, Option } from "effect"
 import { Argument, CliError, Command } from "effect/cli"
 
 import { addAlias } from "../application/query-aliases.js"
-import { planQuery } from "../application/run-query.js"
 import { Display, QueryAliasStore } from "../domain/ports.js"
-import type { QueryAlias } from "../domain/query-alias.js"
+import { DEFAULT_ALIAS, type QueryAlias } from "../domain/query-alias.js"
 import { NonEmptyTextSchema } from "../domain/text.js"
 import { reportError } from "../lib/errors/error-format.js"
-import { executeQuery } from "./execute-query.js"
-import { flagsToOptions, queryAliasFlags, queryAliasRunFlags } from "./query-options.js"
-
-const aliasRunConfig = {
-  aliasName: Argument.String("name").pipe(
-    Argument.withSchema(NonEmptyTextSchema),
-    Argument.withMetavar("NAME"),
-    Argument.withDescription("Saved alias name"),
-  ),
-  query: Argument.String("query").pipe(
-    Argument.withSchema(NonEmptyTextSchema),
-    Argument.withMetavar("QUERY"),
-    Argument.withDescription("Search text; replaces the saved one and is required without one"),
-    Argument.optional,
-  ),
-  ...queryAliasRunFlags,
-}
+import { flagsToOptions, queryAliasFlags } from "./query-options.js"
 
 const aliasToRow = (alias: QueryAlias): readonly string[] => [
   alias.name,
-  alias.query ?? "(given to pix run)",
+  alias.query ?? "(given to pix query)",
   JSON.stringify(alias.options),
 ]
 
@@ -38,13 +21,15 @@ export const aliasAddCommand = Command.make(
     name: Argument.String("name").pipe(
       Argument.withSchema(NonEmptyTextSchema),
       Argument.withMetavar("NAME"),
-      Argument.withDescription("Unique alias name"),
+      Argument.withDescription(
+        `Unique alias name. The options of "${DEFAULT_ALIAS}" apply to every query`,
+      ),
     ),
     query: Argument.String("query").pipe(
       Argument.withSchema(NonEmptyTextSchema),
       Argument.withMetavar("QUERY"),
       Argument.withDescription(
-        "Fixed search text; leave it out to save only the options and pass the text to pix run",
+        "Fixed search text; leave it out to save only the options and pass the text to pix query",
       ),
       Argument.optional,
     ),
@@ -53,17 +38,33 @@ export const aliasAddCommand = Command.make(
   ({ name, query, ...flags }) =>
     Effect.gen(function* () {
       const d = yield* Display
-      const alias = yield* addAlias({
+      const { alias, projects } = yield* addAlias({
         name,
         query: Option.getOrUndefined(query),
         ...flagsToOptions(flags),
       })
-      yield* d.json(alias)
-      yield* d.log(`Saved alias "${alias.name}"`, "success")
+      yield* d.json({ ...alias, projects })
+      yield* d.log(`Saved alias "${alias.name}": ${JSON.stringify(alias.options)}`, "success")
+      if (projects.length > 0) {
+        yield* d.log(`It searches ${projects.length} project(s)`, "info")
+        yield* Effect.forEach(projects, (root) => d.text(root))
+      }
     }).pipe(Effect.catch(reportError)),
 ).pipe(
-  Command.withDescription("Save query options under a name, with or without a fixed search text"),
+  Command.withDescription(
+    "Save query options under a name, with or without a fixed search text. Replaces an alias with this name",
+  ),
   Command.withShortDescription("Save a query alias"),
+  Command.withExamples([
+    {
+      command: "pix alias add default --root . --root 'repos/*'",
+      description: "Let every query search this project and all Git repositories in repos",
+    },
+    {
+      command: "pix alias add backend --root repos/api --root repos/service",
+      description: 'Save projects for pix query --alias backend "address types"',
+    },
+  ]),
 )
 
 /** CLI command: pix alias list [--json] */
@@ -107,32 +108,6 @@ export const aliasRemoveCommand = Command.make(
   Command.withShortDescription("Delete a saved query alias"),
 )
 
-/** CLI command: pix run <name> [query overrides...] */
-export const makeRunCommand = <ROut, E, RIn>(projectLayer: Layer.Layer<ROut, E, RIn>) =>
-  Command.make("run", aliasRunConfig, ({ aliasName, query, copy, ...flags }) =>
-    Effect.gen(function* () {
-      const plan = yield* planQuery({
-        alias: aliasName,
-        query: Option.getOrUndefined(query),
-        ...flagsToOptions(flags),
-      })
-      yield* executeQuery(plan, copy, projectLayer)
-    }).pipe(Effect.catch(reportError)),
-  ).pipe(
-    Command.withDescription("Execute a saved query alias with optional one-shot overrides"),
-    Command.withShortDescription("Run a saved query alias"),
-    Command.withExamples([
-      {
-        command: 'pix run backend "address types"',
-        description: "Search with the options saved in an alias",
-      },
-      {
-        command: "pix run auth --top 10",
-        description: "Run an alias through the top-level shortcut",
-      },
-    ]),
-  )
-
 /**
  * Build the alias namespace. Subcommands are supplied by the caller so cli.ts can provide layers to
  * the leaves while the unit tests pass raw leaves (whose services come from testLayer).
@@ -147,7 +122,7 @@ export const makeAliasCommand = <const Subcommands extends readonly any[]>(
   ).pipe(
     Command.withSubcommands(subcommands),
     Command.withDescription(
-      "Create, list, and delete saved query presets. Use pix run NAME to execute one",
+      "Create, list, and delete saved query presets. pix query --alias NAME uses one",
     ),
     Command.withShortDescription("Manage saved query presets"),
   )

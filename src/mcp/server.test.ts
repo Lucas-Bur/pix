@@ -24,8 +24,7 @@ import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { IndexProject } from "../application/index-project.js"
 import { QueryProject } from "../application/query-project.js"
-import { DEFAULT_CONFIG } from "../domain/config.js"
-import { ConfigStore, ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
+import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
 import { PixMcpToolsLive, pixMcpStdioLayer } from "./server.js"
 
 const defaultApplicationLayer = testLayer({
@@ -40,7 +39,7 @@ const defaultApplicationLayer = testLayer({
 
 const makeTestClient = <E>(
   applicationLayer: Layer.Layer<
-    ConfigStore | IndexProject | QueryProject | QueryAliasStore | ProjectRegistry | ProjectSearch,
+    IndexProject | QueryProject | QueryAliasStore | ProjectRegistry | ProjectSearch,
     E
   >,
 ) =>
@@ -378,8 +377,7 @@ it.live("the MCP server serializes overlapping query executions", () =>
       Layer.mergeAll(
         indexLayer,
         queryLayer,
-        Layer.mock(QueryAliasStore, {}),
-        Layer.mock(ConfigStore, { readConfig: Effect.succeed(DEFAULT_CONFIG) }),
+        Layer.mock(QueryAliasStore, { list: Effect.succeed([]) }),
         Layer.mock(ProjectRegistry, {}),
         Layer.mock(ProjectSearch, {}),
       ),

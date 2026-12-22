@@ -77,13 +77,13 @@ const savedRoots = Schema.Array(Schema.String).pipe(
   }),
 )
 
-/** Query options that may be saved in an alias or as defaults of a project. */
+/** Query options that may be saved in an alias. */
 export const SavedQueryOptionsSchema = Schema.Struct({
   roots: Schema.optional(savedRoots),
   ...QueryOptionsSchema.fields,
 })
 
-/** Query options saved in an alias or as defaults of a project. */
+/** Query options saved in an alias. */
 export type SavedQueryOptions = typeof SavedQueryOptionsSchema.Type
 
 /** Query request accepted by application and protocol adapters. */
@@ -108,7 +108,7 @@ export const QueryRequestSchema = Schema.Struct({
 /** Decoded transport-independent query request. */
 export type QueryRequest = typeof QueryRequestSchema.Type
 
-/** What a caller asks for, before the options of the alias and the project are applied. */
+/** What a caller asks for, before the options of its alias and of the default one are applied. */
 export interface QueryInput extends SavedQueryOptions {
   /** Missing when the alias brings its search text. */
   readonly query?: string | undefined

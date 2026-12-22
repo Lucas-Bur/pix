@@ -12,10 +12,11 @@ import {
 } from "../../tests/test-utils/command.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
-import { aliasCommand, makeRunCommand } from "./alias.js"
+import { aliasCommand } from "./alias.js"
+import { makeQueryCommand } from "./query.js"
 
 const runAlias = runCommand(aliasCommand)
-const runTopLevelAlias = runCommand(makeRunCommand(Layer.empty))
+const query = runCommand(makeQueryCommand(Layer.empty))
 
 it.effect("pix alias add writes a query alias and alias list displays it", () => {
   const { ref, layer } = silentDisplay()
@@ -71,9 +72,6 @@ it.effect("pix alias commands reject empty names and query text", () =>
       const exit = yield* Effect.exit(runAlias(args))
       expect(exit._tag).toBe("Failure")
     }
-
-    const runExit = yield* Effect.exit(runTopLevelAlias([""]))
-    expect(runExit._tag).toBe("Failure")
   }).pipe(Effect.provide(testLayer({}))),
 )
 
@@ -103,11 +101,11 @@ it.effect("pix alias add accepts command names as query alias names", () => {
   }).pipe(Effect.provide(testLayer({ displayLayer: layer })))
 })
 
-it.effect("pix run executes a saved query with runtime overrides", () => {
+it.effect("pix query --alias executes a saved query with runtime overrides", () => {
   const { ref, layer } = silentDisplay()
   return Effect.gen(function* () {
     yield* runAlias(["add", "auth", "test", "--top", "1"])
-    yield* runTopLevelAlias(["auth", "--json", "--top", "2"])
+    yield* query(["query", "--alias", "auth", "--json", "--top", "2"])
 
     yield* expectJsonEntry(ref, (data) => {
       expect(data).toMatchObject({ results: expect.any(Array) })
@@ -117,25 +115,25 @@ it.effect("pix run executes a saved query with runtime overrides", () => {
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures, indexSeed, displayLayer: layer })))
 })
 
-it.effect("pix run searches for its own text with the options of the alias", () => {
+it.effect("pix query --alias searches for its own text with the options of the alias", () => {
   const { ref, layer } = silentDisplay()
   return Effect.gen(function* () {
     yield* runAlias(["add", "compact", "--top", "1", "--no-content"])
-    yield* runTopLevelAlias(["compact", "test", "--json"])
+    yield* query(["query", "--alias", "compact", "test", "--json"])
     yield* expectJsonEntry(ref, (data) => expect(data).toMatchObject({ results: [{ rank: 1 }] }))
     yield* runAlias(["list", "--json"])
     yield* expectJsonEntry(ref, (data) =>
       expect(data).toEqual([{ name: "compact", options: { top: 1, noContent: true } }]),
     )
-    yield* assertCommandError(runTopLevelAlias(["compact"]), ref, "ALIAS_VALIDATION_ERROR")
+    yield* assertCommandError(query(["query", "--alias", "compact"]), ref, "ALIAS_VALIDATION_ERROR")
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures, indexSeed, displayLayer: layer })))
 })
 
-it.effect("pix run --content overrides a saved --no-content preference", () => {
+it.effect("pix query --alias --content overrides a saved --no-content preference", () => {
   const { ref, layer } = silentDisplay()
   return Effect.gen(function* () {
     yield* runAlias(["add", "compact", "test", "--no-content"])
-    yield* runTopLevelAlias(["compact", "--content", "--json"])
+    yield* query(["query", "--alias", "compact", "--content", "--json"])
 
     yield* expectJsonEntry(ref, (data) => {
       const results = (data as { results: ReadonlyArray<{ text?: unknown }> }).results
@@ -145,19 +143,21 @@ it.effect("pix run --content overrides a saved --no-content preference", () => {
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures, indexSeed, displayLayer: layer })))
 })
 
-it.effect("pix run with nonexistent alias reports error", () => {
+it.effect("pix query --alias with nonexistent alias reports error", () => {
   const { ref, layer } = silentDisplay()
-  return assertCommandError(runTopLevelAlias(["nonexistent"]), ref, "ALIAS_NOT_FOUND").pipe(
-    Effect.provide(testLayer({ displayLayer: layer })),
-  )
+  return assertCommandError(
+    query(["query", "--alias", "nonexistent"]),
+    ref,
+    "ALIAS_NOT_FOUND",
+  ).pipe(Effect.provide(testLayer({ displayLayer: layer })))
 })
 
-it.effect("pix run --copy copies results to clipboard", () => {
+it.effect("pix query --alias --copy copies results to clipboard", () => {
   const { ref: displayRef, layer: displayLayer } = silentDisplay()
   const { ref: clipboardRef, layer: clipboardLayer } = testClipboard()
   return Effect.gen(function* () {
     yield* runAlias(["add", "auth", "test", "--top", "1"])
-    yield* runTopLevelAlias(["auth", "--copy", "--json"])
+    yield* query(["query", "--alias", "auth", "--copy", "--json"])
 
     const copied = yield* Ref.get(clipboardRef)
     expect(copied).toContain("src/")

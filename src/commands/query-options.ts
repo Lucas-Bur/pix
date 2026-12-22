@@ -25,7 +25,7 @@ const rootFlag = (description: string) =>
     Flag.atLeast(0),
   )
 
-/** Query flags that may be saved in an alias or as defaults. */
+/** Query flags that may be saved in an alias. */
 export const queryAliasFlags = {
   root: rootFlag(
     "Save this project to search: a directory relative to the project, a name, or 'DIRECTORY/*' for all Git repositories in it; may be repeated",
@@ -75,8 +75,22 @@ export const queryAliasFlags = {
   ),
 } satisfies Record<QueryOptionName | "root", unknown>
 
-/** CLI flags accepted by `pix run`. */
-export const queryAliasRunFlags = {
+/** CLI config accepted by `pix query`. */
+export const queryCommandConfig = {
+  query: Argument.String("query").pipe(
+    Argument.withSchema(NonEmptyTextSchema),
+    Argument.withMetavar("QUERY"),
+    Argument.withDescription(
+      "Concept, behavior, file, or symbol to locate; optional for an alias with a saved text",
+    ),
+    Argument.optional,
+  ),
+  alias: Flag.String("alias").pipe(
+    Flag.withAlias("a"),
+    Flag.withMetavar("NAME"),
+    Flag.withDescription("Use the options saved in this alias, see pix alias list"),
+    Flag.optional,
+  ),
   ...queryAliasFlags,
   root: rootFlag(
     "Search this directory or named project instead of the saved ones; quote 'DIRECTORY/*' for all Git repositories in it; repeat it to search several together",
@@ -86,16 +100,6 @@ export const queryAliasRunFlags = {
     Flag.withAlias("c"),
     Flag.withDescription("Copy all returned results to the system clipboard"),
   ),
-}
-
-/** CLI config accepted by `pix query`. */
-export const queryCommandConfig = {
-  query: Argument.String("query").pipe(
-    Argument.withSchema(NonEmptyTextSchema),
-    Argument.withMetavar("QUERY"),
-    Argument.withDescription("Concept, behavior, file, or symbol to locate"),
-  ),
-  ...queryAliasRunFlags,
 }
 
 /** Map parsed query flags to the options of a request. */

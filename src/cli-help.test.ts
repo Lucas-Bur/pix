@@ -45,10 +45,8 @@ it.effect("namespace commands render their generated help when no subcommand is 
     const cache = yield* captureHelp(["cache"])
 
     expect(root).toContain("pix <subcommand>")
-    expect(root).toContain("run         Run a saved query alias")
     expect(alias).toContain("pix alias <subcommand>")
     expect(alias).toContain("Save a query alias")
-    expect(alias).not.toContain("\n  run")
     expect(config).toContain("pix config <subcommand>")
     expect(config).toContain("Validate and repair .pix/config.json")
     expect(cache).toContain("pix cache <subcommand>")
@@ -62,6 +60,7 @@ it.effect("query help documents flag meaning, units, defaults, and examples", ()
 
     expect(help).toContain("--top, -n COUNT")
     expect(help).toContain("--copy, -c")
+    expect(help).toContain("--alias, -a NAME")
     expect(help).toContain("clamped to 1-100 (default: 5)")
     expect(help).toContain("--ignore-path PATTERN")
     expect(help).toContain("may be repeated")

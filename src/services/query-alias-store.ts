@@ -1,3 +1,4 @@
+import { NodePath } from "@effect/platform-node"
 import { Effect, Layer, Schema } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
@@ -10,6 +11,8 @@ import {
   type QueryAliasRegistry,
 } from "../domain/query-alias.js"
 import type { SavedQueryOptions } from "../domain/query.js"
+import { isPlatformReason } from "../lib/errors/platform-error.js"
+import { readSettingsFile } from "./worktree.js"
 
 const STORE_DIR = ".pix"
 const ALIASES_PATH = `${STORE_DIR}/aliases.json`
@@ -29,92 +32,37 @@ const validateName = (name: string): Effect.Effect<void, AliasValidationError> =
   return Effect.void
 }
 
-const decodeRegistry = (content: string): Effect.Effect<QueryAliasRegistry, AliasStoreError> =>
-  Schema.decodeEffect(AliasRegistryJson)(content).pipe(
-    Effect.mapError(
-      (cause) =>
-        new AliasStoreError({
-          path: ALIASES_PATH,
-          message: "Invalid .pix/aliases.json",
-          cause,
-        }),
-    ),
-  )
-
-const encodeRegistry = (registry: QueryAliasRegistry): Effect.Effect<string, AliasStoreError> =>
-  Schema.encodeEffect(AliasRegistryJson)(registry).pipe(
-    Effect.mapError(
-      (cause) =>
-        new AliasStoreError({
-          path: ALIASES_PATH,
-          message: "Failed to encode aliases.json",
-          cause,
-        }),
-    ),
-  )
+const storeError = (path: string, message: string) => (cause: unknown) =>
+  new AliasStoreError({ path, message, cause })
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem
 
-  const readRegistry: Effect.Effect<QueryAliasRegistry, AliasStoreError> = Effect.gen(function* () {
-    const exists = yield* fs.exists(ALIASES_PATH).pipe(
-      Effect.mapError(
-        (cause) =>
-          new AliasStoreError({
-            path: ALIASES_PATH,
-            message: "Failed to check aliases.json existence",
-            cause,
-          }),
+  const readRegistry: Effect.Effect<QueryAliasRegistry, AliasStoreError> = readSettingsFile(
+    ALIASES_PATH,
+  ).pipe(
+    Effect.provideService(FileSystem, fs),
+    Effect.provide(NodePath.layer),
+    Effect.mapError(storeError(ALIASES_PATH, "Failed to read aliases.json")),
+    Effect.flatMap((content) =>
+      Schema.decodeEffect(AliasRegistryJson)(content).pipe(
+        Effect.mapError(storeError(ALIASES_PATH, "Invalid .pix/aliases.json")),
       ),
-    )
-    if (!exists) return EMPTY_QUERY_ALIAS_REGISTRY
-    const content = yield* fs.readFileString(ALIASES_PATH).pipe(
-      Effect.mapError(
-        (cause) =>
-          new AliasStoreError({
-            path: ALIASES_PATH,
-            message: "Failed to read aliases.json",
-            cause,
-          }),
-      ),
-    )
-    return yield* decodeRegistry(content)
-  })
+    ),
+    Effect.catchIf(
+      ({ cause }) => isPlatformReason(cause, "NotFound"),
+      () => Effect.succeed(EMPTY_QUERY_ALIAS_REGISTRY),
+    ),
+  )
 
   const writeRegistry = (registry: QueryAliasRegistry): Effect.Effect<void, AliasStoreError> =>
     Effect.gen(function* () {
-      const encoded = yield* encodeRegistry(registry)
-      yield* fs.makeDirectory(STORE_DIR, { recursive: true }).pipe(
-        Effect.mapError(
-          (cause) =>
-            new AliasStoreError({
-              path: STORE_DIR,
-              message: "Failed to create .pix directory",
-              cause,
-            }),
-        ),
-      )
-      yield* fs.writeFileString(ALIASES_TEMP_PATH, encoded).pipe(
-        Effect.mapError(
-          (cause) =>
-            new AliasStoreError({
-              path: ALIASES_TEMP_PATH,
-              message: "Failed to write aliases.json temp file",
-              cause,
-            }),
-        ),
-      )
-      yield* fs.rename(ALIASES_TEMP_PATH, ALIASES_PATH).pipe(
-        Effect.mapError(
-          (cause) =>
-            new AliasStoreError({
-              path: ALIASES_PATH,
-              message: "Failed to commit aliases.json",
-              cause,
-            }),
-        ),
-      )
-    })
+      const encoded = yield* Schema.encodeEffect(AliasRegistryJson)(registry)
+      yield* fs.makeDirectory(STORE_DIR, { recursive: true })
+      yield* fs.writeFileString(`${STORE_DIR}/.gitignore`, "*\n")
+      yield* fs.writeFileString(ALIASES_TEMP_PATH, encoded)
+      yield* fs.rename(ALIASES_TEMP_PATH, ALIASES_PATH)
+    }).pipe(Effect.mapError(storeError(ALIASES_PATH, "Failed to write aliases.json")))
 
   const save = (
     name: string,

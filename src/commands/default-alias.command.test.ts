@@ -4,6 +4,7 @@ import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 
 import {
+  assertCommandError,
   expectJsonEntry,
   expectLogEntry,
   indexFixtures,
@@ -13,10 +14,10 @@ import {
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { ProjectRegistry, ProjectSearch } from "../domain/ports.js"
-import { queryDefaultsCommand } from "./query-defaults.js"
+import { aliasCommand } from "./alias.js"
 import { makeQueryCommand } from "./query.js"
 
-const configure = runCommand(queryDefaultsCommand)
+const alias = runCommand(aliasCommand)
 const query = runCommand(makeQueryCommand(Layer.empty))
 
 const setup = (checkout = process.cwd()) => {
@@ -60,11 +61,11 @@ const setup = (checkout = process.cwd()) => {
   return { ref, layer, searches }
 }
 
-it.effect("queries use the saved roots and options until a flag replaces them", () => {
+it.effect("queries use the options of the default alias until a flag replaces them", () => {
   const { ref, layer, searches } = setup()
   return Effect.gen(function* () {
-    yield* configure(["query", "--root", "work", "--root", "repos/*", "--top", "8"])
-    yield* expectLogEntry(ref, { severity: "info", messageIncludes: "search 3 project(s)" })
+    yield* alias(["add", "default", "--root", "work", "--root", "repos/*", "--top", "8"])
+    yield* expectLogEntry(ref, { severity: "info", messageIncludes: "searches 3 project(s)" })
 
     yield* query(["query", "test"])
     expect(searches.splice(0)).toEqual(["/work", "/api", "/ui"].map((root) => ({ root, top: 8 })))
@@ -73,50 +74,37 @@ it.effect("queries use the saved roots and options until a flag replaces them", 
   }).pipe(Effect.provide(layer))
 })
 
-it.effect("the defaults can be shown and removed", () => {
+it.effect("queries search only the current project again without the default alias", () => {
   const { ref, layer, searches } = setup()
   return Effect.gen(function* () {
-    yield* configure(["query", "--root", "work", "--no-content"])
-    yield* configure(["query", "--json"])
-    yield* expectJsonEntry(ref, (data) =>
-      expect(data).toEqual({ queryDefaults: { roots: ["work"], noContent: true } }),
-    )
-    yield* configure(["query", "--clear"])
+    yield* alias(["add", "default", "--root", "work", "--no-content"])
+    yield* alias(["remove", "default"])
     yield* query(["query", "test", "--json"])
     expect(searches).toEqual([])
     yield* expectJsonEntry(ref, (data) => expect(data).toHaveProperty("root", process.cwd()))
   }).pipe(Effect.provide(layer))
 })
 
-it.effect("saved roots outside the checkout work from a linked worktree as well", () => {
-  const { ref, layer } = setup()
+it.effect("saved roots outside of the checkout are absolute, so they work from a worktree", () => {
+  const { ref, layer } = setup(resolve(".."))
+  const roots = ["--root", ".", "--root", "../b", "--root", "../../notes", "--root", "repos/*"]
   return Effect.gen(function* () {
-    yield* configure([
-      "query",
-      "--root",
-      ".",
-      "--root",
-      "../notes",
-      "--root",
-      "repos/*",
-      "--content",
-    ])
-    yield* configure(["query", "--json"])
+    yield* alias(["add", "work", ...roots, "--content"])
+    yield* alias(["list", "--json"])
     yield* expectJsonEntry(ref, (data) =>
-      expect(data).toEqual({
-        queryDefaults: { roots: [".", resolve("../notes"), "repos/*"], noContent: false },
-      }),
+      expect(data).toEqual([
+        {
+          name: "work",
+          options: { roots: [".", "../b", resolve("../../notes"), "repos/*"], noContent: false },
+        },
+      ]),
     )
   }).pipe(Effect.provide(layer))
 })
 
-it.effect("saved roots next to a nested project stay in the checkout that uses them", () => {
-  const { ref, layer } = setup(resolve(".."))
-  return Effect.gen(function* () {
-    yield* configure(["query", "--root", "../b", "--root", "../../notes"])
-    yield* configure(["query", "--json"])
-    yield* expectJsonEntry(ref, (data) =>
-      expect(data).toEqual({ queryDefaults: { roots: ["../b", resolve("../../notes")] } }),
-    )
-  }).pipe(Effect.provide(layer))
+it.effect("a query without any search text says so", () => {
+  const { ref, layer } = setup()
+  return assertCommandError(query(["query"]), ref, "ALIAS_VALIDATION_ERROR").pipe(
+    Effect.provide(layer),
+  )
 })

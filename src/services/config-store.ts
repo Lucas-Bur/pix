@@ -18,7 +18,7 @@ import { deepMerge } from "../lib/deep-merge.js"
 import { withConfigError } from "../lib/errors/fs-error.js"
 import { isPlatformReason } from "../lib/errors/platform-error.js"
 import { ModelRegistryLive } from "./models.js"
-import { findLinkedWorktree } from "./worktree.js"
+import { readSettingsFile } from "./worktree.js"
 
 const CONFIG_DIR = ".pix"
 const CONFIG_PATH = `${CONFIG_DIR}/config.json`
@@ -95,25 +95,6 @@ const validateCoupled = (
 const listModelIds = (registry: typeof ModelRegistry.Service): Effect.Effect<readonly string[]> =>
   registry.list
 
-/** Read the project config. A linked worktree without one uses that of the main checkout. */
-const readConfigFile = (fs: typeof FileSystem.Service) =>
-  fs.readFileString(CONFIG_PATH).pipe(
-    Effect.catchIf(
-      (cause) => isPlatformReason(cause, "NotFound"),
-      (cause) =>
-        Effect.gen(function* () {
-          const worktree = yield* findLinkedWorktree(process.cwd()).pipe(
-            Effect.provideService(FileSystem, fs),
-            Effect.provide(NodePath.layer),
-          )
-          const main = Option.getOrUndefined(worktree)?.mainProject
-          return yield* main === undefined
-            ? Effect.fail(cause)
-            : fs.readFileString(`${main}/${CONFIG_PATH}`)
-        }),
-    ),
-  )
-
 /** Read file, structural heal, coupled validation. Returns config + all conflicts. */
 const readAndHeal = (
   fs: typeof FileSystem.Service,
@@ -123,7 +104,9 @@ const readAndHeal = (
   ConfigError | ConfigNotFoundError | ConfigMalformedError | ConfigValidationError
 > =>
   Effect.gen(function* () {
-    const content = yield* readConfigFile(fs).pipe(
+    const content = yield* readSettingsFile(CONFIG_PATH).pipe(
+      Effect.provideService(FileSystem, fs),
+      Effect.provide(NodePath.layer),
       Effect.mapError((cause) => {
         if (isPlatformReason(cause, "NotFound")) {
           return new ConfigNotFoundError({

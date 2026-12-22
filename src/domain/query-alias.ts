@@ -26,3 +26,6 @@ export type QueryAliasRegistry = typeof QueryAliasRegistrySchema.Type
 
 /** Empty alias registry for projects with no saved aliases yet. */
 export const EMPTY_QUERY_ALIAS_REGISTRY: QueryAliasRegistry = {}
+
+/** Alias whose options apply to every query of the project that does not set them itself. */
+export const DEFAULT_ALIAS = "default"

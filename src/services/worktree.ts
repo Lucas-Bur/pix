@@ -1,6 +1,8 @@
 import { Effect, Option, Path } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
+import { isPlatformReason } from "../lib/errors/platform-error.js"
+
 /** Location of a project inside a Git repository. */
 export interface RepositoryLocation {
   /** Git directory shared by all checkouts of the repository. */
@@ -58,6 +60,28 @@ export const findLinkedWorktree = (
           : undefined,
     })
   }).pipe(Effect.orElseSucceed(() => Option.none()))
+
+/**
+ * Read a settings file of the project. A linked worktree without one uses that of the main
+ * checkout.
+ */
+export const readSettingsFile = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem
+    return yield* fs.readFileString(file).pipe(
+      Effect.catchIf(
+        (cause) => isPlatformReason(cause, "NotFound"),
+        (cause) =>
+          Effect.gen(function* () {
+            const worktree = yield* findLinkedWorktree(process.cwd())
+            const main = Option.getOrUndefined(worktree)?.mainProject
+            return yield* main === undefined
+              ? Effect.fail(cause)
+              : fs.readFileString(`${main}/${file}`)
+          }),
+      ),
+    )
+  })
 
 /** Find the main checkout that contains `directory`. Worktrees and submodules return `None`. */
 export const findMainCheckout = (

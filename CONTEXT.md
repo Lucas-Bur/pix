@@ -72,14 +72,6 @@ each project by directory or name, and all Git repositories in a directory for `
 scores of all results again, because fused scores only compare chunks of one project. `StartDirectory` is the
 directory that relative arguments refer to. See ADR-0030.
 
-### Query Defaults
-
-`queryDefaults` in `.pix/config.json`, written by `pix config query`: roots and query options for every query of the
-project. `planQuery` applies them to CLI, alias and MCP requests. Order: request, alias, project defaults, built-in
-defaults. Saved roots are relative to the project, those outside of the Git checkout absolute, because linked
-worktrees use the same defaults from another place. Roots of a request are relative to `StartDirectory`. The process that
-`ProjectSearch` starts for each root ignores the defaults of that project.
-
 ### Base Index and Overlay
 
 A linked Git worktree stores only chunks that differ from a base index. The base is an unchanging copy of the
@@ -217,7 +209,7 @@ two seconds (`src/mcp/progress.ts`).
 
 ### Query Alias
 
-Named set of query options, with or without a fixed search text, stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the optional search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`roots`, `top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, and `noContent`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name> [query]` executes it with optional request-scoped overrides; an alias without search text needs one there.
+Named set of query options, with or without a fixed search text, stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the optional search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`roots`, `top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, and `noContent`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix query [query] --alias <name>` and the MCP parameter `alias` use it. The options of the alias `default` (`DEFAULT_ALIAS`) apply to every query of the project. `planQuery` fills a request in this order: request, alias, default alias, built-in defaults. Saved roots are relative to the project, those outside of the Git checkout absolute, because a linked worktree without own aliases uses those of its main checkout. Roots of a request are relative to `StartDirectory`. The process that `ProjectSearch` starts for each root ignores aliases.
 
 ### Clipboard Copy
 
@@ -545,7 +537,7 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 
 - `pix init` — Create `.pix/config.json` and the self-ignoring `.pix/.gitignore`. Prompts for model selection unless `--model MODEL` selects a registered model explicitly.
 - `pix index` — Incrementally refresh the index. Unchanged files reuse chunk metadata, vectors, BM25 terms, and identifier postings; changed chunks use the embedding cache before inference. Repeat `--ignore-path PATTERN` and `--skip-extension EXTENSION` for one-shot exclusions. `--only-path PATTERN` (`--include`) refreshes only matching files and keeps the others as indexed.
-- `pix query "<text>" [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection.
+- `pix query ["<text>"] [--alias NAME] [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
 - `pix project list|name` — List indexed projects, or name the current one for `--project` and `--root`. `pix project query` is internal, see Search Across Projects
 - `pix status` — Show index statistics and diagnostics. Like `pix reset`, it leaves a directory without an index unchanged
@@ -563,7 +555,7 @@ A shared `PixCliConfig` retains Effect's help, version, wizard, and completion a
 the unused log-level setting. Public commands and flags carry descriptions, unit-bearing metavariables,
 defaults, and examples for generated help and shell completions. Numeric CLI values reuse domain
 Schemas, profile/device choices come from domain vocabularies, and list-valued flags are repeatable.
-The `pix run` command executes aliases. Effect RC.108 completion generation still omits global flags, command aliases, and repetition
+Effect RC.108 completion generation still omits global flags, command aliases, and repetition
 cardinality; local flags avoid negative boolean names so it does not emit `--no-no-*` candidates.
 A single JSON object is emitted at the end of successful operations (e.g.
 `{ chunks, files, totalLines, byteSize, durationMs }`). Error output uses `reportError`, which calls

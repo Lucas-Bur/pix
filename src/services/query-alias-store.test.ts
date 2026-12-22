@@ -80,3 +80,23 @@ it.effect("QueryAliasStore fails with AliasStoreError for corrupted aliases.json
     expect((error as AliasStoreError).message).toContain("Invalid .pix/aliases.json")
   }).pipe(Effect.provide(aliasLayer({ ".pix/aliases.json": "not valid json" }))),
 )
+
+it.effect("QueryAliasStore.list uses the main checkout in a new worktree", () =>
+  Effect.gen(function* () {
+    const store = yield* QueryAliasStore
+    expect(yield* store.list).toEqual([{ name: "main", options: { top: 3 } }])
+    yield* store.save("own", undefined, {})
+    expect((yield* store.list).map(({ name }) => name)).toEqual(["main", "own"])
+    const fs = yield* FileSystem
+    expect(yield* fs.readFileString("main/.pix/aliases.json")).not.toContain("own")
+    expect(yield* fs.readFileString(".pix/.gitignore")).toBe("*\n")
+  }).pipe(
+    Effect.provide(
+      aliasLayer({
+        ".git": `gitdir: ${process.cwd()}/main/.git/worktrees/w\n`,
+        "main/.git/worktrees/w/commondir": "../..\n",
+        "main/.pix/aliases.json": JSON.stringify({ main: { options: { top: 3 } } }),
+      }),
+    ),
+  ),
+)
