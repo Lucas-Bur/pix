@@ -1,11 +1,16 @@
 import { NodePath } from "@effect/platform-node"
-import { Effect, Layer, Option } from "effect"
+import { Effect, Layer, Option, Stream } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import ignore from "ignore"
 
 import type { ScanResult, ScannedFile, SkippedEntry } from "../domain/ports.js"
 import { Scanner } from "../domain/ports.js"
+import type { ExcludedRepositories } from "../domain/repositories.js"
+import { getFilename } from "../lib/config/extension.js"
 import { computeRelative, gitExcludeFile, isIgnored, type IgnoreScope } from "./git-ignore.js"
+
+/** Bounds the search for repositories in a large ignored directory such as a cache. */
+const MAX_REPOSITORY_CANDIDATES = 200
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem
@@ -53,6 +58,39 @@ const make = Effect.gen(function* () {
           } satisfies SkippedEntry,
         }),
       ),
+    )
+
+  /**
+   * Repositories at or directly inside an ignored directory. Linked worktrees do not count: their
+   * .git is a file.
+   */
+  const findRepositories = (directory: string): Effect.Effect<ExcludedRepositories | null> =>
+    Effect.gen(function* () {
+      const isRepository = (path: string) =>
+        fs.stat(`${path}/.git`).pipe(
+          Effect.map(({ type }) => type === "Directory"),
+          Effect.orElseSucceed(() => false),
+        )
+      if (yield* isRepository(directory)) {
+        const end = directory.lastIndexOf("/")
+        return { directory: directory.slice(0, end), names: [directory.slice(end + 1)] }
+      }
+      const { entries } = yield* readDirectoryWithSkip(directory)
+      const names = yield* Effect.filter(
+        entries.slice(0, MAX_REPOSITORY_CANDIDATES),
+        (entry) => isRepository(`${directory}/${entry}`),
+        { concurrency: 16 },
+      )
+      return names.length > 0 ? { directory, names } : null
+    })
+
+  /** Whether a file starts with `#!`. Only files without an extension need this look inside. */
+  const startsLikeScript = (path: string) =>
+    fs.stream(path, { bytesToRead: 2 }).pipe(
+      Stream.decodeText(),
+      Stream.mkString,
+      Effect.map((start) => start === "#!"),
+      Effect.orElseSucceed(() => false),
     )
 
   const loadIgnoreFile = (
@@ -122,7 +160,12 @@ const make = Effect.gen(function* () {
     scopes: readonly IgnoreScope[],
     cwd: string,
   ): Effect.Effect<
-    | { files: ScannedFile[]; skipped: SkippedEntry[]; recurse?: false }
+    | {
+        files: ScannedFile[]
+        skipped: SkippedEntry[]
+        recurse?: false
+        ignoredDirectory?: string
+      }
     | { files: ScannedFile[]; skipped: SkippedEntry[]; recurse: true },
     never
   > =>
@@ -145,6 +188,7 @@ const make = Effect.gen(function* () {
           return {
             files: [],
             skipped: [{ path: fullPath, reason: `Ignored by config pattern: ${relativeDir}` }],
+            ignoredDirectory: fullPath,
           }
         }
         return { files: [], skipped: [], recurse: true as const }
@@ -158,6 +202,7 @@ const make = Effect.gen(function* () {
             skipped: [{ path: fullPath, reason: `Ignored by config pattern: ${relativePath}` }],
           }
         }
+        const isScript = !getFilename(entry).includes(".") && (yield* startsLikeScript(fullPath))
         return {
           files: [
             {
@@ -167,6 +212,7 @@ const make = Effect.gen(function* () {
                 onSome: (mtime) => mtime.getTime(),
               }),
               size: Number(info.size),
+              ...(isScript && { isScript }),
             },
           ],
           skipped: [],
@@ -184,6 +230,7 @@ const make = Effect.gen(function* () {
     scopes: readonly IgnoreScope[],
     cwd: string,
     loadNestedGitignores: boolean,
+    ignoredDirectories: string[],
   ): Effect.Effect<{ files: ScannedFile[]; skipped: SkippedEntry[] }, never> =>
     Effect.gen(function* () {
       let activeScopes = scopes
@@ -212,8 +259,17 @@ const make = Effect.gen(function* () {
         files.push(...entryResult.files)
         skipped.push(...entryResult.skipped)
 
-        if ("recurse" in entryResult) {
-          const sub = yield* walk(`${dir}/${entry}`, activeScopes, cwd, loadNestedGitignores)
+        if (!entryResult.recurse && entryResult.ignoredDirectory !== undefined) {
+          ignoredDirectories.push(entryResult.ignoredDirectory)
+        }
+        if (entryResult.recurse) {
+          const sub = yield* walk(
+            `${dir}/${entry}`,
+            activeScopes,
+            cwd,
+            loadNestedGitignores,
+            ignoredDirectories,
+          )
           files.push(...sub.files)
           skipped.push(...sub.skipped)
         }
@@ -233,11 +289,20 @@ const make = Effect.gen(function* () {
         ? loadGitignoreRules(ignoredPaths)
         : loadGitignoreRulesWithFiles(ignoredPaths, cwd)
 
+      const ignoredDirectories: string[] = []
       const { files, skipped: walkSkipped } = yield* walk(
         cwd,
         [{ directory: cwd, matcher: ig }],
         cwd,
         !ignoreGitignore,
+        ignoredDirectories,
+      )
+      // The configured patterns name dependencies and build output, never code of the user.
+      const configured = [{ directory: cwd, matcher: ignore().add([...ignoredPaths]) }]
+      const repositories = yield* Effect.forEach(
+        ignoredDirectories.filter((directory) => !isIgnored(directory, true, configured)),
+        findRepositories,
+        { concurrency: 8 },
       )
 
       const toProjectPath = <T extends { readonly path: string }>(entry: T): T => ({
@@ -247,6 +312,7 @@ const make = Effect.gen(function* () {
       return {
         files: files.map(toProjectPath),
         skipped: [...ignoreSkipped, ...walkSkipped].map(toProjectPath),
+        excludedRepositories: repositories.filter((found) => found !== null),
       }
     })
 

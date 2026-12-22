@@ -58,6 +58,9 @@ export const queryCurrentProject = (input: QueryRequest) =>
     return {
       root: process.cwd(),
       dense: response.dense,
+      ...(indexResult.excludedRepositories.length > 0 && {
+        excludedRepositories: indexResult.excludedRepositories,
+      }),
       indexRefresh: {
         kind: indexResult.refresh,
         processedFiles: indexResult.processedFiles,
@@ -106,10 +109,18 @@ const queryProjects = (names: readonly string[], request: QueryRequest) =>
       })
     }
 
+    const excludedRepositories = responses
+      .flatMap((response) => response.excludedRepositories ?? [])
+      .map(({ directory, names }) => ({
+        directory,
+        names: names.filter((name) => !directories.has(`${directory}/${name}`)),
+      }))
+      .filter(({ names }) => names.length > 0)
     const total = (field: "processedFiles" | "reusedFiles" | "cacheHits" | "cacheMisses") =>
       responses.reduce((sum, { indexRefresh }) => sum + indexRefresh[field], 0)
     const kinds = new Set(responses.map(({ indexRefresh }) => indexRefresh.kind))
     return {
+      ...(excludedRepositories.length > 0 && { excludedRepositories }),
       indexRefresh: {
         kind: (["full", "incremental"] as const).find((kind) => kinds.has(kind)) ?? "none",
         processedFiles: total("processedFiles"),

@@ -36,6 +36,7 @@ import type { ModelInfo, ModelTokenLimits } from "./models.js"
 import type { RegisteredProject } from "./project.js"
 import type { QueryAlias, QueryAliasOptions } from "./query-alias.js"
 import type { ProjectQueryResponse, QueryRequest } from "./query.js"
+import type { ExcludedRepositories } from "./repositories.js"
 import type { ChannelScores, ProductionProfileName } from "./retrieval.js"
 import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "./sparse.js"
 
@@ -67,6 +68,8 @@ export interface SkippedEntry {
 export interface ScanResult {
   readonly files: readonly ScannedFile[]
   readonly skipped: readonly SkippedEntry[]
+  /** Repositories in ignored directories. They are often the code that a user expects to find. */
+  readonly excludedRepositories: readonly ExcludedRepositories[]
 }
 
 /** Source file discovered with cheap freshness metadata from the same directory walk. */
@@ -75,6 +78,8 @@ export interface ScannedFile {
   readonly path: string
   readonly mtimeMs: number
   readonly size: number
+  /** A file without an extension that names its interpreter in the first line. */
+  readonly isScript?: boolean
 }
 
 // === ConfigStore Port ===

@@ -6,6 +6,7 @@ import type { IndexRequest, IndexResponse } from "../domain/index.js"
 import { PositiveIntSchema } from "../domain/numeric.js"
 import { Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
+import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
 import { onlyPathFlag } from "./query-options.js"
 
 type IndexCommandInput = Command.Command.Config.Infer<typeof indexCommandConfig>
@@ -45,7 +46,13 @@ const emitIndexResult = (d: typeof Display.Service, result: IndexResponse): Effe
       processedFiles: result.processedFiles,
       diagnostics: result.diagnostics,
       devices: result.devices,
+      ...(result.excludedRepositories.length > 0 && {
+        excludedRepositories: result.excludedRepositories,
+      }),
     })
+    yield* Effect.forEach(formatExcludedRepositories(result.excludedRepositories), (line) =>
+      d.log(line, "info"),
+    )
 
     if (result.status.chunks === 0) {
       yield* d.log("No chunks to index.", "warn")

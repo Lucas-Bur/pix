@@ -179,3 +179,48 @@ it.effect("Scanner does not follow symbolic links", () =>
     Effect.provide(Layer.provideMerge(ScannerLive, memoryFsLayer({ "src/a.ts": "export {}" }))),
   ),
 )
+
+const repositoryFixtures = {
+  ".gitignore": "repos/\nsingle/\ncache/\nworktrees/\n",
+  "repos/api/.git/HEAD": "ref",
+  "repos/ui/.git/HEAD": "ref",
+  "repos/notes/a.md": "no repository",
+  "single/.git/HEAD": "ref",
+  "cache/a.txt": "no repository",
+  "worktrees/feature/.git": "gitdir: elsewhere",
+  "vendor/library/.git/HEAD": "ref",
+  "src/a.ts": "export {}",
+}
+
+it.effect("Scanner reports repositories that Git ignores, but not configured exclusions", () =>
+  Effect.gen(function* () {
+    const { files, excludedRepositories } = yield* (yield* Scanner).scanFiles(["vendor"])
+    const cwd = process.cwd()
+    expect(files.map(({ path }) => path).filter((path) => path.endsWith(".ts"))).toEqual([
+      "src/a.ts",
+    ])
+    expect([...excludedRepositories].sort((a, b) => b.names.length - a.names.length)).toEqual([
+      { directory: `${cwd}/repos`, names: ["api", "ui"] },
+      { directory: cwd, names: ["single"] },
+    ])
+  }).pipe(Effect.provide(Layer.provideMerge(ScannerLive, memoryFsLayer(repositoryFixtures)))),
+)
+
+it.effect("Scanner marks only files without an extension that start with #! as scripts", () =>
+  Effect.gen(function* () {
+    const { files } = yield* (yield* Scanner).scanFiles([])
+    expect(files.filter(({ isScript }) => isScript).map(({ path }) => path)).toEqual(["bin/query"])
+  }).pipe(
+    Effect.provide(
+      Layer.provideMerge(
+        ScannerLive,
+        memoryFsLayer({
+          "bin/query": "#!/usr/bin/env bash\necho hi",
+          "bin/data": "plain",
+          "bin/empty": "",
+          "bin/run.xyz": "#!/bin/sh",
+        }),
+      ),
+    ),
+  ),
+)

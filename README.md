@@ -92,6 +92,9 @@ Run `pix --help` or `pix <command> --help` for descriptions, accepted formats, d
 Files that contain a private key or a recognizable access token (AWS, GitHub, GitLab, Slack) stay out of the
 index. `pix index` names them. The regular expressions are in `secretPatterns` in `.pix/config.json`. After
 changing them, or after updating an index from an older version, run `pix reset` and `pix index`.
+Files without an extension are indexed when their first line starts with `#!`.
+When Git ignores directories that contain repositories of their own, `pix query` and `pix index` name them, and
+JSON and MCP responses list them in `excludedRepositories`. Search them with `--root`.
 Like Git, pix does not follow symbolic links. Use `--root` to search a directory elsewhere.
 Files above 1 MiB stay out as well, because they are mostly generated data. Change `maxFileBytes` in
 `.pix/config.json` to index them.

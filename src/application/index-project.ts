@@ -31,6 +31,7 @@ import {
   type IndexStatus,
   type ChunkingOptions,
 } from "../domain/ports.js"
+import type { ExcludedRepositories } from "../domain/repositories.js"
 import { sparseContractsEqual } from "../domain/sparse.js"
 import type { SparseVector } from "../domain/sparse.js"
 import { chunkCacheKey, decodeChunks, encodeChunks } from "../lib/chunk-cache.js"
@@ -69,6 +70,7 @@ interface IndexResult {
   readonly processedFiles: number
   readonly diagnostics: readonly IndexDiagnostic[]
   readonly devices: IndexDevices
+  readonly excludedRepositories: readonly ExcludedRepositories[]
 }
 
 interface FileClassification {
@@ -102,7 +104,7 @@ const classifyFiles = (
       continue
     }
     const entry = extensionRegistry[ext]
-    if (!entry) {
+    if (!entry && !file.isScript) {
       unknownExtensions.add(ext)
       unknownFiles.push(file.path)
     } else if (file.size > maxFileBytes) {
@@ -387,12 +389,14 @@ const make = Effect.gen(function* () {
     readonly dims: number
     readonly denseModel: string
     readonly start: number
+    readonly excludedRepositories: readonly ExcludedRepositories[]
   }
 
   interface FreshIndex {
     readonly status: IndexStatus
     readonly reusedFiles: number
     readonly start: number
+    readonly excludedRepositories: readonly ExcludedRepositories[]
   }
 
   /** Devices of the models loaded by this process. */
@@ -461,7 +465,12 @@ const make = Effect.gen(function* () {
         })
       })
       if (Option.isSome(status))
-        return { status: status.value, reusedFiles: knownFiles.length, start }
+        return {
+          status: status.value,
+          reusedFiles: knownFiles.length,
+          start,
+          excludedRepositories: scanResult.excludedRepositories,
+        }
 
       // Another writer may have committed since the check. Only reuse data from this snapshot.
       const snapshot = yield* indexStore.loadIndexSnapshot
@@ -525,6 +534,7 @@ const make = Effect.gen(function* () {
         dims,
         denseModel,
         start,
+        excludedRepositories: scanResult.excludedRepositories,
       }
     })
 
@@ -861,7 +871,7 @@ const make = Effect.gen(function* () {
       processedFiles: number
       refresh: "full" | "incremental"
     },
-    { diagnostics, snapshot, start }: IndexContext,
+    { diagnostics, snapshot, start, excludedRepositories }: IndexContext,
     brief: boolean,
   ): Effect.Effect<IndexResult> =>
     Effect.gen(function* () {
@@ -902,11 +912,12 @@ const make = Effect.gen(function* () {
         processedFiles: stats.processedFiles,
         diagnostics: collected,
         devices: yield* resolveDevices(snapshot),
+        excludedRepositories,
       }
     })
 
   const freshIndexResult = (
-    { status, reusedFiles, start }: FreshIndex,
+    { status, reusedFiles, start, excludedRepositories }: FreshIndex,
     brief: boolean,
   ): Effect.Effect<IndexResult, IndexError> =>
     Effect.gen(function* () {
@@ -932,6 +943,7 @@ const make = Effect.gen(function* () {
         processedFiles: 0,
         diagnostics: status.diagnostics,
         devices: status.devices,
+        excludedRepositories,
       }
     })
 

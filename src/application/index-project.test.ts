@@ -737,6 +737,36 @@ it.effect("IndexProject.index skips files with unknown extensions", () =>
   ),
 )
 
+it.effect("IndexProject.index includes scripts without an extension and reuses them", () =>
+  Effect.gen(function* () {
+    const project = yield* IndexProject
+    const first = yield* project.index()
+    expect(first.status.files).toBe(2)
+    expect(first.excludedRepositories).toEqual([
+      { directory: `${process.cwd()}/repos`, names: ["api"] },
+    ])
+
+    const second = yield* project.index()
+    expect(second.refresh).toBe("none")
+    expect(second.excludedRepositories).toEqual(first.excludedRepositories)
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfig(),
+          ".gitignore": "repos/\n",
+          "repos/api/.git/HEAD": "ref",
+          "src/a.ts": sourceFile,
+          "bin/query": `#!/usr/bin/env bash\n${"echo line\n".repeat(70)}`,
+          "bin/data": "neither a script nor a known file",
+        },
+        scannerLayer: ScannerLive,
+      }),
+    ),
+    Effect.scoped,
+  ),
+)
+
 it.effect("IndexProject.index skips files in skipExtensions", () =>
   Effect.gen(function* () {
     const result = yield* (yield* IndexProject).index()

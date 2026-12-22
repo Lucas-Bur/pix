@@ -4,6 +4,7 @@ import { IndexDevicesSchema } from "./device.js"
 import { IndexDiagnosticSchema } from "./diagnostics.js"
 import { ChunkValidationErrorSchema } from "./errors.js"
 import { PositiveIntSchema } from "./numeric.js"
+import { ExcludedRepositoriesSchema } from "./repositories.js"
 
 /** Transport-independent options for refreshing a pix index. */
 export const IndexRequestSchema = Schema.Struct({
@@ -81,6 +82,7 @@ export const IndexResponseSchema = Schema.Struct({
   processedFiles: Schema.Finite,
   diagnostics: Schema.Array(IndexDiagnosticSchema),
   devices: IndexDevicesSchema,
+  excludedRepositories: Schema.Array(ExcludedRepositoriesSchema),
 })
 
 /** Structured result returned by the shared index application API. */
