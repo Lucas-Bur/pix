@@ -47,6 +47,7 @@ import {
   sparseEmbeddingCacheKey,
 } from "../lib/embedding-cache.js"
 import { formatDeviceWarnings } from "../lib/formatting/devices.js"
+import { formatBytes } from "../lib/formatting/search-output.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
 import { buildIdentifierIndex, rebuildIdentifierIndex } from "../lib/retrieval/identifier-index.js"
@@ -73,17 +74,20 @@ interface FileClassification {
   readonly skippedFiles: string[]
   readonly unknownFiles: string[]
   readonly unknownExtensions: Set<string>
+  readonly largeFiles: ScannedFile[]
 }
 
 const classifyFiles = (
   files: readonly ScannedFile[],
   extensionRegistry: Record<string, unknown>,
   skipExtensions: ReadonlySet<string>,
+  maxFileBytes: number,
 ): FileClassification => {
   const knownFiles: ScannedFile[] = []
   const skippedFiles: string[] = []
   const unknownFiles: string[] = []
   const unknownExtensions = new Set<string>()
+  const largeFiles: ScannedFile[] = []
 
   for (const file of files) {
     const ext = getExtension(file.path)
@@ -99,12 +103,14 @@ const classifyFiles = (
     if (!entry) {
       unknownExtensions.add(ext)
       unknownFiles.push(file.path)
+    } else if (file.size > maxFileBytes) {
+      largeFiles.push(file)
     } else {
       knownFiles.push(file)
     }
   }
 
-  return { knownFiles, skippedFiles, unknownFiles, unknownExtensions }
+  return { knownFiles, skippedFiles, unknownFiles, unknownExtensions, largeFiles }
 }
 
 interface Phase1Result {
@@ -425,10 +431,11 @@ const make = Effect.gen(function* () {
       yield* d.updateInteractive("Scanning source files...")
       const scanResult = yield* scanner.scanFiles(eff.ignoredPaths, eff.ignoreGitignore)
 
-      const { knownFiles, unknownFiles, unknownExtensions } = classifyFiles(
+      const { knownFiles, unknownFiles, unknownExtensions, largeFiles } = classifyFiles(
         scanResult.files,
         extensionRegistry,
         new Set(eff.skipExtensions),
+        config.maxFileBytes,
       )
 
       const start = yield* Clock.currentTimeMillis
@@ -466,6 +473,11 @@ const make = Effect.gen(function* () {
         ...scanResult.skipped
           .filter((s) => !s.reason.startsWith("Ignored by config pattern"))
           .map((s) => ({ kind: "skipped-file" as const, file: s.path, message: s.reason })),
+        ...largeFiles.map(({ path, size }) => ({
+          kind: "skipped-file" as const,
+          file: path,
+          message: `${formatBytes(size)} exceed the limit of ${formatBytes(config.maxFileBytes)} (maxFileBytes in .pix/config.json)`,
+        })),
       ])
 
       if (unknownExtensions.size > 0) {

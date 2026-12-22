@@ -638,6 +638,12 @@ each new or changed file and stores a match as a `skipped-secret` diagnostic wit
 matched text. The file stays in the manifest without chunks, so the freshness check still works. The defaults
 contain only formats that identify a credential on their own.
 
+### File Size Limit
+
+`maxFileBytes` in the config (1 MiB) leaves large files out before they are read and names each one as a
+`skipped-file` diagnostic. In the Alacritty repository, four generated JSON files caused 37,403 of the
+55,764 chunks.
+
 ### ProcessorError
 
 Domain error type for content extraction failures. Tagged variants: `UnsupportedFormat` (binary/unknown file type), `ExtractionFailed` (transform pipeline error). Distinct from `ChunkerError` — extraction happens before chunking.

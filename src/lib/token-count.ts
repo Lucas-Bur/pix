@@ -43,12 +43,35 @@ export const createCombinedTokenCounter = (
   }
 }
 
+/** Characters that nearly always exceed one token. Code has three to four characters per token. */
+const PREFIX_CHARACTERS_PER_TOKEN = 16
+
+/**
+ * Count only as much of a long text as it takes to exceed `maxTokens`. The result is exact up to
+ * the limit. Without this, every split of a long line would tokenize the whole rest of the file.
+ */
+const limitTokenCounter =
+  (count: TokenCounter, maxTokens: number): TokenCounter =>
+  (text) =>
+    Effect.gen(function* () {
+      for (
+        let length = maxTokens * PREFIX_CHARACTERS_PER_TOKEN;
+        length < text.length;
+        length *= 4
+      ) {
+        const tokens = yield* count(text.slice(0, length))
+        if (tokens > maxTokens) return tokens
+      }
+      return yield* count(text)
+    })
+
 /** Resolve the shared chunk cap and tokenizer counter used by Dense and Sparse chunk preparation. */
 export const createTokenAwareChunking = (
   configuredChunkTokens: number | undefined,
   dense: TokenAwareEmbedder,
   sparse: TokenAwareEmbedder,
-) => ({
-  maxTokens: resolveChunkTokenLimit(configuredChunkTokens, [dense.limits, sparse.limits]),
-  countTokens: createCombinedTokenCounter(dense.countTokens, sparse.countTokens),
-})
+) => {
+  const maxTokens = resolveChunkTokenLimit(configuredChunkTokens, [dense.limits, sparse.limits])
+  const counter = createCombinedTokenCounter(dense.countTokens, sparse.countTokens)
+  return { maxTokens, countTokens: limitTokenCounter(counter, maxTokens) }
+}

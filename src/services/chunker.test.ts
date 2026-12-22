@@ -5,6 +5,7 @@ import { Effect, Layer } from "effect"
 
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
 import { Chunker } from "../domain/ports.js"
+import { createTokenAwareChunking } from "../lib/token-count.js"
 import { ChunkerLive } from "./chunker.js"
 import { ConfigStoreLive } from "./config-store.js"
 
@@ -470,5 +471,32 @@ it.effect("Chunker fills line chunks and their overlap to the limit with few tok
       1, 101, 201, 301, 401, 501, 601, 701, 801, 901,
     ])
     expect(counts).toBeLessThan(250)
+  }).pipe(Effect.provide(testLayer), Effect.scoped),
+)
+
+it.effect("Chunker splits a long line without counting the rest of the file for every chunk", () =>
+  Effect.gen(function* () {
+    const chunker = yield* Chunker
+    const source = `[${Array.from({ length: 50_000 }, (_, index) => index).join(",")}]`
+    let countedCharacters = 0
+    const count = (text: string) =>
+      Effect.sync(() => {
+        countedCharacters += text.length
+        return text.split(",").length
+      })
+    const embedder = {
+      limits: { model: "test", hardTokenLimit: 500, maxInputTokens: 500 },
+      countTokens: count,
+    }
+
+    const chunks = yield* chunker.chunkText(source, "docs/data.md", {
+      ...createTokenAwareChunking(undefined, embedder, embedder),
+      overlapLines: 0,
+      onDiagnostic: () => Effect.void,
+    })
+
+    expect(chunks.map(({ text }) => text).join("")).toBe(source)
+    expect(chunks.every(({ text }) => text.split(",").length <= 500)).toBe(true)
+    expect(countedCharacters).toBeLessThan(source.length * 50)
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
