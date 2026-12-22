@@ -181,6 +181,56 @@ it.effect("IndexProject.index keeps each channel within its own batch limit", ()
   )
 })
 
+it.effect(
+  "IndexProject.index leaves files with secrets out and reads them again after a change",
+  () => {
+    const { ref, layer: displayLayer } = silentDisplay()
+    const key = `AKIA${"A".repeat(16)}`
+    return Effect.gen(function* () {
+      const index = yield* IndexProject
+      const fs = yield* FileSystem
+      const first = yield* index.index()
+      expect(first.diagnostics).toEqual([
+        {
+          kind: "skipped-secret",
+          file: "src/secret.ts",
+          message: "The file contains a possible secret",
+          startLine: 2,
+        },
+      ])
+      expect(yield* Ref.get(ref)).toContainEqual(
+        expect.objectContaining({
+          severity: "warn",
+          message: "Skipped src/secret.ts: possible secret on line 2",
+        }),
+      )
+      const { entries } = yield* (yield* IndexStore).loadSearchData
+      expect(new Set(entries.map(({ file }) => file))).toEqual(new Set(["src/a.ts"]))
+      expect((yield* index.index()).refresh).toBe("none")
+
+      yield* fs.writeFileString("src/secret.ts", "export const region = 'eu-central-1'\n")
+      const cleaned = yield* index.index()
+      expect(cleaned.diagnostics).toEqual([])
+      expect((yield* (yield* IndexStore).loadSearchData).entries.map(({ file }) => file)).toContain(
+        "src/secret.ts",
+      )
+    }).pipe(
+      Effect.provide(
+        testLayer({
+          contents: {
+            ".pix/config.json": makeConfigJson(),
+            "src/a.ts": sourceFile,
+            "src/secret.ts": `export const region = 'eu-central-1'\nconst key = "${key}"\n`,
+          },
+          scannerLayer: ScannerLive,
+          displayLayer,
+        }),
+      ),
+      Effect.scoped,
+    )
+  },
+)
+
 it.effect("IndexProject.index records the devices and warns only when a model ran", () => {
   const { ref, layer: displayLayer } = silentDisplay()
   const fallbacks = [{ device: "cuda", reason: "libcudnn.so.9 not found" }]

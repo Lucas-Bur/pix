@@ -14,6 +14,18 @@ import {
 const DeviceSchema = Schema.Literals(["auto", "cpu", "cuda", "dml", "coreml", "webgpu", "wasm"])
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0))
 
+/** Regular expression source, checked while the config is read. */
+const RegExpSourceSchema = Schema.String.check(
+  Schema.makeFilter((value) => {
+    try {
+      new RegExp(value)
+      return true
+    } catch {
+      return "Expected a valid regular expression"
+    }
+  }),
+)
+
 /** Origin of a local llama-server, without the /v1 API prefix. */
 export const LocalLlamaUrlSchema = Schema.String.check(
   Schema.makeFilter((value) => {
@@ -93,6 +105,8 @@ export const ConfigSchema = Schema.Struct({
   skipExtensions: Schema.Array(Schema.String),
   ignoredPaths: Schema.Array(Schema.String),
   ignoreGitignore: Schema.Boolean,
+  /** Case-sensitive regular expressions. A file with a match is left out of the index. */
+  secretPatterns: Schema.Array(RegExpSourceSchema),
   embedder: EmbedderConfigSchema,
   /** Enable an optional llama.cpp rank-pooling server when present. */
   reranker: Schema.optionalKey(RerankerConfigSchema),
@@ -150,6 +164,16 @@ export const DEFAULT_CONFIG: Config = {
     ".fallow",
   ],
   ignoreGitignore: false,
+  // Only formats that identify a credential on their own. Generic `password = "..."` patterns would
+  // drop ordinary source and test files.
+  secretPatterns: [
+    "-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----",
+    "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b",
+    "\\bgh[pousr]_[A-Za-z0-9]{36}",
+    "\\bgithub_pat_[A-Za-z0-9_]{82}",
+    "\\bglpat-[A-Za-z0-9_-]{20}",
+    "\\bxox[abprs]-[A-Za-z0-9-]{10}",
+  ],
   embedder: {
     model: "Xenova/all-MiniLM-L6-v2",
     device: "auto",

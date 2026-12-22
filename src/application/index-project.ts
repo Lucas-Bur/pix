@@ -167,6 +167,7 @@ interface PrepareFileInput {
   readonly chunker: typeof Chunker.Service
   readonly diagnostics: Ref.Ref<readonly IndexDiagnostic[]>
   readonly chunkingOptions: ChunkingOptions
+  readonly secretPatterns: readonly RegExp[]
 }
 
 const retainedFile = (
@@ -186,6 +187,15 @@ const retainedFile = (
   })),
 })
 
+/** Line of the first match, or `undefined` when no pattern matches. */
+const findSecretLine = (text: string, patterns: readonly RegExp[]): number | undefined => {
+  for (const pattern of patterns) {
+    const index = text.search(pattern)
+    if (index !== -1) return text.slice(0, index).split("\n").length
+  }
+  return undefined
+}
+
 const prepareFile = ({
   file,
   previous,
@@ -196,6 +206,7 @@ const prepareFile = ({
   chunker,
   diagnostics,
   chunkingOptions,
+  secretPatterns,
 }: PrepareFileInput): Effect.Effect<PreparedFileResult, AllProcessorErrors | AllEmbedderErrors> =>
   Effect.gen(function* () {
     if (
@@ -225,9 +236,29 @@ const prepareFile = ({
       return retainedFile(file, previous, previousEntries, retainedDtype)
     }
     yield* Ref.update(diagnostics, (entries) => entries.filter((entry) => entry.file !== file.path))
+    const manifest = {
+      file: file.path,
+      mtimeMs: file.mtimeMs,
+      size: file.size,
+      contentHash: fileHash,
+    }
+    const secretLine = findSecretLine(result.value, secretPatterns)
+    if (secretLine !== undefined) {
+      yield* Ref.update(diagnostics, (entries) => [
+        ...entries,
+        {
+          kind: "skipped-secret" as const,
+          file: file.path,
+          message: "The file contains a possible secret",
+          startLine: secretLine,
+        },
+      ])
+      // The manifest keeps the file known, so later runs do not read it again until it changes.
+      return { manifest, reused: false, chunks: [] }
+    }
     const chunks = yield* chunker.chunkText(result.value, file.path, chunkingOptions)
     return {
-      manifest: { file: file.path, mtimeMs: file.mtimeMs, size: file.size, contentHash: fileHash },
+      manifest,
       reused: false,
       chunks: chunks.map((chunk) => ({
         stored: storedChunk(chunk),
@@ -249,6 +280,7 @@ const classifyAndCollectChunks = (
   contractMatches: boolean,
   retainedDtype: EmbeddingDtype,
   concurrency: number,
+  secretPatterns: readonly RegExp[],
 ): Effect.Effect<Phase1Result, AllProcessorErrors | AllEmbedderErrors> =>
   Effect.gen(function* () {
     const allChunks: PreparedChunk[] = []
@@ -282,6 +314,7 @@ const classifyAndCollectChunks = (
           chunker,
           diagnostics,
           chunkingOptions,
+          secretPatterns,
         }),
       { concurrency },
     )
@@ -470,7 +503,7 @@ const make = Effect.gen(function* () {
       }
 
       yield* d.updateInteractive(`Checking and chunking ${ctx.knownFiles.length} files...`)
-      return yield* classifyAndCollectChunks(
+      const phase1 = yield* classifyAndCollectChunks(
         ctx.knownFiles,
         extractor,
         chunker,
@@ -480,7 +513,13 @@ const make = Effect.gen(function* () {
         ctx.contractMatches,
         ctx.config.embedder.dtype,
         ctx.eff.concurrency,
+        ctx.config.secretPatterns.map((pattern) => new RegExp(pattern)),
       )
+      for (const { kind, file, startLine } of yield* Ref.get(ctx.diagnostics)) {
+        if (kind === "skipped-secret")
+          yield* d.log(`Skipped ${file}: possible secret on line ${startLine}`, "warn")
+      }
+      return phase1
     })
 
   /**

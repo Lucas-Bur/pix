@@ -596,6 +596,13 @@ with ports-as-tags and adapters-as-layers. See [ADR 0003](docs/adr/0003-hexagona
 
 Domain-level lookup table mapping file extensions to processing functions (`ContentExtractor`). Each processor is an `Effect<string, ProcessorError, FileSystem>` that extracts text from a file. Default processors: identity (code/text files read as-is), skip (binary/unsupported formats fail with `UnsupportedFormat`), transform (future: PDF extraction, Whisper transcription, etc.). Config allows users to add extensions to `skipExtensions` to opt out. Unknown extensions are skipped and reported at end of scan. Lives in `src/lib/config/processors.ts`.
 
+### Secret Patterns
+
+`secretPatterns` in the config lists regular expressions for credentials. `IndexProject` checks the text of
+each new or changed file and stores a match as a `skipped-secret` diagnostic with its line, never with the
+matched text. The file stays in the manifest without chunks, so the freshness check still works. The defaults
+contain only formats that identify a credential on their own.
+
 ### ProcessorError
 
 Domain error type for content extraction failures. Tagged variants: `UnsupportedFormat` (binary/unknown file type), `ExtractionFailed` (transform pipeline error). Distinct from `ChunkerError` — extraction happens before chunking.
