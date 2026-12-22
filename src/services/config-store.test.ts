@@ -85,7 +85,7 @@ it.effect("readConfig returns ConfigMalformedError for invalid JSON", () =>
   }).pipe(Effect.provide(makeLayer({ ".pix/config.json": "not json" }))),
 )
 
-it.effect("readConfig heals missing embedder with defaults (was validation error pre-heal)", () =>
+it.effect("readConfig fills a missing embedder with defaults", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const config = yield* store.readConfig
@@ -151,7 +151,7 @@ it.effect("readConfig passes through a valid config", () =>
   }).pipe(Effect.provide(makeLayer({ ".pix/config.json": makeConfigJson() }))),
 )
 
-it.effect("readConfig heals missing embedder key with defaults", () =>
+it.effect("readConfig fills missing embedder fields with defaults", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const config = yield* store.readConfig
@@ -185,7 +185,9 @@ it.effect("readConfig rejects another model without its server settings", () =>
   Effect.gen(function* () {
     const error = yield* Effect.flip((yield* ConfigStore).readConfig)
     expect(error._tag).toBe("ConfigValidationError")
-    expect(error.message).toContain("embedder.llamaServer")
+    expect(error.message).toContain(
+      'embedder.model: Unknown GGUF preset "other". Available presets: f2llm-v2-80m',
+    )
   }).pipe(
     Effect.provide(
       makeLayer({ ".pix/config.json": JSON.stringify({ embedder: { model: "other" } }) }),
@@ -193,7 +195,7 @@ it.effect("readConfig rejects another model without its server settings", () =>
   ),
 )
 
-it.effect("readConfig still fails on bad type (not healable)", () =>
+it.effect("readConfig still fails on bad type", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const result = expectLeft(yield* Effect.result(store.readConfig))

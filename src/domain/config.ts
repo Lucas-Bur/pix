@@ -62,7 +62,7 @@ const RerankerConfigSchema = Schema.Struct({
 const EmbedderConfigSchema = Schema.Struct({
   model: Schema.String,
   device: DeviceSchema,
-  batchSize: Schema.Finite,
+  batchSize: PositiveInt,
   llamaServer: LlamaServerConfigSchema,
 })
 

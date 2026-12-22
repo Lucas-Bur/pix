@@ -40,6 +40,15 @@ const formatSchemaErrors = (error: Schema.SchemaError): ReadonlyArray<Validation
   }))
 }
 
+/** Error for a config file with these invalid fields. */
+export const invalidConfig = (errors: readonly ValidationEntry[]) => {
+  const problems = errors.map(({ path, message }) => (path ? `${path}: ${message}` : message))
+  return new ConfigValidationError({
+    message: `Invalid .pix/config.json. ${problems.join("; ")}\nFix the file, or delete it to start with the defaults.`,
+    errors,
+  })
+}
+
 /** Clamp a number to be at least `min`. Returns the clamped value. */
 const clampPositive = (value: number, min = 1): number => Math.max(min, value)
 
@@ -55,14 +64,7 @@ export const decodeObjectWithErrors = <A>(
   value: unknown,
 ): Effect.Effect<A, ConfigValidationError> =>
   Schema.decodeUnknownEffect(schema)(value).pipe(
-    Effect.mapError((error: Schema.SchemaError) => {
-      const errors = formatSchemaErrors(error)
-      const problems = errors.map(({ path, message }) => (path ? `${path}: ${message}` : message))
-      return new ConfigValidationError({
-        message: `Invalid .pix/config.json. ${problems.join("; ")}\nFix the file, or delete it to start with the defaults.`,
-        errors,
-      })
-    }),
+    Effect.mapError((error) => invalidConfig(formatSchemaErrors(error))),
   )
 
 export const clampTopK = (

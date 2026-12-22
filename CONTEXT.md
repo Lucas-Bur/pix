@@ -38,7 +38,7 @@ Component that turns text into vectors. It is an HTTP client of a llama-server t
 The server provides pooled vectors and token counts. `embedder.llamaServer` supplies the GGUF
 artifact identity, dimensions, and token limit.
 
-`pix config setup` writes project settings for the Dense model and the optional rank-pooling
+`pix config` writes project settings for the Dense model and the optional rank-pooling
 reranker. The CLI and MCP share this project ConfigStore. A running MCP process binds its Dense
 embedder at startup and reads reranking settings on each query through the same query use case.
 
@@ -170,7 +170,7 @@ two seconds (`src/mcp/progress.ts`).
 
 ### Query Alias
 
-Named set of query options, with or without a fixed search text, stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the optional search text `query` plus query options (`roots`, `top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, and `noContent`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix query [query] --alias <name>` and the MCP parameter `alias` use it. The options of the alias `default` (`DEFAULT_ALIAS`) apply to every query of the project. `planQuery` fills a request in this order: request, alias, default alias, built-in defaults. Saved roots are relative to the project, those outside of the Git checkout absolute, because a linked worktree without own aliases uses those of its main checkout. Roots of a request are relative to `StartDirectory`. The process that `ProjectSearch` starts for each root ignores aliases.
+Named set of query options, with or without a fixed search text, stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the optional search text `query` plus query options (`roots`, `top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, and `noContent`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix query [query] --alias <name>` and the MCP parameter `alias` use it. The options of the alias `default` (`DEFAULT_ALIAS`) apply to every query of the project. `planQuery` fills a request in this order: request, alias, default alias, built-in defaults. Saved roots are relative to the project, those of other repositories absolute, because a linked worktree without own aliases uses those of its main checkout. Roots of a request are relative to `StartDirectory`. The process that `ProjectSearch` starts for each root ignores aliases.
 
 ### Clipboard Copy
 

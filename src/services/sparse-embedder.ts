@@ -32,7 +32,11 @@ const readQueryFile = (name: string, hash: string) =>
     const file = join(directory, `sparse-${hash.slice(0, 12)}-${name}`)
     await mkdir(directory, { recursive: true })
     // A damaged file would give wrong weights without an error, so it is downloaded again.
-    await verifyFile(file, hash, signal).catch(() => rm(file, { force: true }))
+    await verifyFile(file, hash, signal).catch(() => {
+      // An interrupted check says nothing about the file.
+      signal.throwIfAborted()
+      return rm(file, { force: true })
+    })
     const { tokenizer, tokenizerRevision } = SPARSE_CONTRACT
     await ensurePinnedFile(
       file,

@@ -32,5 +32,5 @@ lines, plus Unicode, control characters, and special tokens in plain text.
 
 - Intel Macs need their own `llama-server` on PATH, because pix has no build for them.
 - MiniLM and BGE Small are no longer available as Dense models. Jina v2 Code remains as a GGUF.
-- Existing llama.cpp indexes stay valid. The Dense entries of the shared embedding cache have a new key and
+- Existing llama.cpp indexes stay valid, except in linked worktrees, which index once completely. The Dense entries of the shared embedding cache have a new key and
   are computed again when needed.

@@ -64,3 +64,7 @@ export const managesDense = (model: string, server: Config["embedder"]["llamaSer
 /** Whether the optional reranker should launch a pix-owned rank-pooling server. */
 export const managesReranker = (settings: NonNullable<Config["reranker"]>) =>
   settings.managed ?? settings.url === DEFAULT_RERANKER.url
+
+/** Error text for a model that is not a preset. */
+export const unknownPreset = (model: string) =>
+  `Unknown GGUF preset "${model}". Available presets: ${[...LLAMA_EMBEDDING_PRESETS.keys()].join(", ")}`

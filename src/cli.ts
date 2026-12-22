@@ -29,7 +29,7 @@ import {
 import { makeQueryCommand } from "./commands/query.js"
 import { resetCommand } from "./commands/reset.js"
 import { serverCommand } from "./commands/server.js"
-import { setupCommand, showConfigCommand } from "./commands/settings.js"
+import { showConfigCommand } from "./commands/settings.js"
 import { statusCommand } from "./commands/status.js"
 import { loadLayer } from "./layers/load-layer.js"
 import { VERSION } from "./version.js"
@@ -73,10 +73,9 @@ export const pixCommand = rootCommand.pipe(
     benchCommand.pipe(
       Command.provide(loadLayer(() => import("./layers/bench-layer.js").then((m) => m.BenchLayer))),
     ),
-    makeConfigCommand([
-      showConfigCommand.pipe(Command.provide(configLayer)),
-      setupCommand.pipe(Command.provide(configLayer)),
-    ]).pipe(Command.provide(configLayer)),
+    makeConfigCommand([showConfigCommand.pipe(Command.provide(configLayer))]).pipe(
+      Command.provide(configLayer),
+    ),
     makeAliasCommand([
       aliasAddCommand.pipe(Command.provide(aliasLayer)),
       aliasListCommand.pipe(Command.provide(aliasLayer)),

@@ -1,16 +1,27 @@
 import { expect, it } from "@effect/vitest"
-import { Effect, Ref } from "effect"
+import { Effect, Option, Ref } from "effect"
 
 import { runCommand } from "../../tests/test-utils/command.js"
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { ConfigStore } from "../domain/ports.js"
-import { setupCommand } from "./settings.js"
+import { makeConfigCommand } from "./config.js"
+import { configureProject } from "./settings.js"
+
+const setup = runCommand(makeConfigCommand([]))
+/** The command itself opens the menu only in a terminal. */
+const openMenu = configureProject({
+  model: Option.none(),
+  serverUrl: Option.none(),
+  reranker: Option.none(),
+  rerankerUrl: Option.none(),
+  candidates: Option.none(),
+})
 
 it.effect("settings save the selected llama.cpp model preset and optional reranker", () =>
   Effect.gen(function* () {
-    yield* runCommand(setupCommand)(["setup", "--model", "f2llm-v2-80m", "--reranker", "llama.cpp"])
+    yield* setup(["config", "--model", "f2llm-v2-80m", "--reranker", "llama.cpp"])
     const store = yield* ConfigStore
     const config = yield* store.readConfig
     expect(config.embedder).toMatchObject({
@@ -23,7 +34,7 @@ it.effect("settings save the selected llama.cpp model preset and optional rerank
       },
     })
     expect(config.reranker).toEqual({ url: "http://127.0.0.1:8091", candidates: 20 })
-    yield* runCommand(setupCommand)(["setup", "--reranker", "off"])
+    yield* setup(["config", "--reranker", "off"])
     const disabled = yield* store.readConfig
     expect(disabled.embedder).toEqual(config.embedder)
     expect("reranker" in disabled).toBe(false)
@@ -33,7 +44,7 @@ it.effect("settings save the selected llama.cpp model preset and optional rerank
 it.effect("settings menu offers model and reranker choices using the current defaults", () => {
   const { ref, layer } = silentDisplay()
   return Effect.gen(function* () {
-    yield* runCommand(setupCommand)(["setup"])
+    yield* openMenu
     const entries = yield* Ref.get(ref)
     expect(
       entries.filter((entry) => entry._tag === "select").map((entry) => entry.message),
@@ -53,9 +64,8 @@ it.effect(
   "accepting the settings menu defaults preserves external server origins and shortlist size",
   () =>
     Effect.gen(function* () {
-      const setup = runCommand(setupCommand)
       yield* setup([
-        "setup",
+        "config",
         "--model",
         "bekko-a25m",
         "--server-url",
@@ -69,10 +79,10 @@ it.effect(
       ])
       const store = yield* ConfigStore
       const previous = yield* store.readConfig
-      yield* setup(["setup"])
+      yield* openMenu
       expect(yield* store.readConfig).toEqual(previous)
 
-      yield* setup(["setup", "--model", "bekko-a25m", "--reranker", "llama.cpp"])
+      yield* setup(["config", "--model", "bekko-a25m", "--reranker", "llama.cpp"])
       const managed = yield* store.readConfig
       expect(managed.embedder.llamaServer.managed).toBeUndefined()
       expect(managed.reranker).toEqual({ url: "http://127.0.0.1:8091", candidates: 42 })

@@ -10,9 +10,9 @@ import {
   ConfigNotFoundError,
   DiskFullError,
 } from "../domain/errors.js"
-import { LLAMA_EMBEDDING_PRESETS } from "../domain/llama-models.js"
+import { LLAMA_EMBEDDING_PRESETS, unknownPreset } from "../domain/llama-models.js"
 import { ConfigStore } from "../domain/ports.js"
-import { decodeObjectWithErrors } from "../lib/config/validation.js"
+import { decodeObjectWithErrors, invalidConfig } from "../lib/config/validation.js"
 import { deepMerge } from "../lib/deep-merge.js"
 import { withConfigError } from "../lib/errors/fs-error.js"
 import { isPlatformReason } from "../lib/errors/platform-error.js"
@@ -43,9 +43,12 @@ const parseConfig = (content: string) =>
     const model = Predicate.hasProperty(embedder, "model")
       ? String(embedder.model)
       : DEFAULT_CONFIG.embedder.model
+    const llamaServer = LLAMA_EMBEDDING_PRESETS.get(model)
+    if (!llamaServer && !Predicate.hasProperty(embedder, "llamaServer"))
+      return yield* invalidConfig([{ path: "embedder.model", message: unknownPreset(model) }])
     const defaults = {
       ...DEFAULT_CONFIG,
-      embedder: { ...DEFAULT_CONFIG.embedder, llamaServer: LLAMA_EMBEDDING_PRESETS.get(model) },
+      embedder: { ...DEFAULT_CONFIG.embedder, llamaServer },
     }
     return yield* decodeObjectWithErrors(ConfigSchema, deepMerge(defaults, parsed))
   })

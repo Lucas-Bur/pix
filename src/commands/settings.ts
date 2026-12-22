@@ -1,7 +1,6 @@
 import { Effect, Option, Schema } from "effect"
 import { Command, Flag } from "effect/cli"
 
-import { JsonOutput } from "../cli-output.js"
 import {
   DEFAULT_CONFIG,
   denseSettingsIdentity,
@@ -16,6 +15,7 @@ import {
   LLAMA_EMBEDDING_PRESETS,
   managesDense,
   managesReranker,
+  unknownPreset,
 } from "../domain/llama-models.js"
 import { ConfigStore, Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
@@ -76,10 +76,7 @@ const selectPreset = (model: string, current: Config["embedder"]) => {
     return Effect.succeed({ ...current, ...(llamaServer && { llamaServer }) })
   return llamaServer
     ? Effect.succeed({ ...llamaEmbedder(model, llamaServer), device: current.device })
-    : invalidChoice(
-        "embedder.model",
-        `Unknown GGUF preset "${model}". Available presets: ${[...LLAMA_EMBEDDING_PRESETS.keys()].join(", ")}`,
-      )
+    : invalidChoice("embedder.model", unknownPreset(model))
 }
 
 const askForModel = (current: Config["embedder"]) =>
@@ -198,26 +195,3 @@ export const configureProject = (input: SetupInput) =>
       )
     yield* display.json(status)
   }).pipe(Effect.catch(reportError))
-
-/** Compatibility alias for the project settings menu. */
-export const setupCommand = Command.make("setup", setupFlags, (input) =>
-  Effect.gen(function* () {
-    const json = yield* JsonOutput
-    return yield* json && Object.values(input).every((value) => Option.isNone<unknown>(value))
-      ? showProjectConfig
-      : configureProject(input)
-  }),
-).pipe(
-  Command.withDescription("Choose the Dense model and optional reranker for this project"),
-  Command.withExamples([
-    { command: "pix config setup", description: "Open the project settings menu" },
-    {
-      command: "pix config setup --model f2llm-v2-80m",
-      description: "Select the local F2LLM preset",
-    },
-    {
-      command: "pix config setup --reranker off",
-      description: "Disable reranking while keeping the Dense settings",
-    },
-  ]),
-)
