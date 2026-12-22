@@ -216,7 +216,7 @@ CLI-only.
 
 ### Query Alias
 
-Named query-only preset stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`roots`, `top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, `noContent`, and `profile`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name>` executes a saved preset with optional request-scoped overrides.
+Named set of query options, with or without a fixed search text, stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the optional search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`roots`, `top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, `noContent`, and `profile`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name> [query]` executes it with optional request-scoped overrides; an alias without search text needs one there.
 
 ### Clipboard Copy
 

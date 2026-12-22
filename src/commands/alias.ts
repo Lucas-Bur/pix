@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Effect, Option } from "effect"
 import { Argument, CliError, Command } from "effect/cli"
 
 import { addAlias, listAliases, planAlias, removeAlias } from "../application/query-aliases.js"
@@ -16,12 +16,18 @@ const aliasRunConfig = {
     Argument.withMetavar("NAME"),
     Argument.withDescription("Saved alias name"),
   ),
+  query: Argument.String("query").pipe(
+    Argument.withSchema(NonEmptyTextSchema),
+    Argument.withMetavar("QUERY"),
+    Argument.withDescription("Search text; replaces the saved one and is required without one"),
+    Argument.optional,
+  ),
   ...queryAliasRunFlags,
 }
 
 const aliasToRow = (alias: QueryAlias): readonly string[] => [
   alias.name,
-  alias.query,
+  alias.query ?? "(given to pix run)",
   JSON.stringify(alias.options),
 ]
 
@@ -37,19 +43,26 @@ export const aliasAddCommand = Command.make(
     query: Argument.String("query").pipe(
       Argument.withSchema(NonEmptyTextSchema),
       Argument.withMetavar("QUERY"),
-      Argument.withDescription("Query text saved with the alias"),
+      Argument.withDescription(
+        "Fixed search text; leave it out to save only the options and pass the text to pix run",
+      ),
+      Argument.optional,
     ),
     ...queryAliasFlags,
   },
   ({ name, query, ...flags }) =>
     Effect.gen(function* () {
       const d = yield* Display
-      const alias = yield* addAlias({ name, query, ...flagsToOptions(flags) })
+      const alias = yield* addAlias({
+        name,
+        query: Option.getOrUndefined(query),
+        ...flagsToOptions(flags),
+      })
       yield* d.json(alias)
       yield* d.log(`Saved alias "${alias.name}"`, "success")
     }).pipe(Effect.catch(reportError)),
 ).pipe(
-  Command.withDescription("Save a named query and optional retrieval settings"),
+  Command.withDescription("Save query options under a name, with or without a fixed search text"),
   Command.withShortDescription("Save a query alias"),
 )
 
@@ -96,11 +109,16 @@ export const aliasRemoveCommand = Command.make(
 
 const runAliasHandler = ({
   aliasName,
+  query,
   copy,
   ...flags
 }: Command.Command.Config.Infer<typeof aliasRunConfig>) =>
   Effect.gen(function* () {
-    const plan = yield* planAlias({ aliasName, ...flagsToOptions(flags) })
+    const plan = yield* planAlias({
+      aliasName,
+      query: Option.getOrUndefined(query),
+      ...flagsToOptions(flags),
+    })
     yield* executeQuery(plan, copy, runPlan)
   }).pipe(Effect.catch(reportError))
 
@@ -109,6 +127,10 @@ export const runAliasShortcutCommand = Command.make("run", aliasRunConfig, runAl
   Command.withDescription("Execute a saved query alias with optional one-shot overrides"),
   Command.withShortDescription("Run a saved query alias"),
   Command.withExamples([
+    {
+      command: 'pix run backend "address types"',
+      description: "Search with the options saved in an alias",
+    },
     {
       command: "pix run auth --top 10",
       description: "Run an alias through the top-level shortcut",

@@ -92,8 +92,13 @@ pix config query --root . --root 'repos/*' --top 8
 
 `pix query`, `pix run` and the MCP `query` tool then use them. An option of the query itself replaces the saved one,
 so `--root .` searches only the current project. Each call of `pix config query` replaces all saved options, `--clear`
-removes them, and without options it shows them. Saved paths are relative to the project. `pix alias add` accepts
-`--root` as well.
+removes them, and without options it shows them. Saved paths are relative to the project. For several such
+sets, save aliases. Without a fixed search text, an alias holds only the options:
+
+```bash
+pix alias add backend --root repos/service --root repos/api
+pix run backend "address types"
+```
 
 Each result then names its own `root`. A directory inside a larger project limits the search to it, and path
 patterns are then relative to it. A directory that the surrounding `.gitignore` excludes gets its own index

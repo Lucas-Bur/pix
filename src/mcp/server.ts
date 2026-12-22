@@ -81,7 +81,7 @@ const AliasListTool = Tool.make("alias_list", {
 
 const AliasAddTool = Tool.make("alias_add", {
   description:
-    "Create or replace a saved pix query alias. Use aliases for recurring searches with stable query options; this changes the project's .pix/aliases.json file.",
+    "Create or replace a saved pix query alias. Use aliases for recurring searches or, without a query, for a reusable set of roots and options; this changes the project's .pix/aliases.json file.",
   parameters: AliasAddRequestSchema,
   success: QueryAliasSchema,
   failure: Schema.String,
@@ -104,7 +104,7 @@ const AliasRemoveTool = Tool.make("alias_remove", {
 
 const AliasRunTool = Tool.make("alias_run", {
   description:
-    "Run a saved pix query alias and optionally override its retrieval options for this call. Use this for a known reusable search; use query for new semantic discovery.",
+    "Run a saved pix query alias and optionally override its retrieval options for this call. An alias without a saved query needs one in this call. Use this for saved searches and scopes; use query for new semantic discovery.",
   parameters: AliasRunRequestSchema,
   success: QueryResponseSchema,
   failure: Schema.String,

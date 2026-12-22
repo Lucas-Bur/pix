@@ -118,13 +118,13 @@ const make = Effect.gen(function* () {
 
   const save = (
     name: string,
-    query: string,
+    query: string | undefined,
     options: QueryAliasOptions,
   ): Effect.Effect<QueryAlias, AliasStoreError | AliasValidationError> =>
     Effect.gen(function* () {
       yield* validateName(name)
       const registry = yield* readRegistry
-      const entry = { query, options }
+      const entry = { ...(query !== undefined && { query }), options }
       yield* writeRegistry({ ...registry, [name]: entry })
       return { name, ...entry }
     })

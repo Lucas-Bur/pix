@@ -7,7 +7,8 @@ export type QueryAliasOptions = SavedQueryOptions
 
 /** Alias entry keyed by alias name. */
 const QueryAliasEntrySchema = Schema.Struct({
-  query: Schema.String,
+  /** Missing when each run brings its own search text. */
+  query: Schema.optionalKey(Schema.String),
   options: SavedQueryOptionsSchema,
 })
 
@@ -22,8 +23,13 @@ export const AliasAddRequestSchema = Schema.Struct({
   name: Schema.String.pipe(
     Schema.annotate({ description: "Alias name used to address this saved query later." }),
   ),
-  query: Schema.String.pipe(
-    Schema.annotate({ description: "Natural-language query to run when this alias is executed." }),
+  query: Schema.optional(
+    Schema.String.pipe(
+      Schema.annotate({
+        description:
+          "Fixed natural-language query. Omit it to save only the options and pass a query to each alias_run.",
+      }),
+    ),
   ),
   ...SavedQueryOptionsSchema.fields,
 })
@@ -39,12 +45,19 @@ export const AliasNameRequestSchema = Schema.Struct({
 /** Result returned after removing a saved alias. */
 export const AliasRemoveResponseSchema = Schema.Struct({ removed: Schema.String })
 
-const { query: _, ...overrides } = QueryRequestSchema.fields
+const { query, ...overrides } = QueryRequestSchema.fields
 
 /** Request for running a saved alias with optional query overrides. */
 export const AliasRunRequestSchema = Schema.Struct({
   aliasName: Schema.String.pipe(
     Schema.annotate({ description: "Name of the saved alias to execute." }),
+  ),
+  query: Schema.optional(
+    query.pipe(
+      Schema.annotate({
+        description: "Search text for this run. Required when the alias has no saved query.",
+      }),
+    ),
   ),
   ...overrides,
 })

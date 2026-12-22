@@ -117,6 +117,20 @@ it.effect("pix run executes a saved query with runtime overrides", () => {
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures, indexSeed, displayLayer: layer })))
 })
 
+it.effect("pix run searches for its own text with the options of the alias", () => {
+  const { ref, layer } = silentDisplay()
+  return Effect.gen(function* () {
+    yield* runAlias(["add", "compact", "--top", "1", "--no-content"])
+    yield* runTopLevelAlias(["compact", "test", "--json"])
+    yield* expectJsonEntry(ref, (data) => expect(data).toMatchObject({ results: [{ rank: 1 }] }))
+    yield* runAlias(["list", "--json"])
+    yield* expectJsonEntry(ref, (data) =>
+      expect(data).toEqual([{ name: "compact", options: { top: 1, noContent: true } }]),
+    )
+    yield* assertCommandError(runTopLevelAlias(["compact"]), ref, "ALIAS_VALIDATION_ERROR")
+  }).pipe(Effect.provide(testLayer({ contents: indexFixtures, indexSeed, displayLayer: layer })))
+})
+
 it.effect("pix run --content overrides a saved --no-content preference", () => {
   const { ref, layer } = silentDisplay()
   return Effect.gen(function* () {
