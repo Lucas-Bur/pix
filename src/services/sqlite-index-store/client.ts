@@ -8,6 +8,7 @@ import { Context, Effect, Layer, Path, Schema, String } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
 
+import { StoreError } from "../../domain/errors.js"
 import { isTooBroad } from "../../lib/project-directory.js"
 import { IndexMigratorLive } from "./migrations.js"
 
@@ -79,19 +80,36 @@ export const readonlyIndexDatabaseLayer = (filename: string) =>
     ),
   )
 
+/** Deepest message in a chain of causes, which names what the operating system or SQLite said. */
+const rootMessage = ({ cause, message }: Error): string =>
+  cause instanceof Error ? rootMessage(cause) : message
+
+/** Open the index of the current project, or an empty database in memory. */
+const projectDatabaseLayer = (useFile: () => boolean) => {
+  const database = Layer.unwrap(
+    Effect.sync(() => sqliteIndexDatabaseLayer(useFile() ? INDEX_PATH : ":memory:")),
+  )
+  return database.pipe(
+    Layer.catch((cause) => {
+      const failure: Effect.Effect<typeof database, StoreError> = Effect.fail(
+        new StoreError({
+          message: `Could not open ${INDEX_PATH} in ${process.cwd()}: ${rootMessage(cause)}. If the file is damaged, delete it and run pix index`,
+          path: INDEX_PATH,
+          cause,
+        }),
+      )
+      return Layer.unwrap(failure)
+    }),
+  )
+}
+
 /**
  * Production index database at `.pix/index.db`. A directory that is too broad to be a project gets
  * an empty database in memory until `pix init` creates its settings.
  */
-export const SqliteIndexDatabaseLive = Layer.unwrap(
-  Effect.sync(() =>
-    sqliteIndexDatabaseLayer(
-      isTooBroad(process.cwd()) && !existsSync(".pix/config.json") ? ":memory:" : INDEX_PATH,
-    ),
-  ),
+export const SqliteIndexDatabaseLive = projectDatabaseLayer(
+  () => !isTooBroad(process.cwd()) || existsSync(".pix/config.json"),
 )
 
 /** Database for commands that only look at an index. They must not create one. */
-export const ExistingIndexDatabaseLive = Layer.unwrap(
-  Effect.sync(() => sqliteIndexDatabaseLayer(existsSync(INDEX_PATH) ? INDEX_PATH : ":memory:")),
-)
+export const ExistingIndexDatabaseLive = projectDatabaseLayer(() => existsSync(INDEX_PATH))

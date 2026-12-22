@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join, parse } from "node:path"
 
@@ -50,5 +58,16 @@ it.effect("a server that starts in the root directory works but does not index i
       expect(error.message).toContain(`${root} is not a project`)
     }).pipe(Effect.provide(IndexStoreLayer))
     expect(existsSync(join(root, ".pix"))).toBe(false)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("a damaged index names its file and how to continue", () =>
+  Effect.gen(function* () {
+    const { directory } = yield* emptyDirectory
+    mkdirSync(join(directory, ".pix"))
+    writeFileSync(join(directory, ".pix", "index.db"), "garbage")
+    const error = yield* Effect.flip(chunkCount.pipe(Effect.provide(IndexStoreLayer)))
+    expect(error).toMatchObject({ _tag: "StoreError" })
+    expect(error.message).toContain("file is not a database. If the file is damaged, delete it")
   }).pipe(Effect.scoped),
 )

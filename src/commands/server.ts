@@ -17,8 +17,6 @@ const control = (action: "status" | "stop") =>
     yield* Effect.forEach(status.models, ({ model, useCpu, clients }) =>
       d.log(`${model}${useCpu ? " on the CPU" : ""}: used by ${clients} pix process(es)`, "info"),
     )
-    if (stopped && status.models.some(({ clients }) => clients > 0))
-      yield* d.log("Restart the MCP servers that were still using it.", "warn")
   })
 
 const statusCommand = Command.make("status", {}, () => control("status")).pipe(

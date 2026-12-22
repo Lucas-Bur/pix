@@ -20,12 +20,12 @@ const setup = (status: ModelServerStatus | null) => {
 }
 const busy = { pid: 7, models: [{ model: "f2llm-v2-80m", useCpu: false, clients: 1 }] }
 
-it.effect("pix server stop warns when a pix process still used a model", () => {
+it.effect("pix server stop reports the models it unloaded", () => {
   const { ref, layer } = setup(busy)
   return Effect.gen(function* () {
     yield* run(["stop"])
     yield* expectJsonEntry(ref, (data) => expect(data).toEqual({ running: false, ...busy }))
-    expect(yield* Ref.get(ref)).toContainEqual(expect.objectContaining({ severity: "warn" }))
+    expect(yield* Ref.get(ref)).toContainEqual(expect.objectContaining({ severity: "success" }))
   }).pipe(Effect.provide(layer))
 })
 

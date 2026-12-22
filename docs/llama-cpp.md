@@ -77,7 +77,7 @@ A model stays loaded while a pix process uses it and for ten minutes afterwards.
 about 20 seconds after its last model. F2LLM took 0.3 GB of GPU memory, and all three models together 1.3 GB.
 
 - `pix server status` lists the loaded models and how many pix processes use them.
-- `pix server stop` unloads everything. Restart MCP servers that were still using a model.
+- `pix server stop` unloads everything. MCP servers start it again with their next query.
 - `PIX_KEEP_ALIVE` sets the minutes until an unused model is unloaded. With `0`, every pix process
   starts its own servers and stops them at its end, which suits CI.
 

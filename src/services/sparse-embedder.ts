@@ -24,6 +24,7 @@ import {
 } from "../domain/sparse.js"
 import { modelDirectory } from "../lib/model-directory.js"
 import { openDownload } from "../lib/pinned-file.js"
+import { makeRestartable } from "../lib/restartable.js"
 import { buildSparseQueryTokenIds, poolSparseLogits } from "../lib/sparse/encoding.js"
 import { ConfigStoreLive } from "./config-store.js"
 import { loadFirstAvailableDevice } from "./device-detect.js"
@@ -252,7 +253,7 @@ const make = Effect.gen(function* () {
       const tokenize = (text: string) =>
         Array.from(tokenizer(text, { truncation: false }).input_ids.data, Number)
       return yield* startLlamaSparseEncoder(sparse.model, { tokenize, specialTokenIds }, useCpu)
-    }).pipe(Effect.provideService(Scope.Scope, scope))
+    })
 
   const activeDevice = yield* Ref.make<ChannelDevice | undefined>(undefined)
   const loadConfiguredEncoder = Effect.gen(function* () {
@@ -268,7 +269,7 @@ const make = Effect.gen(function* () {
     const encode = yield* loadOnnxEncoder(sparse.device)
     return { encode, device: { device: sparse.device, fallbacks: [] } }
   })
-  const getEncoder = yield* Effect.cached(
+  const configured = yield* makeRestartable(
     Effect.gen(function* () {
       const { encode, device } = yield* loadConfiguredEncoder
       yield* Ref.set(activeDevice, device)
@@ -277,7 +278,9 @@ const make = Effect.gen(function* () {
   )
 
   const makeBound = (
-    encoder: Effect.Effect<DocumentEncoder, ModelLoadError>,
+    encode: (
+      texts: readonly string[],
+    ) => Effect.Effect<readonly SparseVector[], ModelLoadError | InferenceError>,
     batchSize: number,
   ): BoundSparseEmbedder => {
     const batch = (
@@ -294,7 +297,7 @@ const make = Effect.gen(function* () {
             scope: "batch",
           })
         }
-        const [{ tokenizer }, encode] = yield* Effect.all([getQueryRuntime, encoder])
+        const { tokenizer } = yield* getQueryRuntime
         const counts = yield* Effect.forEach(texts, (text) =>
           Effect.try({
             try: () =>
@@ -336,14 +339,23 @@ const make = Effect.gen(function* () {
     return { limits, countTokens, batch }
   }
 
-  const bound = makeBound(getEncoder, sparse.batchSize)
+  const bound = makeBound(
+    (texts) =>
+      modelInfo.runtime === "llama.cpp"
+        ? configured.use((encode) => encode(texts))
+        : Effect.flatMap(configured.get, (encode) => encode(texts)),
+    sparse.batchSize,
+  )
   const createForDevice = (
     cfg: SparseDeviceConfig,
   ): Effect.Effect<BoundSparseEmbedder, ModelLoadError> =>
     (modelInfo.runtime === "llama.cpp"
-      ? Effect.map(loadLlamaEncoder(cfg.device === "cpu"), ({ encode }) => encode)
+      ? loadLlamaEncoder(cfg.device === "cpu").pipe(
+          Effect.map(({ encode }) => encode),
+          Effect.provideService(Scope.Scope, scope),
+        )
       : loadOnnxEncoder(cfg.device)
-    ).pipe(Effect.map((encode) => makeBound(Effect.succeed(encode), cfg.batchSize)))
+    ).pipe(Effect.map((encode) => makeBound(encode, cfg.batchSize)))
 
   const loadStaticIdf: Effect.Effect<readonly SparseTerm[], ModelLoadError> = Effect.gen(
     function* () {

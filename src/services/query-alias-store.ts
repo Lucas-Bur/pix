@@ -35,7 +35,7 @@ const decodeRegistry = (content: string): Effect.Effect<QueryAliasRegistry, Alia
       (cause) =>
         new AliasStoreError({
           path: ALIASES_PATH,
-          message: "Failed to decode aliases.json",
+          message: "Invalid .pix/aliases.json",
           cause,
         }),
     ),

@@ -1,10 +1,11 @@
 import { NodeServices } from "@effect/platform-node"
-import { Context, Effect, Layer, Ref, Scope } from "effect"
+import { Context, Effect, Layer, Ref } from "effect"
 
 import { DEFAULT_CONFIG, denseSettingsIdentity } from "../domain/config.js"
 import type { ChannelDevice } from "../domain/device.js"
 import { managesDense } from "../domain/llama-models.js"
 import { ConfigStore, Embedder } from "../domain/ports.js"
+import { makeRestartable } from "../lib/restartable.js"
 import { ConfigStoreLive } from "../services/config-store.js"
 import { OnnxEmbedderLive } from "../services/embedder.js"
 import { acquireLlama } from "../services/model-server.js"
@@ -25,9 +26,8 @@ export const EmbedderLayer = Layer.unwrap(
     return Layer.effect(
       Embedder,
       Effect.gen(function* () {
-        const scope = yield* Scope.Scope
         const activeDevice = yield* Ref.make<ChannelDevice | undefined>(undefined)
-        const load = yield* Effect.cached(
+        const backend = yield* makeRestartable(
           Effect.gen(function* () {
             const { llamaEmbedderLayer } = yield* Effect.promise(
               () => import("../services/llama-embedder.js"),
@@ -42,11 +42,11 @@ export const EmbedderLayer = Layer.unwrap(
               runtime?.apiKey,
               runtime?.device,
             )
-            const context = yield* Layer.buildWithScope(layer, scope)
+            const context = yield* Layer.build(layer)
             const loaded = Context.get(context, Embedder)
             yield* Ref.set(activeDevice, yield* loaded.getDevice)
             return loaded
-          }).pipe(Effect.provideService(Scope.Scope, scope)),
+          }),
         )
         return {
           settingsIdentity: denseSettingsIdentity(embedder),
@@ -55,12 +55,12 @@ export const EmbedderLayer = Layer.unwrap(
             hardTokenLimit: server.maxInputTokens,
             maxInputTokens: server.maxInputTokens,
           },
-          prepare: Effect.asVoid(load),
-          countTokens: (input) => Effect.flatMap(load, (loaded) => loaded.countTokens(input)),
-          embed: (input) => Effect.flatMap(load, (loaded) => loaded.embed(input)),
-          batch: (input, limit) => Effect.flatMap(load, (loaded) => loaded.batch(input, limit)),
+          prepare: Effect.asVoid(backend.get),
+          countTokens: (input) => backend.use((loaded) => loaded.countTokens(input)),
+          embed: (input) => backend.use((loaded) => loaded.embed(input)),
+          batch: (input, limit) => backend.use((loaded) => loaded.batch(input, limit)),
           createForDevice: (options) =>
-            Effect.flatMap(load, (loaded) => loaded.createForDevice(options)),
+            Effect.flatMap(backend.get, (loaded) => loaded.createForDevice(options)),
           getDevice: Ref.get(activeDevice),
         }
       }),
