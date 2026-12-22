@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
 import { expect, it } from "@effect/vitest"
 import { Effect, Exit, Layer, Option, Ref } from "effect"
 import { FileSystem } from "effect/FileSystem"
@@ -9,7 +13,11 @@ import {
   TEST_SPARSE_CONTRACT,
 } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
-import { defaultEmbedderLayer, testLayer } from "../../tests/test-utils/testLayer.js"
+import {
+  defaultEmbedderLayer,
+  defaultSparseEmbedderLayer,
+  testLayer,
+} from "../../tests/test-utils/testLayer.js"
 import type { Config } from "../domain/config.js"
 import type { ChannelDevice } from "../domain/device.js"
 import { StoreError } from "../domain/errors.js"
@@ -357,23 +365,136 @@ it.effect("IndexProject.index handles changed, deleted, and renamed files", () =
   ),
 )
 
-it.effect("IndexProject keeps only displaced embeddings in the historical cache", () =>
+/** Embedders that return text-dependent vectors and record what they computed. */
+const recordingEmbedders = (failAfter = Number.POSITIVE_INFINITY) => {
+  const dense: string[] = []
+  const sparse: string[] = []
+  return {
+    dense,
+    sparse,
+    embedderLayer: Layer.effect(
+      Embedder,
+      Effect.map(Embedder, (base) => ({
+        ...base,
+        batch: (texts: readonly string[]) =>
+          Effect.suspend(() => {
+            if (dense.length + texts.length > failAfter) return Effect.die("interrupted")
+            dense.push(...texts)
+            return Effect.succeed(
+              texts.map((text) => ({
+                vector: new Float32Array(384).fill(text.length / 7),
+                dims: 384,
+                dtype: "fp32" as const,
+              })),
+            )
+          }),
+      })),
+    ).pipe(Layer.provide(defaultEmbedderLayer)),
+    sparseEmbedderLayer: Layer.effect(
+      SparseEmbedder,
+      Effect.map(SparseEmbedder, (base) => ({
+        ...base,
+        batch: (texts: readonly string[]) =>
+          Effect.sync(() => {
+            sparse.push(...texts)
+            return texts.map((text) => ({ terms: [{ tokenId: 5, weight: text.length / 7 }] }))
+          }),
+      })),
+    ).pipe(Layer.provide(defaultSparseEmbedderLayer)),
+  }
+}
+
+const temporaryCache = Effect.acquireRelease(
+  Effect.sync(() => mkdtempSync(join(tmpdir(), "pix-index-cache-"))),
+  (directory) => Effect.sync(() => rmSync(directory, { recursive: true, force: true })),
+).pipe(Effect.map((directory) => join(directory, "embeddings.db")))
+
+const manyFiles = Object.fromEntries(
+  Array.from({ length: 40 }, (_, index) => [
+    `src/file${index}.ts`,
+    `export const value${index} = ${"1".repeat(index + 1)}\n`,
+  ]),
+)
+
+it.effect("IndexProject reuses embeddings of another project with the same content", () =>
+  Effect.gen(function* () {
+    const embeddingCache = yield* temporaryCache
+    const indexCopy = (contents: Record<string, string>) => {
+      const { dense, sparse, ...layers } = recordingEmbedders()
+      return Effect.gen(function* () {
+        const result = yield* (yield* IndexProject).index()
+        const snapshot = yield* (yield* IndexStore).loadIndexSnapshot
+        return { result, dense, sparse, entries: Option.getOrThrow(snapshot).entries }
+      }).pipe(
+        Effect.provide(
+          testLayer({
+            contents: { ".pix/config.json": makeConfig(), ...contents },
+            scannerLayer: ScannerLive,
+            embeddingCache,
+            ...layers,
+          }),
+        ),
+        Effect.scoped,
+      )
+    }
+
+    const first = yield* indexCopy(manyFiles)
+    expect(first.dense).toHaveLength(40)
+    const copy = yield* indexCopy(manyFiles)
+    expect(copy.dense).toEqual([])
+    expect(copy.sparse).toEqual([])
+    expect(copy.result.cacheHits).toBe(40)
+    expect(copy.entries).toEqual(first.entries)
+
+    const changed = "export const changed = true\n"
+    const edited = yield* indexCopy({ ...manyFiles, "src/file3.ts": changed })
+    expect(edited.dense).toHaveLength(1)
+    expect(edited.sparse).toHaveLength(1)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("IndexProject keeps the embeddings of an interrupted run", () =>
+  Effect.gen(function* () {
+    const embeddingCache = yield* temporaryCache
+    const run = (embedders: ReturnType<typeof recordingEmbedders>) =>
+      Effect.gen(function* () {
+        return yield* (yield* IndexProject).index()
+      }).pipe(
+        Effect.provide(
+          testLayer({
+            contents: { ".pix/config.json": makeConfig(), ...manyFiles },
+            scannerLayer: ScannerLive,
+            embeddingCache,
+            embedderLayer: embedders.embedderLayer,
+            sparseEmbedderLayer: embedders.sparseEmbedderLayer,
+          }),
+        ),
+        Effect.scoped,
+      )
+
+    const interrupted = recordingEmbedders(20)
+    expect(Exit.isFailure(yield* Effect.exit(run(interrupted)))).toBe(true)
+    expect(interrupted.dense.length).toBeGreaterThan(0)
+
+    const resumed = recordingEmbedders()
+    yield* run(resumed)
+    expect(resumed.dense).toHaveLength(40 - interrupted.dense.length)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("IndexProject reuses embeddings that a later version of the file displaced", () =>
   Effect.gen(function* () {
     const index = yield* IndexProject
-    const store = yield* IndexStore
     const fs = yield* FileSystem
     yield* index.index()
-    expect(yield* store.loadEmbeddingCache).toHaveLength(0)
-    expect(yield* store.loadSparseEmbeddingCache).toHaveLength(0)
 
     yield* fs.writeFileString("src/a.ts", `${sourceFile}\nexport const changed = true`)
     yield* index.index()
-    expect((yield* store.loadEmbeddingCache).length).toBeGreaterThan(0)
-    expect((yield* store.loadSparseEmbeddingCache).length).toBeGreaterThan(0)
 
     yield* fs.writeFileString("src/a.ts", sourceFile)
     const reverted = yield* index.index()
     expect(reverted.cacheHits).toBeGreaterThan(0)
+    expect(reverted.cacheMisses).toBe(0)
   }).pipe(
     Effect.provide(
       testLayer({

@@ -91,7 +91,6 @@ it.effect("loads sqlite-vector and applies index migrations", () =>
     expect(tables.map(({ name }) => name)).toEqual(
       expect.arrayContaining([
         "chunks",
-        "embedding_cache",
         "files",
         "index_meta",
         "pix_migrations",
@@ -110,14 +109,14 @@ it.effect("enforces strict index invariants in SQLite", () =>
     const sql = yield* SqlClient.SqlClient
     const tables = yield* sql<{ readonly name: string; readonly strict: number }>`PRAGMA table_list`
     const managedTables = tables.filter(({ name }) =>
-      ["chunks", "embedding_cache", "files", "index_meta", "retrieval_indexes"].includes(name),
+      ["chunks", "files", "index_meta", "retrieval_indexes"].includes(name),
     )
     const chunkIndexes = yield* sql<{
       readonly name: string
       readonly unique: number
     }>`PRAGMA index_list(chunks)`
 
-    expect(managedTables).toHaveLength(5)
+    expect(managedTables).toHaveLength(4)
     expect(managedTables.every(({ strict }) => strict === 1)).toBe(true)
     expect(chunkIndexes.some(({ unique }) => unique === 1)).toBe(true)
 

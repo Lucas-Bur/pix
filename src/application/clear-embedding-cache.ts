@@ -1,19 +1,19 @@
 import { Context, Effect, Layer } from "effect"
 
-import type { DiskFullError, StoreError } from "../domain/errors.js"
-import { IndexStore } from "../domain/ports.js"
+import type { StoreError } from "../domain/errors.js"
+import { EmbeddingCache } from "../domain/ports.js"
 
-/** Use case for explicitly removing retained embeddings. */
+/** Use case for explicitly removing the embeddings shared by all projects. */
 export class ClearEmbeddingCache extends Context.Service<
   ClearEmbeddingCache,
   {
-    readonly clear: Effect.Effect<boolean, StoreError | DiskFullError>
+    readonly clear: Effect.Effect<boolean, StoreError>
   }
 >()("ClearEmbeddingCache") {}
 
 const make = Effect.gen(function* () {
-  const store = yield* IndexStore
-  return { clear: store.clearEmbeddingCache } as const
+  const cache = yield* EmbeddingCache
+  return { clear: cache.clear } as const
 })
 
 export const ClearEmbeddingCacheLive = Layer.effect(ClearEmbeddingCache, make)

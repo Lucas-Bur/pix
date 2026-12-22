@@ -19,6 +19,7 @@ import {
   Embedder,
   SparseEmbedder,
   IndexStore,
+  EmbeddingCache,
   ContentExtractor,
   IdentifierExtractor,
   ModelRegistry,
@@ -27,7 +28,6 @@ import {
   type IndexSnapshot,
   type IndexManifest,
   type IndexStatus,
-  type CachedEmbedding,
   type ChunkingOptions,
 } from "../domain/ports.js"
 import { sparseContractsEqual } from "../domain/sparse.js"
@@ -36,7 +36,14 @@ import { getExtension } from "../lib/config/extension.js"
 import { mergeConfig } from "../lib/config/validation.js"
 import { contentHash } from "../lib/content-hash.js"
 import { checkDenseSettings } from "../lib/embedder/resolve.js"
-import { embeddingCacheKey, sparseEmbeddingCacheKey } from "../lib/embedding-cache.js"
+import {
+  decodeDense,
+  decodeSparse,
+  embeddingCacheKey,
+  encodeDense,
+  encodeSparse,
+  sparseEmbeddingCacheKey,
+} from "../lib/embedding-cache.js"
 import { formatDeviceWarnings } from "../lib/formatting/devices.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
@@ -347,6 +354,7 @@ const make = Effect.gen(function* () {
   const embedder = yield* Embedder
   const sparseEmbedder = yield* SparseEmbedder
   const indexStore = yield* IndexStore
+  const embeddingCache = yield* EmbeddingCache
   const d = yield* Display
   const extractor = yield* ContentExtractor
   const identifierExtractor = yield* IdentifierExtractor
@@ -587,80 +595,37 @@ const make = Effect.gen(function* () {
       const cacheMisses = yield* Ref.make(0)
       let denseBatchMs = 0
       let sparseBatchMs = 0
-      const cached = yield* indexStore.loadEmbeddingCache
-      const cachedSparse = yield* indexStore.loadSparseEmbeddingCache
-      const dims = ctx.dims
-      const available = new Map<string, CachedEmbedding>()
+      const { dims } = ctx
+      const { dtype } = ctx.config.embedder
+      const denseKey = (hash: string) => embeddingCacheKey(hash, ctx.denseModel, dims, dtype)
+      const sparseKey = (hash: string) => sparseEmbeddingCacheKey(hash, sparseEmbedder.contract)
+      const available = new Map<string, Embedding>()
       const availableSparse = new Map<string, SparseVector>()
-      const historicalSparseCache = new Map(
-        cachedSparse.map((entry) => [
-          sparseEmbeddingCacheKey(entry.contentHash, entry.contract),
-          entry,
+      if (Option.isSome(ctx.snapshot)) {
+        const { entries, meta } = ctx.snapshot.value
+        for (const { contentHash: hash, vector, sparseVector } of entries) {
+          available.set(embeddingCacheKey(hash, meta.model, meta.dims, meta.dtype), {
+            vector,
+            dims: meta.dims,
+            dtype: meta.dtype,
+          })
+          if (ctx.sparseContractMatches) availableSparse.set(sparseKey(hash), sparseVector)
+        }
+      }
+      const changed = chunks.filter((chunk) => chunk.oldIndex === null)
+      const shared = yield* embeddingCache.load(
+        changed.flatMap(({ stored }) => [
+          ...[denseKey(stored.contentHash)].filter((key) => !available.has(key)),
+          ...[sparseKey(stored.contentHash)].filter((key) => !availableSparse.has(key)),
         ]),
       )
-      for (const entry of cached) {
-        available.set(
-          embeddingCacheKey(
-            entry.contentHash,
-            entry.model,
-            entry.embedding.dims,
-            entry.embedding.dtype,
-          ),
-          entry,
-        )
-      }
-      for (const entry of cachedSparse) {
-        if (sparseContractsEqual(entry.contract, sparseEmbedder.contract)) {
-          availableSparse.set(
-            sparseEmbeddingCacheKey(entry.contentHash, entry.contract),
-            entry.vector,
-          )
-        }
-      }
-      if (Option.isSome(ctx.snapshot)) {
-        for (const entry of ctx.snapshot.value.entries) {
-          const cachedEntry: CachedEmbedding = {
-            contentHash: entry.contentHash,
-            model: ctx.snapshot.value.meta.model,
-            embedding: {
-              vector: entry.vector,
-              dims: ctx.snapshot.value.meta.dims,
-              dtype: ctx.snapshot.value.meta.dtype,
-            },
-          }
-          available.set(
-            embeddingCacheKey(
-              cachedEntry.contentHash,
-              cachedEntry.model,
-              cachedEntry.embedding.dims,
-              cachedEntry.embedding.dtype,
-            ),
-            cachedEntry,
-          )
-          if (ctx.sparseContractMatches) {
-            const cacheKey = sparseEmbeddingCacheKey(entry.contentHash, sparseEmbedder.contract)
-            availableSparse.set(cacheKey, entry.sparseVector)
-            historicalSparseCache.set(cacheKey, {
-              contentHash: entry.contentHash,
-              contract: sparseEmbedder.contract,
-              vector: entry.sparseVector,
-            })
-          }
-        }
-      }
-      const historicalCache = new Map(available)
-      for (const chunk of chunks) {
-        historicalCache.delete(
-          embeddingCacheKey(
-            chunk.stored.contentHash,
-            ctx.denseModel,
-            dims,
-            ctx.config.embedder.dtype,
-          ),
-        )
-        historicalSparseCache.delete(
-          sparseEmbeddingCacheKey(chunk.stored.contentHash, sparseEmbedder.contract),
-        )
+      for (const { stored } of changed) {
+        const dense = shared.get(denseKey(stored.contentHash))
+        const vector = dense && decodeDense(dense, dims)
+        if (vector) available.set(denseKey(stored.contentHash), { vector, dims, dtype })
+        const sparse = shared.get(sparseKey(stored.contentHash))
+        const sparseVector = sparse && decodeSparse(sparse)
+        if (sparseVector) availableSparse.set(sparseKey(stored.contentHash), sparseVector)
       }
       const retainedIndexes = new Map<number, number>()
       const newTexts: { index: number; text: string }[] = []
@@ -695,14 +660,7 @@ const make = Effect.gen(function* () {
           ).pipe(
             Stream.mapEffect((batch: readonly PreparedChunk[]) =>
               Effect.gen(function* () {
-                const keys = batch.map((chunk) =>
-                  embeddingCacheKey(
-                    chunk.stored.contentHash,
-                    ctx.denseModel,
-                    dims,
-                    ctx.config.embedder.dtype,
-                  ),
-                )
+                const keys = batch.map((chunk) => denseKey(chunk.stored.contentHash))
                 const missingByKey = new Map<string, PreparedChunk>()
                 for (let index = 0; index < keys.length; index++) {
                   const key = keys[index]!
@@ -721,16 +679,13 @@ const make = Effect.gen(function* () {
                 const missing = [...missingByKey.entries()]
                 const missingSparseByKey = new Map<string, PreparedChunk>()
                 for (const chunk of batch) {
-                  const sparseKey = sparseEmbeddingCacheKey(
-                    chunk.stored.contentHash,
-                    sparseEmbedder.contract,
-                  )
+                  const key = sparseKey(chunk.stored.contentHash)
                   if (
                     !chunk.sparseVector &&
-                    !availableSparse.has(sparseKey) &&
-                    !missingSparseByKey.has(sparseKey)
+                    !availableSparse.has(key) &&
+                    !missingSparseByKey.has(key)
                   ) {
-                    missingSparseByKey.set(sparseKey, chunk)
+                    missingSparseByKey.set(key, chunk)
                   }
                 }
                 const missingSparse = [...missingSparseByKey.entries()]
@@ -771,27 +726,28 @@ const make = Effect.gen(function* () {
                 }
                 sparseBatchMs += (yield* Clock.currentTimeMillis) - sparseStart
                 for (let index = 0; index < missing.length; index++) {
-                  const [key, chunk] = missing[index]!
-                  available.set(key, {
-                    contentHash: chunk.stored.contentHash,
-                    model: ctx.denseModel,
-                    embedding: embedded[index]!,
-                  })
+                  available.set(missing[index]![0], embedded[index]!)
                 }
                 for (let index = 0; index < missingSparse.length; index++) {
                   availableSparse.set(missingSparse[index]![0], sparseVectors[index]!)
                 }
+                // Saved per batch, so an interrupted run does not lose what it already computed.
+                yield* embeddingCache.save([
+                  ...missing.map(
+                    ([key], index) => [key, encodeDense(embedded[index]!.vector)] as const,
+                  ),
+                  ...missingSparse.map(
+                    ([key], index) => [key, encodeSparse(sparseVectors[index]!)] as const,
+                  ),
+                ])
                 const embeddings = keys.map((key, index) => {
                   const retained = batch[index]!.embedding
                   if (retained) return retained
-                  return available.get(key)!.embedding
+                  return available.get(key)!
                 })
                 const sparseEmbeddings = batch.map(
                   (chunk) =>
-                    chunk.sparseVector ??
-                    availableSparse.get(
-                      sparseEmbeddingCacheKey(chunk.stored.contentHash, sparseEmbedder.contract),
-                    )!,
+                    chunk.sparseVector ?? availableSparse.get(sparseKey(chunk.stored.contentHash))!,
                 )
                 yield* Ref.update(
                   cacheHits,
@@ -819,8 +775,6 @@ const make = Effect.gen(function* () {
           dims: ctx.dims,
           dtype: ctx.config.embedder.dtype,
           chunkTokens: ctx.chunkingOptions.maxTokens,
-          embeddingCache: [...historicalCache.values()],
-          sparseEmbeddingCache: [...historicalSparseCache.values()],
           sparseContract: sparseEmbedder.contract,
           sparseIdf,
           diagnostics: sortDiagnostics(yield* Ref.get(ctx.diagnostics)),

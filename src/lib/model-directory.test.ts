@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 
-import { modelDirectory } from "./model-directory.js"
+import { embeddingCacheFile, modelDirectory } from "./model-directory.js"
 
 it("stores models in the user cache of each platform", () => {
   const windows = { platform: "win32", home: "C:\\Users\\Example" } as const
@@ -20,4 +20,11 @@ it("stores models in the user cache of each platform", () => {
 
 it("prefers PIX_MODEL_DIR", () => {
   expect(modelDirectory({ env: { PIX_MODEL_DIR: "/models" } })).toBe("/models")
+})
+
+it("stores embeddings next to the models unless PIX_EMBEDDING_CACHE says otherwise", () => {
+  const linux = { platform: "linux", home: "/home/example" } as const
+  expect(embeddingCacheFile({ ...linux, env: {} })).toBe("/home/example/.cache/pix/embeddings-1.db")
+  expect(embeddingCacheFile({ env: { PIX_EMBEDDING_CACHE: "/data/pix.db" } })).toBe("/data/pix.db")
+  expect(embeddingCacheFile({ env: { PIX_EMBEDDING_CACHE: "off" } })).toBeNull()
 })

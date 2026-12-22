@@ -10,10 +10,8 @@ import { DtypeMismatchError, VectorDecodeError } from "../domain/dtype.js"
 import { NoIndexError, StoreError } from "../domain/errors.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
 import type {
-  CachedEmbedding,
   ChunkEntry,
   ChunkMetadata,
-  CachedSparseEmbedding,
   IndexSnapshot,
   IndexStats,
   IndexStatus,
@@ -33,13 +31,11 @@ import {
   ChunkRow,
   DenseMatchRow,
   DenseSearchRequest,
-  EmbeddingCacheRow,
   FileManifestRow,
   IndexMetaRow,
   RetrievalIndexesRow,
   SparseIdfRow,
   SparseIndexMetaRow,
-  SparseEmbeddingCacheRow,
   SparseMatchRow,
   SparseTermRow,
 } from "./sqlite-index-store/schema.js"
@@ -62,8 +58,6 @@ const StatusRow = Schema.Struct({
   totalLines: Schema.Finite,
   byteSize: Schema.Finite,
 })
-
-const CacheCountRow = Schema.Struct({ count: Schema.Finite })
 
 const LEGACY_INDEX_FILES = [
   ".pix/chunks.jsonl",
@@ -202,39 +196,6 @@ const make = Effect.gen(function* () {
     `,
   })
 
-  const insertCache = SqlSchema.void({
-    Request: EmbeddingCacheRow.insert,
-    execute: ({ contentHash, model, dims, dtype, embedding }) => sql`
-      INSERT INTO embedding_cache (content_hash, model, dims, dtype, embedding)
-      VALUES (
-        ${contentHash}, ${model}, ${dims}, ${dtype},
-        vector_as_f32(${embedding}, ${dims})
-      )
-    `,
-  })
-
-  const insertSparseCache = SqlSchema.void({
-    Request: SparseEmbeddingCacheRow.insert,
-    execute: ({
-      contentHash,
-      model,
-      modelRevision,
-      tokenizer,
-      tokenizerRevision,
-      idfRevision,
-      idfContentHash,
-      vector,
-    }) => sql`
-      INSERT OR REPLACE INTO sparse_embedding_cache (
-        content_hash, model, model_revision, tokenizer, tokenizer_revision,
-        idf_revision, idf_content_hash, vector_json
-      ) VALUES (
-        ${contentHash}, ${model}, ${modelRevision}, ${tokenizer}, ${tokenizerRevision},
-        ${idfRevision}, ${idfContentHash}, ${vector}
-      )
-    `,
-  })
-
   const selectMeta = SqlSchema.findOneOption({
     Request: Schema.Void,
     Result: IndexMetaRow,
@@ -326,27 +287,6 @@ const make = Effect.gen(function* () {
     `,
   })
 
-  const selectCache = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: EmbeddingCacheRow,
-    execute: () => sql`
-      SELECT content_hash, model, dims, dtype, embedding
-      FROM embedding_cache
-      ORDER BY content_hash, model, dims, dtype
-    `,
-  })
-
-  const selectSparseCache = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: SparseEmbeddingCacheRow,
-    execute: () => sql`
-      SELECT content_hash, model, model_revision, tokenizer, tokenizer_revision,
-             idf_revision, idf_content_hash, vector_json AS vector
-      FROM sparse_embedding_cache
-      ORDER BY content_hash, model, model_revision, tokenizer_revision
-    `,
-  })
-
   const selectStatus = SqlSchema.findOne({
     Request: Schema.Void,
     Result: StatusRow,
@@ -360,18 +300,6 @@ const make = Effect.gen(function* () {
           (SELECT COUNT(*) * 12 FROM sparse_idf) AS byte_size
       FROM chunks
     `,
-  })
-
-  const selectCacheCount = SqlSchema.findOne({
-    Request: Schema.Void,
-    Result: CacheCountRow,
-    execute: () => sql`SELECT COUNT(*) AS count FROM embedding_cache`,
-  })
-
-  const selectSparseCacheCount = SqlSchema.findOne({
-    Request: Schema.Void,
-    Result: CacheCountRow,
-    execute: () => sql`SELECT COUNT(*) AS count FROM sparse_embedding_cache`,
   })
 
   const readMeta = () =>
@@ -510,8 +438,6 @@ const make = Effect.gen(function* () {
         yield* sql`DELETE FROM retrieval_indexes`
         yield* sql`DELETE FROM files`
         yield* sql`DELETE FROM chunks`
-        yield* sql`DELETE FROM embedding_cache`
-        yield* sql`DELETE FROM sparse_embedding_cache`
 
         yield* Stream.runForEach(input.chunks, (batch) =>
           Effect.forEach(batch, ([chunk, embedding, sparseVector]) =>
@@ -541,36 +467,6 @@ const make = Effect.gen(function* () {
         })
         yield* insertSparseMeta({ id: 1, ...input.sparseContract })
         yield* insertSparseIdf(input.sparseIdf)
-        yield* Effect.forEach(input.embeddingCache, (entry) =>
-          Effect.gen(function* () {
-            yield* validateVector(
-              entry.embedding.vector,
-              entry.embedding.dims,
-              entry.embedding.dtype,
-              entry.embedding.dims,
-              entry.embedding.dtype,
-            )
-            yield* insertCache({
-              contentHash: entry.contentHash,
-              model: entry.model,
-              dims: entry.embedding.dims,
-              dtype: entry.embedding.dtype,
-              embedding: copyVector(entry.embedding.vector),
-            })
-          }),
-        )
-        yield* Effect.forEach(input.sparseEmbeddingCache, (entry) =>
-          insertSparseCache({
-            contentHash: entry.contentHash,
-            model: entry.contract.model,
-            modelRevision: entry.contract.modelRevision,
-            tokenizer: entry.contract.tokenizer,
-            tokenizerRevision: entry.contract.tokenizerRevision,
-            idfRevision: entry.contract.idfRevision,
-            idfContentHash: entry.contract.idfContentHash,
-            vector: entry.vector,
-          }),
-        )
         yield* insertMeta({
           id: 1,
           model: input.model ?? config.embedder.model,
@@ -700,50 +596,6 @@ const make = Effect.gen(function* () {
       )
       return matches.map(({ ordinal, score }) => ({ chunkIndex: ordinal, score }))
     })
-
-  const loadEmbeddingCache: Effect.Effect<readonly CachedEmbedding[], StoreError> = selectCache(
-    undefined,
-  ).pipe(
-    Effect.map((rows) =>
-      rows
-        .filter((row) => row.embedding.length === row.dims)
-        .map((row) => ({
-          contentHash: row.contentHash,
-          model: row.model,
-          embedding: { vector: row.embedding, dims: row.dims, dtype: row.dtype },
-        })),
-    ),
-    Effect.mapError(asStoreError("read embedding cache")),
-  )
-
-  const loadSparseEmbeddingCache: Effect.Effect<readonly CachedSparseEmbedding[], StoreError> =
-    selectSparseCache(undefined).pipe(
-      Effect.map((rows) =>
-        rows.map((row) => ({
-          contentHash: row.contentHash,
-          contract: {
-            model: row.model,
-            modelRevision: row.modelRevision,
-            tokenizer: row.tokenizer,
-            tokenizerRevision: row.tokenizerRevision,
-            idfRevision: row.idfRevision,
-            idfContentHash: row.idfContentHash,
-          },
-          vector: row.vector,
-        })),
-      ),
-      Effect.mapError(asStoreError("read sparse embedding cache")),
-    )
-
-  const clearEmbeddingCache: Effect.Effect<boolean, StoreError> = Effect.gen(function* () {
-    const [{ count: denseCount }, { count: sparseCount }] = yield* Effect.all([
-      selectCacheCount(undefined),
-      selectSparseCacheCount(undefined),
-    ])
-    yield* sql`DELETE FROM embedding_cache`
-    yield* sql`DELETE FROM sparse_embedding_cache`
-    return denseCount + sparseCount > 0
-  }).pipe(Effect.mapError(asStoreError("clear embedding cache")))
 
   const readManifest = Effect.gen(function* () {
     const meta = yield* readMeta()
@@ -887,9 +739,6 @@ const make = Effect.gen(function* () {
     searchDense,
     searchSparse,
     loadSource,
-    loadEmbeddingCache,
-    loadSparseEmbeddingCache,
-    clearEmbeddingCache,
     getFreshStatus,
     loadIndexSnapshot,
     getStatus,

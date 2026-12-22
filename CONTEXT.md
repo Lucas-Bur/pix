@@ -46,7 +46,12 @@ embedder at startup and reads reranking settings on each query through the same 
 
 ### Embedding Cache
 
-Content-addressed reuse for Dense and learned Sparse embeddings displaced from the active index. Active and historical vectors live in separate tables inside `.pix/index.db`. Dense entries are keyed by exact embedded-text hash, model, dimensions, and dtype; Sparse entries use the exact embedded-text hash and full Sparse contract. `pix cache clear` removes both histories.
+Dense and learned Sparse vectors shared by all projects of a user, in `embeddings-1.db` next to the model
+directory. Port `EmbeddingCache`, adapter `src/services/embedding-cache.ts`. Keys combine the exact
+embedded-text hash with the full Dense or Sparse contract. `pix index` looks up changed chunks and saves new
+vectors after every batch. Cache failures never fail a command. The least recently used entries are removed
+above 1 GiB. `PIX_EMBEDDING_CACHE` selects another file or, with `off`, disables the cache.
+`pix cache clear` empties it for all projects. Tests use `:memory:`. See ADR-0027.
 
 ### Sparse Embedder
 
@@ -124,7 +129,7 @@ Extension-based filtering is handled downstream by the ContentExtractor processo
 
 ### IndexStore
 
-Owns `.pix/index.db`, which contains active chunks and Float32 Dense embedding BLOBs, learned Sparse metadata/IDF/postings, file observations, BM25, identifier postings, historical Dense and Sparse embedding caches, the resolved chunk-token contract, and Effect SQL migration history. Complete streamed replacements run in one SQLite transaction. Editable config and aliases remain files. Changing the resolved chunk-token contract forces all source files through chunking again. File paths are stored and printed relative to the project root, so a copied `.pix` stays reusable in another checkout.
+Owns `.pix/index.db`, which contains active chunks and Float32 Dense embedding BLOBs, learned Sparse metadata/IDF/postings, file observations, BM25, identifier postings, the resolved chunk-token contract, and Effect SQL migration history. Complete streamed replacements run in one SQLite transaction. Editable config and aliases remain files. Changing the resolved chunk-token contract forces all source files through chunking again. File paths are stored and printed relative to the project root, so a copied `.pix` stays reusable in another checkout.
 
 ### Core Scope
 
@@ -508,8 +513,8 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 - `pix query "<text>" [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content] [--profile compatibility|balanced|code-navigation|natural-language]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection; `compatibility` is the matrix-calibrated runtime configuration and the other named profiles currently reuse it.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
 - `pix status` — Show index statistics
-- `pix reset` — Delete the active SQLite index snapshot while retaining historical embeddings
-- `pix cache clear` — Delete the content-addressed embedding cache.
+- `pix reset` — Delete the active SQLite index snapshot. The shared embedding cache stays
+- `pix cache clear` — Delete the embeddings shared by all projects.
 - `pix config heal` — Validate and repair `.pix/config.json`. Structural heal (fill missing fields from defaults) + coupled validation (model registry check). Prompts for each conflict in human mode; `--json` mode auto-applies defaults for healed conflicts, fails with `ConfigHealError` for unhealed conflicts.
 - `pix bench` — Benchmark repeated `--device`, `--batch-size`, and `--sparse-batch-size` candidates. `--profile` selects the optimization objective and boolean `--apply` persists that profile's recommendation.
 

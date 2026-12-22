@@ -171,9 +171,6 @@ export const makeFailingIndexStore = (
     searchDense: () => Effect.succeed([]),
     searchSparse: () => Effect.succeed([]),
     loadSource: () => Effect.succeed({ text: "", contextBefore: null, contextAfter: null }),
-    loadEmbeddingCache: Effect.succeed([]),
-    loadSparseEmbeddingCache: Effect.succeed([]),
-    clearEmbeddingCache: Effect.succeed(false),
     getFreshStatus: () => Effect.succeed(Option.none()),
     loadIndexSnapshot: Effect.succeed(Option.none()),
     getStatus:
