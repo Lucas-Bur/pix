@@ -161,16 +161,6 @@ const makeAstChunk = (
 const safeBoundaryCharacter = (character: string): boolean =>
   /[\s.,;:!?()[\]{}<>+\-*/=|&%]/u.test(character)
 
-const codePointOffsets = (text: string): readonly number[] => {
-  const offsets = [0]
-  let offset = 0
-  for (const character of text) {
-    offset += character.length
-    offsets.push(offset)
-  }
-  return offsets
-}
-
 /**
  * Largest number up to `limit` that fits, when `known` is already accepted. Takes growing steps and
  * then narrows down, so long runs need few token counts. Longer text never has fewer tokens.
@@ -216,45 +206,24 @@ const packGreedy = <T, E>(
 const countRange = (source: string, range: Range, options: ChunkingOptions) =>
   options.countTokens(source.slice(range.start, range.end))
 
-const findLongestSafePrefixEffect = (
+/** End of the longest prefix that fits and ends at a safe boundary. */
+const findLongestSafePrefix = (
   source: string,
-  start: number,
-  end: number,
+  { start, end }: Range,
   options: ChunkingOptions,
-  fullCount: number,
-): Effect.Effect<number | null, ChunkingError> => {
-  const text = source.slice(start, end)
-  const offsets = codePointOffsets(text)
-
-  return Effect.gen(function* () {
-    if (fullCount <= options.maxTokens) return end
-
-    let low = 1
-    let high = offsets.length - 1
-    let largest = 0
-    while (low <= high) {
-      const middle = Math.floor((low + high) / 2)
-      const candidateEnd = offsets[middle]!
-      const count = yield* options.countTokens(text.slice(0, candidateEnd))
-      if (count <= options.maxTokens) {
-        largest = middle
-        low = middle + 1
-      } else {
-        high = middle - 1
-      }
-    }
-
-    if (largest === 0) return null
-    for (let index = largest; index > 0; index--) {
-      const boundary = offsets[index]!
-      const previous = text[boundary - 1]
-      if (previous !== undefined && safeBoundaryCharacter(previous)) {
-        return start + boundary
-      }
+): Effect.Effect<number | null, ChunkingError> =>
+  Effect.gen(function* () {
+    const fits = (length: number) =>
+      Effect.map(
+        countRange(source, { start, end: start + length }, options),
+        (count) => count <= options.maxTokens,
+      )
+    const length = yield* largestFitting(0, end - start, fits)
+    for (let boundary = start + length; boundary > start; boundary--) {
+      if (safeBoundaryCharacter(source[boundary - 1]!)) return boundary
     }
     return null
   })
-}
 
 const reportOversized = (
   file: string,
@@ -318,13 +287,7 @@ const splitLongRange = (
         break
       }
 
-      const next = yield* findLongestSafePrefixEffect(
-        source,
-        start,
-        range.end,
-        options,
-        remainingTokens,
-      )
+      const next = yield* findLongestSafePrefix(source, remaining, options)
       if (next === null || next <= start) {
         yield* reportOversized(
           file,

@@ -240,6 +240,33 @@ it.effect(
   },
 )
 
+it.effect("IndexProject.index leaves files above the size limit out and names them", () =>
+  Effect.gen(function* () {
+    const index = yield* IndexProject
+    const { diagnostics } = yield* index.index()
+    expect(diagnostics).toContainEqual({
+      kind: "skipped-file",
+      file: "src/data.ts",
+      message: "15.0 KB exceed the limit of 10.0 KB (maxFileBytes in .pix/config.json)",
+    })
+    const { entries } = yield* (yield* IndexStore).loadSearchData
+    expect(new Set(entries.map(({ file }) => file))).toEqual(new Set(["src/a.ts"]))
+    expect((yield* index.index()).refresh).toBe("none")
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfigJson({ maxFileBytes: 10_240 }),
+          "src/a.ts": sourceFile,
+          "src/data.ts": "x".repeat(15_360),
+        },
+        scannerLayer: ScannerLive,
+      }),
+    ),
+    Effect.scoped,
+  ),
+)
+
 it.effect("IndexProject.index records the devices and warns only when a model ran", () => {
   const { ref, layer: displayLayer } = silentDisplay()
   const fallbacks = [{ device: "cuda", reason: "libcudnn.so.9 not found" }]

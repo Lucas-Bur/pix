@@ -108,6 +108,8 @@ export const ConfigSchema = Schema.Struct({
   ignoreGitignore: Schema.Boolean,
   /** Case-sensitive regular expressions. A file with a match is left out of the index. */
   secretPatterns: Schema.Array(RegExpSourceSchema),
+  /** Larger files are left out of the index. They are mostly generated data. */
+  maxFileBytes: PositiveInt,
   embedder: EmbedderConfigSchema,
   /** Enable an optional llama.cpp rank-pooling server when present. */
   reranker: Schema.optionalKey(RerankerConfigSchema),
@@ -173,6 +175,7 @@ export const ONNX_CONFIG: Config = {
     "\\bglpat-[A-Za-z0-9_-]{20}",
     "\\bxox[abprs]-[A-Za-z0-9-]{10}",
   ],
+  maxFileBytes: 1024 * 1024,
   embedder: {
     model: "Xenova/all-MiniLM-L6-v2",
     device: "auto",

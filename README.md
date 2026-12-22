@@ -78,6 +78,8 @@ Run `pix --help` or `pix <command> --help` for descriptions, accepted formats, d
 Files that contain a private key or a recognizable access token (AWS, GitHub, GitLab, Slack) stay out of the
 index. `pix index` names them. The regular expressions are in `secretPatterns` in `.pix/config.json`. After
 changing them, or after updating an index from an older version, run `pix reset` and `pix index`.
+Files above 1 MiB stay out as well, because they are mostly generated data. Change `maxFileBytes` in
+`.pix/config.json` to index them.
 Repeat `pix index --ignore-path PATTERN` to add multiple one-shot indexing exclusions.
 Repeat `--skip-extension EXTENSION`, `pix bench --device DEVICE`, `--batch-size COUNT`, or
 `--sparse-batch-size COUNT` for list-valued options.
