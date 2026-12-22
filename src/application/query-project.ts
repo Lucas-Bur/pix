@@ -33,7 +33,7 @@ import { K } from "../lib/retrieval/rrf.js"
 
 type PathFilter = { ignores(path: string): boolean }
 
-interface RankedResult extends SearchResult {
+interface RankedResult extends Omit<SearchResult, "rank"> {
   readonly startOffset: number
   readonly endOffset: number
   readonly contentHash: string
@@ -121,8 +121,7 @@ const fuseResults = (
     const entry = entryMap.get(chunkIndex)
     if (!entry) continue
     results.push({
-      score,
-      rel: sumWeights === 0 ? 0 : (score * scoreScale) / sumWeights,
+      score: sumWeights === 0 ? 0 : (score * scoreScale) / sumWeights,
       file: entry.file,
       startLine: entry.startLine,
       endLine: entry.endLine,
@@ -225,8 +224,8 @@ const make = Effect.gen(function* () {
 
       const entryMap = new Map(entries.map((e) => [e.index, e]))
       // Only pass channels that produced hits -- otherwise their weight still
-      // gets included in the sum that normalizes rel, and absent channels
-      // would lower rel even when BM25 + Dense had strong matches.
+      // gets included in the sum that normalizes the score, and absent channels
+      // would lower it even when BM25 + Dense had strong matches.
       const rankings = {
         identity: identityRanks,
         camelcase: camelcaseRanks,
@@ -262,9 +261,11 @@ const make = Effect.gen(function* () {
         )
         let next = 0
         return [
-          ...shortlist.map((result, index) =>
-            sources[index]?.text === null ? result : available[order[next++]!]!.result,
-          ),
+          ...shortlist.map((result, index) => {
+            if (sources[index]?.text === null) return result
+            const { index: candidate, score: rerankScore } = order[next++]!
+            return { ...available[candidate]!.result, rerankScore }
+          }),
           ...filtered.slice(shortlist.length),
         ]
       })
@@ -284,7 +285,7 @@ const make = Effect.gen(function* () {
           )
 
       return {
-        results: hydratedResults,
+        results: hydratedResults.map((result, index) => ({ ...result, rank: index + 1 })),
         validationErrors: buildChunkValidationErrors(malformedLines),
       }
     })

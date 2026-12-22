@@ -54,7 +54,7 @@ export const LlamaRerankerLive = Layer.effect(
           }
           return [...results]
             .sort((a, b) => b.relevance_score - a.relevance_score || a.index - b.index)
-            .map(({ index }) => index)
+            .map(({ index, relevance_score }) => ({ index, score: relevance_score }))
         }).pipe(
           Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
           Effect.mapError(

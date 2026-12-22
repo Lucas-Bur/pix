@@ -130,11 +130,15 @@ it.effect(
         reranker: { url: "http://127.0.0.1:8091", candidates: 2, managed: false },
       })
       expect((yield* project.queryProject("hello", options)).results[0]).toMatchObject({
+        rank: 1,
+        rerankScore: 0.9,
         file: second.file,
         text: null,
       })
       yield* store.writeConfig(DEFAULT_CONFIG)
-      expect((yield* project.queryProject("hello", options)).results[0]?.file).toBe(first.file)
+      const [fused] = (yield* project.queryProject("hello", options)).results
+      expect(fused).toMatchObject({ rank: 1, file: first.file })
+      expect(fused).not.toHaveProperty("rerankScore")
     }).pipe(
       Effect.provide(
         testLayer({
@@ -178,7 +182,7 @@ it.effect("QueryProject.queryProject returns hybrid-ranked results via the selec
     })
     expect(results.length).toBeGreaterThan(0)
     expect(results[0].file).toBe("src/handler.ts")
-    expect(results.every((result) => result.rel >= 0 && result.rel <= 1)).toBe(true)
+    expect(results.every((result) => result.score >= 0 && result.score <= 1)).toBe(true)
   }).pipe(Effect.provide(hybridLayer), Effect.scoped),
 )
 

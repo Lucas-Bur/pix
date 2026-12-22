@@ -1,7 +1,7 @@
 import { expect, test } from "@effect/vitest"
 
 import type { SearchResult } from "../../domain/ports.js"
-import { applyCharBudget, formatBytes } from "./search-output.js"
+import { applyCharBudget, formatBytes, formatResult, toJsonOutput } from "./search-output.js"
 
 test("formatBytes returns 0 B for zero", () => {
   expect(formatBytes(0)).toBe("0 B")
@@ -27,8 +27,8 @@ test("formatBytes caps at GB for values >= 1 TB", () => {
 test("applyCharBudget returns all results when no maxChars", () => {
   const results = [
     {
-      score: 1,
-      rel: 0.98,
+      rank: 1,
+      score: 0.98,
       file: "a.ts",
       startLine: 1,
       endLine: 1,
@@ -37,8 +37,8 @@ test("applyCharBudget returns all results when no maxChars", () => {
       contextAfter: null,
     },
     {
-      score: 0.5,
-      rel: 0.49,
+      rank: 2,
+      score: 0.49,
       file: "b.ts",
       startLine: 1,
       endLine: 1,
@@ -54,8 +54,8 @@ test("applyCharBudget returns all results when no maxChars", () => {
 test("applyCharBudget truncates when budget is exceeded", () => {
   const results = [
     {
-      score: 1,
-      rel: 0.98,
+      rank: 1,
+      score: 0.98,
       file: "a.ts",
       startLine: 1,
       endLine: 1,
@@ -64,8 +64,8 @@ test("applyCharBudget truncates when budget is exceeded", () => {
       contextAfter: null,
     },
     {
-      score: 0.5,
-      rel: 0.49,
+      rank: 2,
+      score: 0.49,
       file: "b.ts",
       startLine: 1,
       endLine: 1,
@@ -82,8 +82,8 @@ test("applyCharBudget truncates when budget is exceeded", () => {
 test("applyCharBudget preserves contextBefore and contextAfter when within budget", () => {
   const results: SearchResult[] = [
     {
-      score: 1,
-      rel: 0.98,
+      rank: 1,
+      score: 0.98,
       file: "a.ts",
       startLine: 1,
       endLine: 1,
@@ -100,8 +100,8 @@ test("applyCharBudget preserves contextBefore and contextAfter when within budge
 test("applyCharBudget strips context when truncating", () => {
   const results: SearchResult[] = [
     {
-      score: 1,
-      rel: 0.98,
+      rank: 1,
+      score: 0.98,
       file: "a.ts",
       startLine: 1,
       endLine: 1,
@@ -114,4 +114,25 @@ test("applyCharBudget strips context when truncating", () => {
   expect(applied.results).toHaveLength(1)
   expect(applied.results[0].contextBefore).toBeNull()
   expect(applied.results[0].contextAfter).toBeNull()
+})
+
+test("a reranked result shows its reranker score next to the fused score", () => {
+  const fused: SearchResult = {
+    rank: 1,
+    score: 0.42,
+    file: "a.ts",
+    startLine: 1,
+    endLine: 3,
+    text: null,
+    contextBefore: null,
+    contextAfter: null,
+  }
+  const reranked = { ...fused, rerankScore: 2.5 }
+
+  expect(formatResult(fused, true)).toBe("#1  a.ts:1-3 (score: 0.420)")
+  expect(formatResult(reranked, true)).toBe("#1  a.ts:1-3 (rerank: 2.500, score: 0.420)")
+  expect(toJsonOutput([fused, reranked], 0, true)).toEqual([
+    { rank: 1, score: 0.42, file: "a.ts", startLine: 1, endLine: 3 },
+    { rank: 1, score: 0.42, rerankScore: 2.5, file: "a.ts", startLine: 1, endLine: 3 },
+  ])
 })
