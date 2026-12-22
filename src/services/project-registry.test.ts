@@ -131,3 +131,32 @@ it.effect("finds all Git repositories in a directory, relative to a given base",
     expect(yield* resolve("missing/*")).toEqual([])
   }).pipe(Effect.scoped),
 )
+
+it.effect("in a worktree, a name of its own repository means the project in this worktree", () =>
+  Effect.gen(function* () {
+    const { root, addProject, inProject } = yield* workspace
+    const [main, api, other] = [addProject("main"), addProject("main/api"), addProject("other")]
+    const metadata = join(main, ".git", "worktrees", "w")
+    mkdirSync(metadata, { recursive: true })
+    writeFileSync(join(metadata, "commondir"), "../..\n")
+    mkdirSync(join(root, "w", "api"), { recursive: true })
+    writeFileSync(join(root, "w", ".git"), `gitdir: ${metadata}\n`)
+    for (const directory of [main, api, other]) {
+      yield* inProject(directory, ({ register }) => register)
+    }
+
+    const find = (directory: string, name: string) =>
+      Effect.map(
+        inProject(directory, (registry) => registry.find(name)),
+        (projects) => projects.map((project) => project.root),
+      )
+    const worktree = join(root, "w")
+    expect(yield* find(worktree, "main")).toEqual([worktree])
+    expect(yield* find(worktree, "api")).toEqual([join(worktree, "api")])
+    expect(yield* find(join(worktree, "api"), "main")).toEqual([worktree])
+    expect(yield* find(worktree, "other")).toEqual([other])
+    expect(yield* find(other, "main")).toEqual([main])
+    rmSync(join(worktree, "api"), { recursive: true })
+    expect(yield* find(worktree, "api")).toEqual([api])
+  }).pipe(Effect.scoped),
+)
