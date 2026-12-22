@@ -501,6 +501,8 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 All one-shot commands support the global `--json` setting before or after any subcommand for
 agent-ready structured output on stdout. `JsonOutput` in `src/cli-output.ts` is an Effect
 `GlobalFlag.setting`; its parsed value selects the `Display` adapter without raw argument inspection.
+The global `-C`/`--cwd` setting in `src/cli-cwd.ts` changes the process directory before any command
+layer is built, so adapters keep resolving project files against `process.cwd()`.
 A shared `PixCliConfig` retains Effect's help, version, wizard, and completion actions while omitting
 the unused log-level setting. Public commands and flags carry descriptions, unit-bearing metavariables,
 defaults, and examples for generated help and shell completions. Numeric CLI values reuse domain
