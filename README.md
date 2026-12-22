@@ -125,7 +125,8 @@ The server supports all MCP versions from `2024-11-05` to `2026-07-28`. Older ho
 initialization handshake, and hosts with `2026-07-28` send it with every request.
 
 The server exposes `query`, `project_list`, `status`, `index`, `alias_list`, `alias_add`, `alias_remove`, and
-`alias_run`. The first query of a project indexes it, which can take longer than some hosts wait. Run
+`alias_run`. The first query of a project indexes it, which can take longer than some hosts wait. Pix
+reports progress every two seconds to hosts that ask for it. For other hosts, run
 `pix index` once before, or repeat the query: finished work is kept. Queries through saved aliases share the same retrieval options as the CLI. Reset, cache clearing,
 initialization, and config healing are intentionally not exposed through MCP.
 The `alias_list` tool returns structured content as `{ "aliases": [...] }`.

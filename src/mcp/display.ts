@@ -2,8 +2,9 @@ import { Effect, Layer } from "effect"
 
 import { InteractiveError } from "../domain/errors.js"
 import { Display, type DisplayProgressOptions, type DisplayService } from "../domain/ports.js"
+import { ActivityReporter } from "./progress.js"
 
-/** Display adapter that keeps MCP stdout reserved for protocol traffic. */
+/** Display adapter that keeps MCP stdout reserved for protocol traffic and reports only progress. */
 export const McpDisplayLive = Layer.succeed(Display, {
   intro: () => Effect.void,
   outro: () => Effect.void,
@@ -17,7 +18,10 @@ export const McpDisplayLive = Layer.succeed(Display, {
     _options: DisplayProgressOptions,
     effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E, R> => effect,
-  updateInteractive: () => Effect.void,
+  updateInteractive: (payload) =>
+    Effect.map(ActivityReporter, (report) =>
+      report(typeof payload === "string" ? payload : payload.message),
+    ),
   select: (_message, _options, defaultValue) =>
     defaultValue === undefined
       ? Effect.fail(new InteractiveError({ message: "MCP cannot answer interactive prompts" }))

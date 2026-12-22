@@ -200,7 +200,8 @@ the process alive and EOF interrupts the server scope. The server builds indexin
 embedding layers once per process and serializes overlapping query tool calls with a semaphore.
 SQLite remains usable from separate CLI processes; its WAL-backed connection does not hold a
 permanent exclusive file lock. Its tools are `query`, `project_list`, `status`, `index`, `alias_list`, `alias_add`,
-`alias_remove`, and `alias_run`; reset, cache clearing, initialization, and config healing remain
+`alias_remove`, `alias_run`, and `project_list`; calls with a progress token get the current activity every
+two seconds (`src/mcp/progress.ts`); reset, cache clearing, initialization, and config healing remain
 CLI-only.
 
 ### Query Alias
