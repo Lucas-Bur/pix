@@ -16,6 +16,20 @@ export type ChannelName = (typeof CHANNEL_NAMES)[number]
 /** One ranked result list for every physical retrieval channel. */
 export type ChannelRankings = Readonly<Record<ChannelName, readonly RankedChunk[]>>
 
+const ChannelScore = Schema.optionalKey(Schema.Finite)
+
+/** Raw score of each channel that found a chunk. */
+export const ChannelScoresSchema = Schema.Struct({
+  identity: ChannelScore,
+  camelcase: ChannelScore,
+  bm25: ChannelScore,
+  dense: ChannelScore,
+  sparse: ChannelScore,
+})
+
+/** Raw score of each channel that found a chunk. */
+export type ChannelScores = typeof ChannelScoresSchema.Type
+
 /** Supported score or rank fusion algorithms. */
 export const FUSION_METHODS = ["rrf", "relative-score", "dbsf"] as const
 

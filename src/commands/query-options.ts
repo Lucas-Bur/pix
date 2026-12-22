@@ -11,6 +11,15 @@ const DEFAULT_CONTEXT_LINES = QUERY_DEFAULTS.contextLines
 
 type QueryOptionName = keyof typeof QueryOptionsSchema.Type
 
+/** Limit a command to matching files. Also available as `--include`. */
+export const onlyPathFlag = (description: string) =>
+  Flag.String("only-path").pipe(
+    Flag.withAlias("include"),
+    Flag.withMetavar("PATTERN"),
+    Flag.withDescription(description),
+    Flag.atLeast(0),
+  )
+
 /** Query flags that may be saved in an alias. */
 export const queryAliasFlags = {
   top: Flag.Int("top").pipe(
@@ -30,10 +39,8 @@ export const queryAliasFlags = {
     Flag.withDescription("Exclude a gitignore-style path pattern; may be repeated"),
     Flag.atLeast(0),
   ),
-  onlyPath: Flag.String("only-path").pipe(
-    Flag.withMetavar("PATTERN"),
-    Flag.withDescription("Search only a gitignore-style path pattern; may be repeated"),
-    Flag.atLeast(0),
+  onlyPath: onlyPathFlag(
+    "Refresh and search only files that match a gitignore-style pattern such as *.md; may be repeated",
   ),
   maxCharacters: Flag.Int("max-characters").pipe(
     Flag.withSchema(PositiveIntSchema),
@@ -109,6 +116,14 @@ export const queryCommandConfig = {
     Argument.withSchema(NonEmptyTextSchema),
     Argument.withMetavar("QUERY"),
     Argument.withDescription("Concept, behavior, file, or symbol to locate"),
+  ),
+  root: Flag.String("root").pipe(
+    Flag.withAlias("r"),
+    Flag.withMetavar("PROJECT"),
+    Flag.withDescription(
+      "Search this directory or named project instead of the current one; repeat it to search several together",
+    ),
+    Flag.atLeast(0),
   ),
   ...queryCommandRetrievalFlags,
   copy: queryAliasRunFlags.copy,

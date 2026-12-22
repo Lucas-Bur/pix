@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
+import type { FileTree } from "@lucas-bur/effect-memfs"
 import { Effect, Layer, Ref, Schema } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
@@ -195,7 +196,8 @@ describe("SilentDisplay", () => {
 })
 
 describe("JsonDisplay file logging", () => {
-  const makeJsonDisplayLayer = () => Layer.provideMerge(JsonDisplayLive, memoryFsLayer({}))
+  const makeJsonDisplayLayer = (contents: FileTree = { ".pix/config.json": "{}" }) =>
+    Layer.provideMerge(JsonDisplayLive, memoryFsLayer(contents))
 
   const readLogEntries = () =>
     Effect.gen(function* () {
@@ -234,6 +236,13 @@ describe("JsonDisplay file logging", () => {
       const dirExists = yield* fs.exists(".pix/logs")
       expect(dirExists).toBe(true)
     }).pipe(Effect.provide(makeJsonDisplayLayer())),
+  )
+
+  it.effect("leaves a directory without a project unchanged", () =>
+    Effect.gen(function* () {
+      yield* (yield* Display).intro("pix")
+      expect(yield* (yield* FileSystem).exists(".pix")).toBe(false)
+    }).pipe(Effect.provide(makeJsonDisplayLayer({}))),
   )
 
   it.effect("appends multiple entries as newline-delimited JSON", () =>

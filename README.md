@@ -52,18 +52,18 @@ not run the document transformer.
 
 ## Commands
 
-| Command                      | Description                                                                                                                                                                                    | JSON flag |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| `pix init [--model MODEL]`   | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                              | `--json`  |
-| `pix config`                 | Open the project settings for Dense backend, model preset, Sparse runtime, and optional reranking after fusion                                                                                 | `--json`  |
-| `pix config show`            | Show the project settings read by the CLI and MCP                                                                                                                                              | `--json`  |
-| `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                                    | `--json`  |
-| `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--profile`) | `--json`  |
-| `pix mcp`                    | Run the host-managed MCP stdio server with the same retrieval options as `pix query`                                                                                                           | —         |
-| `pix server status\|stop`    | Show or stop the background process that keeps models loaded                                                                                                                                   | `--json`  |
-| `pix project list\|name`     | List indexed projects, or name the current one for `--project`                                                                                                                                 | `--json`  |
-| `pix status`                 | Show index statistics                                                                                                                                                                          | `--json`  |
-| `pix reset`                  | Delete index files (chunks + vectors)                                                                                                                                                          | `--json`  |
+| Command                      | Description                                                                                                                                                                                              | JSON flag |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `pix init [--model MODEL]`   | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                                        | `--json`  |
+| `pix config`                 | Open the project settings for Dense backend, model preset, Sparse runtime, and optional reranking after fusion                                                                                           | `--json`  |
+| `pix config show`            | Show the project settings read by the CLI and MCP                                                                                                                                                        | `--json`  |
+| `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                                              | `--json`  |
+| `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--profile`, `--root`) | `--json`  |
+| `pix mcp`                    | Run the host-managed MCP stdio server with the same retrieval options as `pix query`                                                                                                                     | —         |
+| `pix server status\|stop`    | Show or stop the background process that keeps models loaded                                                                                                                                             | `--json`  |
+| `pix project list\|name`     | List indexed projects, or name the current one for `--project` and `--root`                                                                                                                              | `--json`  |
+| `pix status`                 | Show index statistics                                                                                                                                                                                    | `--json`  |
+| `pix reset`                  | Delete index files (chunks + vectors)                                                                                                                                                                    | `--json`  |
 
 All one-shot commands support the global `--json` flag before or after a subcommand for structured
 output on stdout — ideal for piping to AI agents.
@@ -74,6 +74,17 @@ that the paths belong to.
 Use the global `-C DIRECTORY` (`--cwd`) flag to run any command, including `pix mcp`, in another directory, or
 `--project NAME` (`-P`) for a project that was indexed before. `pix project list` shows all names, and
 `pix project name NAME` changes the name of the current project.
+
+Repeat `--root` to search several projects together, by directory or name:
+
+```bash
+pix query "release process" --root notes --root ../api --include "*.md"
+```
+
+Each result then names its own `root`. A directory that the surrounding `.gitignore` excludes gets its own index
+on first use. All projects need the same embedding model. `--include` is another name for `--only-path`. In
+`pix query` and `pix index` it refreshes only matching files and keeps the rest of the index as it was.
+
 Run `pix --help` or `pix <command> --help` for descriptions, accepted formats, defaults, and examples.
 Files that contain a private key or a recognizable access token (AWS, GitHub, GitLab, Slack) stay out of the
 index. `pix index` names them. The regular expressions are in `secretPatterns` in `.pix/config.json`. After
@@ -149,6 +160,9 @@ After installing pix globally, add it to any MCP client. All clients use the sam
   }
 }
 ```
+
+The `query` tool searches other projects through its `roots` parameter. `project_list` returns their names and
+paths.
 
 Restart the MCP host after changing its configuration. Each workspace gets its own MCP process and uses
 its own `.pix/index.db`. SQLite uses WAL mode, so keeping the MCP connection open does not

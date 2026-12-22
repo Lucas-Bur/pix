@@ -48,6 +48,7 @@ import {
 } from "../lib/embedding-cache.js"
 import { formatDeviceWarnings } from "../lib/formatting/devices.js"
 import { formatBytes } from "../lib/formatting/search-output.js"
+import { pathMatcher } from "../lib/path-filter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
 import { buildIdentifierIndex, rebuildIdentifierIndex } from "../lib/retrieval/identifier-index.js"
@@ -431,8 +432,10 @@ const make = Effect.gen(function* () {
       yield* d.updateInteractive("Scanning source files...")
       const scanResult = yield* scanner.scanFiles(eff.ignoredPaths, eff.ignoreGitignore)
 
+      const isSelected = pathMatcher(opts.onlyPaths) ?? (() => true)
+
       const { knownFiles, unknownFiles, unknownExtensions, largeFiles } = classifyFiles(
-        scanResult.files,
+        scanResult.files.filter(({ path }) => isSelected(path)),
         extensionRegistry,
         new Set(eff.skipExtensions),
         config.maxFileBytes,
@@ -447,8 +450,10 @@ const make = Effect.gen(function* () {
         sparseContractsEqual(sparseContract, sparseEmbedder.contract)
 
       const status = yield* indexStore.getFreshStatus((manifest) => {
-        if (!matchesContract(manifest) || manifest.files.length !== knownFiles.length) return false
-        const previous = new Map(manifest.files.map((file) => [file.file, file]))
+        if (!matchesContract(manifest)) return false
+        const selected = manifest.files.filter(({ file }) => isSelected(file))
+        if (selected.length !== knownFiles.length) return false
+        const previous = new Map(selected.map((file) => [file.file, file]))
         return knownFiles.every((file) => {
           const old = previous.get(file.path)
           return old?.mtimeMs === file.mtimeMs && old.size === file.size
@@ -463,15 +468,24 @@ const make = Effect.gen(function* () {
       const sparseContractMatches =
         Option.isSome(snapshot) &&
         sparseContractsEqual(snapshot.value.sparseContract, sparseEmbedder.contract)
+      // A refresh limited by onlyPaths keeps every other file as it was indexed before.
+      if (contractMatches) {
+        for (const { file, mtimeMs, size } of snapshot.value.files) {
+          if (!isSelected(file)) knownFiles.push({ path: file, mtimeMs, size })
+        }
+      }
       const knownPaths = new Set(knownFiles.map((file) => file.path))
       const previousDiagnostics = Option.match(snapshot, {
         onNone: () => [],
-        onSome: (value) => value.meta.diagnostics.filter((entry) => knownPaths.has(entry.file)),
+        onSome: (value) =>
+          value.meta.diagnostics.filter(
+            ({ file }) => knownPaths.has(file) || (contractMatches && !isSelected(file)),
+          ),
       })
       const diagnostics = yield* Ref.make<readonly IndexDiagnostic[]>([
         ...previousDiagnostics,
         ...scanResult.skipped
-          .filter((s) => !s.reason.startsWith("Ignored by config pattern"))
+          .filter((s) => !s.reason.startsWith("Ignored by config pattern") && isSelected(s.path))
           .map((s) => ({ kind: "skipped-file" as const, file: s.path, message: s.reason })),
         ...largeFiles.map(({ path, size }) => ({
           kind: "skipped-file" as const,

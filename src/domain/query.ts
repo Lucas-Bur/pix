@@ -2,7 +2,11 @@ import { Schema } from "effect"
 
 import { ChunkValidationErrorSchema } from "./errors.js"
 import { NonNegativeIntSchema, PositiveIntSchema } from "./numeric.js"
-import { ProductionProfileNameSchema, type ProductionProfileName } from "./retrieval.js"
+import {
+  ChannelScoresSchema,
+  ProductionProfileNameSchema,
+  type ProductionProfileName,
+} from "./retrieval.js"
 
 const Int = Schema.Int
 
@@ -42,7 +46,8 @@ export const QueryOptionsSchema = Schema.Struct({
   onlyPath: Schema.optional(
     Schema.Array(Schema.String).pipe(
       Schema.annotate({
-        description: "Gitignore-style paths to include exclusively in the search.",
+        description:
+          "Gitignore-style patterns such as *.md. Only matching files are refreshed and searched.",
       }),
     ),
   ),
@@ -84,6 +89,14 @@ export const QueryRequestSchema = Schema.Struct({
         "Natural-language description of the code or documentation to locate. Use concepts when the exact file or symbol is unknown.",
     }),
   ),
+  roots: Schema.optional(
+    Schema.Array(Schema.String).pipe(
+      Schema.annotate({
+        description:
+          "Projects to search together instead of the current one: directories or names of indexed projects. A new directory is indexed first.",
+      }),
+    ),
+  ),
   ...QueryOptionsSchema.fields,
 })
 
@@ -110,6 +123,13 @@ const QueryResultSchema = Schema.Struct({
       }),
     ),
   ),
+  root: Schema.optional(
+    Schema.String.pipe(
+      Schema.annotate({
+        description: "Project that contains the file. Only present when several were searched.",
+      }),
+    ),
+  ),
   file: Schema.String,
   startLine: Schema.Finite,
   endLine: Schema.Finite,
@@ -123,6 +143,12 @@ const QueryResultSchema = Schema.Struct({
   text: Schema.Union([Schema.String, Schema.Null]),
   contextBefore: Schema.Union([Schema.String, Schema.Null]),
   contextAfter: Schema.Union([Schema.String, Schema.Null]),
+})
+
+/** Result with the raw channel scores that make it comparable to results of other projects. */
+const ProjectQueryResultSchema = Schema.Struct({
+  ...QueryResultSchema.fields,
+  channels: ChannelScoresSchema,
 })
 
 const QueryIndexRefreshSchema = Schema.Struct({
@@ -140,10 +166,13 @@ const QueryWarningSchema = Schema.TaggedStruct("TopKClamped", {
 
 /** Structured response shared by CLI and MCP query adapters. */
 export const QueryResponseSchema = Schema.Struct({
-  root: Schema.String.pipe(
-    Schema.annotate({
-      description: "Absolute path of the searched project. Every file is relative to it.",
-    }),
+  root: Schema.optional(
+    Schema.String.pipe(
+      Schema.annotate({
+        description:
+          "Absolute path of the searched project. Every file is relative to it. Missing when several projects were searched, because each result has its own root then.",
+      }),
+    ),
   ),
   indexRefresh: QueryIndexRefreshSchema,
   results: Schema.Array(QueryResultSchema),
@@ -153,6 +182,18 @@ export const QueryResponseSchema = Schema.Struct({
 
 /** Structured response returned by the shared query application API. */
 export type QueryResponse = typeof QueryResponseSchema.Type
+
+/** Response of one project, with the data needed to merge it with others. */
+export const ProjectQueryResponseSchema = Schema.Struct({
+  ...QueryResponseSchema.fields,
+  root: Schema.String,
+  /** Configured name and full identity of the Dense model. */
+  dense: Schema.Struct({ model: Schema.String, identity: Schema.String }),
+  results: Schema.Array(ProjectQueryResultSchema),
+})
+
+/** Response of one project, with the data needed to merge it with others. */
+export type ProjectQueryResponse = typeof ProjectQueryResponseSchema.Type
 
 /** Query request after shared defaults have been applied. */
 export interface NormalizedQueryRequest {

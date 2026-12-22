@@ -7,6 +7,7 @@ import { EmbeddingCacheLive } from "../services/embedding-cache.js"
 import { IdentifierExtractorLive } from "../services/identifier-extractor.js"
 import { LlamaRerankerLive } from "../services/llama-reranker.js"
 import { ProjectRegistryLive } from "../services/project-registry.js"
+import { ProjectSearchLive } from "../services/project-search.js"
 import { ScannerLive } from "../services/scanner.js"
 import { SparseEmbedderLive } from "../services/sparse-embedder.js"
 import { EmbedderLayer } from "./embedder-layer.js"
@@ -21,6 +22,7 @@ export const FullInfraLayer = Layer.mergeAll(
   IndexStoreLayer,
   EmbeddingCacheLive,
   ProjectRegistryLive.pipe(Layer.provide(NodeServices.layer)),
+  ProjectSearchLive,
   EmbedderLayer,
   LlamaRerankerLive,
   SparseEmbedderLive.pipe(Layer.provide(NodeServices.layer)),

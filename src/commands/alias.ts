@@ -2,6 +2,7 @@ import { Effect, Option } from "effect"
 import { Argument, CliError, Command } from "effect/cli"
 
 import { addAlias, getAliasQuery, listAliases, removeAlias } from "../application/query-aliases.js"
+import { searchCurrentProject } from "../application/run-query.js"
 import { Display } from "../domain/ports.js"
 import type { QueryAlias } from "../domain/query-alias.js"
 import { NonEmptyTextSchema } from "../domain/text.js"
@@ -131,7 +132,7 @@ const runAliasHandler = ({
       noContent: Option.getOrUndefined(flags.noContent),
       profile: Option.getOrUndefined(flags.profile),
     })
-    yield* executeQuery(request, flags.copy)
+    yield* executeQuery(request, flags.copy, searchCurrentProject)
   }).pipe(Effect.catch(reportError))
 
 /** CLI command: pix run <name> [query overrides...] */

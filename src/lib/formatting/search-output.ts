@@ -1,4 +1,6 @@
-import type { SearchResult } from "../../domain/ports.js"
+import type { QueryResponse } from "../../domain/query.js"
+
+type SearchResult = QueryResponse["results"][number]
 
 /** Format byte count as human-readable string (e.g. "1.5 MB") */
 export const formatBytes = (bytes: number): string => {
@@ -10,13 +12,14 @@ export const formatBytes = (bytes: number): string => {
 
 /** Format a result's file location as metadata string */
 const formatResultMetadata = ({
+  root,
   file,
   startLine,
   endLine,
   otherRanges = [],
 }: SearchResult): string => {
   const others = otherRanges.map((range) => `${range.startLine}-${range.endLine}`).join(", ")
-  return `${file}:${startLine}-${endLine}${others && `, also ${others}`}`
+  return `${root === undefined ? "" : `${root}/`}${file}:${startLine}-${endLine}${others && `, also ${others}`}`
 }
 
 const formatScores = ({ score, rerankScore }: SearchResult): string =>
@@ -56,6 +59,7 @@ export const toJsonOutput = (
     rank: r.rank,
     score: r.score,
     ...(r.rerankScore !== undefined && { rerankScore: r.rerankScore }),
+    ...(r.root !== undefined && { root: r.root }),
     file: r.file,
     startLine: r.startLine,
     endLine: r.endLine,

@@ -21,6 +21,7 @@ import type {
   DiskFullError,
   InteractiveError,
   NoIndexError,
+  ProjectSearchError,
   StoreError,
   ModelLoadError,
   InferenceError,
@@ -34,7 +35,8 @@ import type { ModelServerStatus } from "./model-server.js"
 import type { ModelInfo, ModelTokenLimits } from "./models.js"
 import type { RegisteredProject } from "./project.js"
 import type { QueryAlias, QueryAliasOptions } from "./query-alias.js"
-import type { ProductionProfileName } from "./retrieval.js"
+import type { ProjectQueryResponse, QueryRequest } from "./query.js"
+import type { ChannelScores, ProductionProfileName } from "./retrieval.js"
 import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "./sparse.js"
 
 // === Index options ===
@@ -46,6 +48,8 @@ export interface IndexOptions {
   readonly chunkConcurrency?: number
   readonly skipExtensions?: readonly string[]
   readonly ignorePaths?: readonly string[]
+  /** Refresh only files that match one of these patterns. All others stay as indexed before. */
+  readonly onlyPaths?: readonly string[]
   readonly ignoreGitignore?: boolean
 }
 
@@ -482,9 +486,16 @@ export interface IndexStatus extends IndexStats {
   readonly devices: IndexDevices
 }
 
+/** Result of one project with the raw scores that make it comparable to other projects. */
+export interface ProjectSearchResult extends SearchResult {
+  readonly channels: ChannelScores
+}
+
 /** Result of a search operation, including any chunk line validation errors encountered. */
 export interface SearchResponse {
-  readonly results: readonly SearchResult[]
+  /** Configured name and full identity of the Dense model. */
+  readonly dense: { readonly model: string; readonly identity: string }
+  readonly results: readonly ProjectSearchResult[]
   readonly validationErrors: readonly ChunkValidationError[]
 }
 
@@ -739,6 +750,18 @@ export class ModelServer extends Context.Service<
   }
 >()("ModelServer") {}
 
+/** Port for searching another project without leaving the current one. */
+export class ProjectSearch extends Context.Service<
+  ProjectSearch,
+  {
+    /** Refresh and search the project at `root`. */
+    readonly search: (
+      root: string,
+      request: QueryRequest,
+    ) => Effect.Effect<ProjectQueryResponse, ProjectSearchError>
+  }
+>()("ProjectSearch") {}
+
 /** Port for the projects of the user that pix has indexed. */
 export class ProjectRegistry extends Context.Service<
   ProjectRegistry,
@@ -747,6 +770,11 @@ export class ProjectRegistry extends Context.Service<
     readonly register: Effect.Effect<void>
     /** Known projects that still have a `.pix` directory, ordered by name and path. */
     readonly list: Effect.Effect<readonly RegisteredProject[]>
+    /**
+     * Find a project by its directory or name. A directory that the Git rules of its project
+     * exclude is a project of its own.
+     */
+    readonly resolve: (directoryOrName: string) => Effect.Effect<string, StoreError>
     /** Give the current project another name. */
     readonly rename: (name: string) => Effect.Effect<RegisteredProject, StoreError>
   }

@@ -6,7 +6,8 @@ import type { DisplayService, DisplayUpdatePayload } from "../domain/ports.js"
 import { isPlatformReason } from "../lib/errors/platform-error.js"
 import { payloadText } from "./interactive-state.js"
 
-const LOG_DIR = ".pix/logs"
+const PROJECT_DIR = ".pix"
+const LOG_DIR = `${PROJECT_DIR}/logs`
 const LOG_FILE = `${LOG_DIR}/events.jsonl`
 const JsonStringSchema = Schema.fromJsonString(Schema.Unknown)
 
@@ -33,6 +34,8 @@ export const appendLogEntry = (
   entry: Record<string, unknown>,
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
+    // Only a project has a log. Other directories stay unchanged.
+    if (!(yield* withLogError(fs.exists(PROJECT_DIR), "check project dir", PROJECT_DIR))) return
     const dirExists = yield* withLogError(fs.exists(LOG_DIR), "check log dir", LOG_DIR)
     if (!dirExists)
       yield* withLogError(fs.makeDirectory(LOG_DIR, { recursive: true }), "create log dir", LOG_DIR)

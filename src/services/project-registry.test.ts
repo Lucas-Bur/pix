@@ -1,12 +1,13 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { NodeServices } from "@effect/platform-node"
 import { expect, it } from "@effect/vitest"
 import { Effect, Exit, Layer } from "effect"
 
 import { ProjectRegistry } from "../domain/ports.js"
+import { StartDirectory } from "../domain/start-directory.js"
 import { projectRegistryLayer } from "./project-registry.js"
 
 /** Real directories, because the registry identifies the project by the process directory. */
@@ -72,4 +73,39 @@ it.effect("keeps a chosen name and rejects one that is in use", () =>
     const taken = yield* Effect.exit(inProject(a, (registry) => registry.rename("b")))
     expect(Exit.isFailure(taken)).toBe(true)
   }).pipe(Effect.scoped),
+)
+
+it.effect("ProjectRegistry.resolve finds projects by directory and name", () =>
+  Effect.gen(function* () {
+    const { root, addProject, inProject } = yield* workspace
+    const work = addProject("work")
+    const write = (file: string, content: string) => {
+      mkdirSync(dirname(join(work, file)), { recursive: true })
+      writeFileSync(join(work, file), content)
+    }
+    write(".pix/config.json", "{}")
+    write(".git/info/exclude", "drafts\n")
+    write(".gitignore", "/notes\n")
+    write("notes/deep/a.md", "")
+    write("drafts/a.md", "")
+    write("src/.gitignore", "generated\n")
+    write("src/generated/a.md", "")
+    write("src/lib/a.ts", "")
+    const api = addProject("api")
+    yield* inProject(api, ({ register }) => register)
+
+    const resolve = (value: string) =>
+      inProject(work, (registry) => registry.resolve(value)).pipe(
+        Effect.provideService(StartDirectory, join(work, "src")),
+      )
+    expect(yield* resolve("lib")).toBe(work)
+    expect(yield* resolve("generated")).toBe(join(work, "src", "generated"))
+    expect(yield* resolve("../notes")).toBe(join(work, "notes"))
+    expect(yield* resolve("../notes/deep")).toBe(join(work, "notes", "deep"))
+    expect(yield* resolve(join(work, "drafts"))).toBe(join(work, "drafts"))
+    expect(yield* resolve("api")).toBe(join(root, "api"))
+    expect((yield* Effect.flip(resolve("missing"))).message).toContain(
+      '"missing" is neither a directory nor a name',
+    )
+  }),
 )

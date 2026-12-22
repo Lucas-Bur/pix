@@ -9,7 +9,8 @@ import { QueryProject } from "../application/query-project.js"
 import { runIndex } from "../application/run-index.js"
 import { runQuery } from "../application/run-query.js"
 import { IndexRequestSchema, IndexResponseSchema } from "../domain/index.js"
-import { QueryAliasStore } from "../domain/ports.js"
+import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
+import { RegisteredProjectSchema } from "../domain/project.js"
 import {
   AliasAddRequestSchema,
   AliasNameRequestSchema,
@@ -22,12 +23,23 @@ import { StatusResultSchema } from "../domain/status.js"
 
 const QueryTool = Tool.make("query", {
   description:
-    "Semantic discovery search for the current repository. Use this first when exploring an unfamiliar codebase or locating files related to a concept in natural language. Start with noContent=true and a small top value, then inspect the returned files at startLine-endLine and otherRanges for exact source. Do not use this for exact identifier or literal-string lookup when the name is already known.",
+    "Semantic discovery search for the current repository, or for other projects named in roots. Use this first when exploring an unfamiliar codebase or locating files related to a concept in natural language. Start with noContent=true and a small top value, then inspect the returned files at startLine-endLine and otherRanges for exact source. Do not use this for exact identifier or literal-string lookup when the name is already known.",
   parameters: QueryRequestSchema,
   success: QueryResponseSchema,
   failure: Schema.String,
 })
   .annotate(Tool.Title, "Semantic Repository Discovery")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, false)
+
+const ProjectListTool = Tool.make("project_list", {
+  description:
+    "List all projects that pix has indexed on this machine. Use this to find the names and paths for the roots parameter of query when the answer may be outside the current repository.",
+  success: Schema.Struct({ projects: Schema.Array(RegisteredProjectSchema) }),
+  failure: Schema.String,
+})
+  .annotate(Tool.Title, "List Indexed Projects")
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, false)
@@ -103,6 +115,7 @@ const AliasRunTool = Tool.make("alias_run", {
 
 const PixToolkit = Toolkit.make(
   QueryTool,
+  ProjectListTool,
   StatusTool,
   IndexTool,
   AliasListTool,
@@ -111,14 +124,21 @@ const PixToolkit = Toolkit.make(
   AliasRunTool,
 )
 
+/** Use cases and ports behind the tools. */
+type Application =
+  | IndexProject
+  | QueryProject
+  | GetStatus
+  | QueryAliasStore
+  | ProjectRegistry
+  | ProjectSearch
+
 const QueryToolHandlersLive = PixToolkit.toLayer(
   Effect.gen(function* () {
-    const application = yield* Effect.context<
-      IndexProject | QueryProject | GetStatus | QueryAliasStore
-    >()
+    const application = yield* Effect.context<Application>()
     const querySemaphore = yield* Semaphore.make(1)
     const runTool = <A, E extends { readonly message: string }>(
-      effect: Effect.Effect<A, E, IndexProject | QueryProject | GetStatus | QueryAliasStore>,
+      effect: Effect.Effect<A, E, Application>,
     ) =>
       effect.pipe(
         Effect.provideContext(application),
@@ -127,6 +147,12 @@ const QueryToolHandlersLive = PixToolkit.toLayer(
     return {
       query: (request: typeof QueryRequestSchema.Type) =>
         querySemaphore.withPermits(1)(runTool(runQuery(request))),
+      project_list: () =>
+        runTool(
+          Effect.flatMap(ProjectRegistry, ({ list }) =>
+            Effect.map(list, (projects) => ({ projects })),
+          ),
+        ),
       status: () => runTool(Effect.flatMap(GetStatus, (getStatus) => getStatus.getStatus)),
       index: (request: typeof IndexRequestSchema.Type) =>
         querySemaphore.withPermits(1)(runTool(runIndex(request))),

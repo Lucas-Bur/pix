@@ -5,13 +5,7 @@ import ignore from "ignore"
 
 import type { ScanResult, ScannedFile, SkippedEntry } from "../domain/ports.js"
 import { Scanner } from "../domain/ports.js"
-import { findLinkedWorktree } from "./worktree.js"
-
-/** Gitignore matcher whose patterns are relative to one directory. */
-type IgnoreScope = {
-  readonly directory: string
-  readonly matcher: ReturnType<typeof ignore>
-}
+import { computeRelative, gitExcludeFile, isIgnored, type IgnoreScope } from "./git-ignore.js"
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem
@@ -59,26 +53,6 @@ const make = Effect.gen(function* () {
         }),
       ),
     )
-
-  const computeRelative = (fullPath: string, cwd: string): string =>
-    fullPath.startsWith(cwd) ? fullPath.slice(cwd.length + 1) : fullPath
-
-  const isIgnored = (
-    fullPath: string,
-    isDirectory: boolean,
-    scopes: readonly IgnoreScope[],
-  ): boolean => {
-    let ignored = false
-
-    for (const scope of scopes) {
-      const relativePath = computeRelative(fullPath, scope.directory)
-      const result = scope.matcher.test(isDirectory ? `${relativePath}/` : relativePath)
-      if (result.ignored) ignored = true
-      if (result.unignored) ignored = false
-    }
-
-    return ignored
-  }
 
   const loadIgnoreFile = (
     filePath: string,
@@ -129,16 +103,10 @@ const make = Effect.gen(function* () {
         yield* loadIgnoreFile(gitignorePath, ig, skipped)
       }
 
-      // In a linked worktree .git is a file, and the rules are in the directory shared by all checkouts.
-      const worktree = yield* findLinkedWorktree(cwd).pipe(
+      const excludePath = yield* gitExcludeFile(cwd).pipe(
         Effect.provideService(FileSystem, fs),
         Effect.provide(NodePath.layer),
       )
-      const gitDirectory = Option.match(worktree, {
-        onNone: () => `${cwd}/.git`,
-        onSome: ({ commonDirectory }) => commonDirectory,
-      })
-      const excludePath = `${gitDirectory}/info/exclude`
       const excludeExists = yield* fs.exists(excludePath).pipe(Effect.orElseSucceed(() => false))
       if (excludeExists) {
         yield* loadIgnoreFile(excludePath, ig, skipped)
