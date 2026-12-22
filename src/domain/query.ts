@@ -22,8 +22,7 @@ export const QueryOptionsSchema = Schema.Struct({
   top: Schema.optional(
     Int.pipe(
       Schema.annotate({
-        description:
-          "Maximum number of results to return, from 1 to 100: files, or source chunks when groupByFile is false.",
+        description: "Maximum number of files to return, from 1 to 100 (default: 5).",
       }),
     ),
   ),
@@ -108,6 +107,14 @@ export const QueryRequestSchema = Schema.Struct({
 
 /** Decoded transport-independent query request. */
 export type QueryRequest = typeof QueryRequestSchema.Type
+
+/** What a caller asks for, before the options of the alias and the project are applied. */
+export interface QueryInput extends SavedQueryOptions {
+  /** Missing when the alias brings its search text. */
+  readonly query?: string | undefined
+  /** Saved alias whose options apply unless the caller sets them. */
+  readonly alias?: string | undefined
+}
 
 const LineRangeSchema = Schema.Struct({ startLine: Schema.Finite, endLine: Schema.Finite })
 
@@ -205,6 +212,31 @@ export const QueryResponseSchema = Schema.Struct({
 
 /** Structured response returned by the shared query application API. */
 export type QueryResponse = typeof QueryResponseSchema.Type
+
+const {
+  text: _,
+  contextBefore: _before,
+  contextAfter: _after,
+  ...location
+} = QueryResultSchema.fields
+
+/** Response as CLI and MCP print it. Leaves out everything without a value. */
+export const QueryOutputSchema = Schema.Struct({
+  ...QueryResponseSchema.fields,
+  results: Schema.Array(
+    Schema.Struct({
+      ...location,
+      text: Schema.optionalKey(Schema.String),
+      contextBefore: Schema.optionalKey(Schema.String),
+      contextAfter: Schema.optionalKey(Schema.String),
+    }),
+  ),
+  validationErrors: Schema.optionalKey(Schema.Array(ChunkValidationErrorSchema)),
+  warnings: Schema.optionalKey(Schema.Array(QueryWarningSchema)),
+})
+
+/** Response as CLI and MCP print it. */
+export type QueryOutput = typeof QueryOutputSchema.Type
 
 /** Response of one project, with the data needed to merge it with others. */
 export const ProjectQueryResponseSchema = Schema.Struct({

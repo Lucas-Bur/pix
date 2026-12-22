@@ -1,11 +1,12 @@
 import { Effect } from "effect"
 
-import { ProjectSearchError } from "../domain/errors.js"
-import { ConfigStore, ProjectRegistry, ProjectSearch } from "../domain/ports.js"
+import { AliasValidationError, ProjectSearchError } from "../domain/errors.js"
+import { ConfigStore, ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
 import {
   givenOptions,
   normalizeQueryRequest,
   type ProjectQueryResponse,
+  type QueryInput,
   type QueryRequest,
   type QueryResponse,
   type SavedQueryOptions,
@@ -101,16 +102,27 @@ const withSaved = ({ request, base }: QueryPlan, saved: SavedQueryOptions): Quer
   }
 }
 
-/** Fill a request with the options of an alias and then with the defaults of the current project. */
-export const planQuery = (request: QueryRequest, alias: SavedQueryOptions = {}) =>
+/** Fill a request with the options of its alias and then with the defaults of the current project. */
+export const planQuery = ({ query: text, alias: name, ...options }: QueryInput) =>
   Effect.gen(function* () {
+    const alias = name === undefined ? undefined : yield* (yield* QueryAliasStore).get(name)
+    const query = text ?? alias?.query
+    if (query === undefined) {
+      return yield* new AliasValidationError({
+        name: name ?? "",
+        message: `${name === undefined ? "The query" : `Alias "${name}"`} has no search text. Pass one.`,
+      })
+    }
     const configStore = yield* ConfigStore
     // Searching other projects works without a config here. The current project reports its own errors.
     const defaults = yield* configStore.readConfig.pipe(
       Effect.map(({ queryDefaults }) => queryDefaults ?? {}),
       Effect.orElseSucceed((): SavedQueryOptions => ({})),
     )
-    return withSaved(withSaved({ request, base: undefined }, alias), defaults)
+    return withSaved(
+      withSaved({ request: { ...options, query }, base: undefined }, alias?.options ?? {}),
+      defaults,
+    )
   })
 
 /** Search several projects and rank their results together. */
@@ -186,11 +198,10 @@ export const searchProjects = (plan: QueryPlan) =>
 /** Whether a plan leaves the index of the current project closed. */
 export const searchesProjects = ({ request }: QueryPlan) => (request.roots?.length ?? 0) > 0
 
-/** Search the projects named by `roots`, or the current project without them. */
-export const runPlan = (plan: QueryPlan) =>
+/** Apply saved options to a request and run it. `fallback` replaces built-in defaults. */
+export const runQuery = (input: QueryInput, fallback: SavedQueryOptions = {}) =>
   Effect.gen(function* () {
+    const { request, base } = yield* planQuery(input)
+    const plan: QueryPlan = { request: { ...fallback, ...request }, base }
     return searchesProjects(plan) ? yield* searchProjects(plan) : yield* searchCurrentProject(plan)
   })
-
-/** Apply saved options to a request and run it. */
-export const runQuery = (request: QueryRequest) => Effect.flatMap(planQuery(request), runPlan)

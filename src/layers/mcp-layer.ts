@@ -1,7 +1,6 @@
 import { NodeServices, NodeStdio } from "@effect/platform-node"
 import { Layer } from "effect"
 
-import { GetStatusLive } from "../application/get-status.js"
 import { IndexProjectLive } from "../application/index-project.js"
 import { QueryProjectLive } from "../application/query-project.js"
 import { McpDisplayLive } from "../mcp/display.js"
@@ -12,7 +11,7 @@ import { commandLayer } from "./command-layer.js"
 import { FullInfraLayer } from "./full-infra-layer.js"
 
 const QueryApplicationLive = commandLayer(
-  Layer.mergeAll(IndexProjectLive, QueryProjectLive, GetStatusLive),
+  Layer.merge(IndexProjectLive, QueryProjectLive),
   Layer.merge(FullInfraLayer, QueryAliasStoreLive.pipe(Layer.provide(NodeServices.layer))),
 )
 

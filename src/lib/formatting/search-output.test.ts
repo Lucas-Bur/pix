@@ -1,7 +1,7 @@
 import { expect, test } from "@effect/vitest"
 
 import type { QueryResponse } from "../../domain/query.js"
-import { applyCharBudget, formatBytes, formatResult, toJsonOutput } from "./search-output.js"
+import { applyCharBudget, formatBytes, formatResult, toQueryOutput } from "./search-output.js"
 
 test("formatBytes returns 0 B for zero", () => {
   expect(formatBytes(0)).toBe("0 B")
@@ -116,6 +116,20 @@ test("applyCharBudget strips context when truncating", () => {
   expect(applied.results[0].contextAfter).toBeNull()
 })
 
+const outputOf = (...results: QueryResponse["results"]) =>
+  toQueryOutput({
+    indexRefresh: {
+      kind: "none",
+      processedFiles: 0,
+      reusedFiles: 0,
+      cacheHits: 0,
+      cacheMisses: 0,
+    },
+    results,
+    validationErrors: [],
+    warnings: [],
+  }).results
+
 test("a reranked result shows its reranker score next to the fused score", () => {
   const fused: QueryResponse["results"][number] = {
     rank: 1,
@@ -129,9 +143,9 @@ test("a reranked result shows its reranker score next to the fused score", () =>
   }
   const reranked = { ...fused, rerankScore: 2.5 }
 
-  expect(formatResult(fused, true)).toBe("#1  a.ts:1-3 (score: 0.420)")
-  expect(formatResult(reranked, true)).toBe("#1  a.ts:1-3 (rerank: 2.500, score: 0.420)")
-  expect(toJsonOutput([fused, reranked], 0, true)).toEqual([
+  expect(formatResult(fused)).toBe("#1  a.ts:1-3 (score: 0.420)")
+  expect(formatResult(reranked)).toBe("#1  a.ts:1-3 (rerank: 2.500, score: 0.420)")
+  expect(outputOf(fused, reranked)).toEqual([
     { rank: 1, score: 0.42, file: "a.ts", startLine: 1, endLine: 3 },
     { rank: 1, score: 0.42, rerankScore: 2.5, file: "a.ts", startLine: 1, endLine: 3 },
   ])
@@ -152,8 +166,6 @@ test("grouped results list further matches of the file in text and JSON", () => 
     contextBefore: null,
     contextAfter: null,
   }
-  expect(formatResult(result, true)).toBe(
-    "#1  config.yaml:139-167, also 12-30, 80-95 (score: 0.500)",
-  )
-  expect(toJsonOutput([result], 0, true)[0]).toMatchObject({ otherRanges: result.otherRanges })
+  expect(formatResult(result)).toBe("#1  config.yaml:139-167, also 12-30, 80-95 (score: 0.500)")
+  expect(outputOf(result)[0]).toMatchObject({ otherRanges: result.otherRanges })
 })

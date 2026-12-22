@@ -1,4 +1,4 @@
-import type { QueryResponse } from "../../domain/query.js"
+import type { QueryOutput, QueryResponse } from "../../domain/query.js"
 
 type SearchResult = QueryResponse["results"][number]
 
@@ -27,45 +27,39 @@ const formatScores = ({ score, rerankScore }: SearchResult): string =>
     ? `(score: ${score.toFixed(3)})`
     : `(rerank: ${rerankScore.toFixed(3)}, score: ${score.toFixed(3)})`
 
-/** Format a search result for display. Omits chunk text when `noContent` is true. */
-export const formatResult = (result: SearchResult, noContent = false): string => {
+/** Format a search result for display. A result without source text is one line. */
+export const formatResult = (result: SearchResult): string => {
   const header = `#${result.rank}  ${formatResultMetadata(result)} ${formatScores(result)}`
-  if (noContent) return header
+  if (result.text === null) return header
   const contextBefore = result.contextBefore ? `\n${result.contextBefore}` : ""
   const contextAfter = result.contextAfter ? `\n${result.contextAfter}` : ""
-  return `${header}${contextBefore}\n${result.text ?? ""}${contextAfter}`
+  return `${header}${contextBefore}\n${result.text}${contextAfter}`
 }
 
-/** Build optional content fields for a single JSON output entry. */
-const buildContentFields = (
-  r: SearchResult,
-  ctxLines: number,
-  noContent: boolean,
-): Record<string, unknown> => {
-  if (noContent) return {}
-  return {
-    text: r.text ?? "",
-    ...(ctxLines > 0 && r.contextBefore && { contextBefore: r.contextBefore }),
-    ...(ctxLines > 0 && r.contextAfter && { contextAfter: r.contextAfter }),
-  }
-}
-
-export const toJsonOutput = (
-  results: readonly SearchResult[],
-  ctxLines: number,
-  noContent = false,
-) =>
-  results.map((r) => ({
-    rank: r.rank,
-    score: r.score,
-    ...(r.rerankScore !== undefined && { rerankScore: r.rerankScore }),
-    ...(r.root !== undefined && { root: r.root }),
-    file: r.file,
-    startLine: r.startLine,
-    endLine: r.endLine,
-    ...(r.otherRanges && { otherRanges: r.otherRanges }),
-    ...buildContentFields(r, ctxLines, noContent),
-  }))
+/**
+ * Select what callers see. Everything without a value is left out, because each field costs an
+ * agent tokens, and so are the raw scores that only `mergeProjects` needs.
+ */
+export const toQueryOutput = (response: QueryResponse): QueryOutput => ({
+  ...(response.root !== undefined && { root: response.root }),
+  ...(response.excludedRepositories && { excludedRepositories: response.excludedRepositories }),
+  indexRefresh: response.indexRefresh,
+  results: response.results.map((result) => ({
+    rank: result.rank,
+    score: result.score,
+    ...(result.rerankScore !== undefined && { rerankScore: result.rerankScore }),
+    ...(result.root !== undefined && { root: result.root }),
+    file: result.file,
+    startLine: result.startLine,
+    endLine: result.endLine,
+    ...(result.otherRanges && { otherRanges: result.otherRanges }),
+    ...(result.text !== null && { text: result.text }),
+    ...(result.contextBefore && { contextBefore: result.contextBefore }),
+    ...(result.contextAfter && { contextAfter: result.contextAfter }),
+  })),
+  ...(response.validationErrors.length > 0 && { validationErrors: response.validationErrors }),
+  ...(response.warnings.length > 0 && { warnings: response.warnings }),
+})
 
 /**
  * Apply a character budget to search results. Returns results in rank order capped by the budget.

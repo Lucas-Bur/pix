@@ -209,10 +209,11 @@ lists the supported versions: stateless `2026-07-28`, where each request carries
 the process alive and EOF interrupts the server scope. The server builds indexing, SQLite, and
 embedding layers once per process and serializes overlapping query tool calls with a semaphore.
 SQLite remains usable from separate CLI processes; its WAL-backed connection does not hold a
-permanent exclusive file lock. Its tools are `query`, `project_list`, `status`, `index`, `alias_list`, `alias_add`,
-`alias_remove`, `alias_run`, and `project_list`; calls with a progress token get the current activity every
-two seconds (`src/mcp/progress.ts`); reset, cache clearing, initialization, and config healing remain
-CLI-only.
+permanent exclusive file lock. Its tools are `query` and `project_list`. The definition of every tool costs tokens in every agent
+session, so everything besides searching stays in the CLI, and the server instructions point to `pix --help`.
+They also list the saved aliases as of the server start. `query` takes an `alias`, returns locations unless
+`includeText` is set, and rejects unknown parameters. Calls with a progress token get the current activity every
+two seconds (`src/mcp/progress.ts`).
 
 ### Query Alias
 

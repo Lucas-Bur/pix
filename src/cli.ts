@@ -88,10 +88,7 @@ export const pixCommand = rootCommand.pipe(
       aliasListCommand.pipe(Command.provide(aliasLayer)),
       aliasRemoveCommand.pipe(Command.provide(aliasLayer)),
     ]),
-    makeRunCommand(queryLayer).pipe(
-      Command.provide(aliasLayer),
-      Command.provide(projectSearchLayer),
-    ),
+    makeRunCommand(queryLayer).pipe(Command.provide(projectSearchLayer)),
     makeCacheCommand([clearCacheCommand.pipe(Command.provide(cacheLayer))]),
     makeProjectCommand([
       projectListCommand.pipe(Command.provide(projectLayer)),

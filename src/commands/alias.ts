@@ -1,8 +1,9 @@
 import { Effect, Option, type Layer } from "effect"
 import { Argument, CliError, Command } from "effect/cli"
 
-import { addAlias, listAliases, planAlias, removeAlias } from "../application/query-aliases.js"
-import { Display } from "../domain/ports.js"
+import { addAlias } from "../application/query-aliases.js"
+import { planQuery } from "../application/run-query.js"
+import { Display, QueryAliasStore } from "../domain/ports.js"
 import type { QueryAlias } from "../domain/query-alias.js"
 import { NonEmptyTextSchema } from "../domain/text.js"
 import { reportError } from "../lib/errors/error-format.js"
@@ -69,7 +70,7 @@ export const aliasAddCommand = Command.make(
 export const aliasListCommand = Command.make("list", {}, () =>
   Effect.gen(function* () {
     const d = yield* Display
-    const aliases = yield* listAliases
+    const aliases = yield* (yield* QueryAliasStore).list
     yield* d.json(aliases)
     if (aliases.length === 0) {
       yield* d.log("No aliases saved", "warn")
@@ -96,8 +97,8 @@ export const aliasRemoveCommand = Command.make(
   ({ name }) =>
     Effect.gen(function* () {
       const d = yield* Display
-      const result = yield* removeAlias({ name })
-      yield* d.json(result)
+      yield* (yield* QueryAliasStore).remove(name)
+      yield* d.json({ removed: name })
       yield* d.log(`Removed alias "${name}"`, "success")
     }).pipe(Effect.catch(reportError)),
 ).pipe(
@@ -110,8 +111,8 @@ export const aliasRemoveCommand = Command.make(
 export const makeRunCommand = <ROut, E, RIn>(projectLayer: Layer.Layer<ROut, E, RIn>) =>
   Command.make("run", aliasRunConfig, ({ aliasName, query, copy, ...flags }) =>
     Effect.gen(function* () {
-      const plan = yield* planAlias({
-        aliasName,
+      const plan = yield* planQuery({
+        alias: aliasName,
         query: Option.getOrUndefined(query),
         ...flagsToOptions(flags),
       })
