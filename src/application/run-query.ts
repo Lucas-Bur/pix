@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { ProjectSearchError } from "../domain/errors.js"
 import { ConfigStore, ProjectRegistry, ProjectSearch } from "../domain/ports.js"
 import {
+  givenOptions,
   normalizeQueryRequest,
   type ProjectQueryResponse,
   type QueryRequest,
@@ -22,8 +23,7 @@ const MAX_TOP_K = 100
 /** Each project needs a process with its own index in memory. Half the cores remain for the models. */
 const PARALLEL_PROJECTS = Math.max(2, Math.min(8, Math.floor(navigator.hardwareConcurrency / 2)))
 
-const clampRequest = (request: QueryRequest) => {
-  const requested = normalizeQueryRequest(request).top
+const clampTop = (requested: number) => {
   const { value, clamped } = clampTopK(requested, MIN_TOP_K, MAX_TOP_K)
   return {
     top: value,
@@ -35,7 +35,7 @@ const clampRequest = (request: QueryRequest) => {
 export const queryCurrentProject = (input: QueryRequest) =>
   Effect.gen(function* () {
     const request = normalizeQueryRequest(input)
-    const { top, warnings } = clampRequest(input)
+    const { top, warnings } = clampTop(request.top)
     const indexProject = yield* IndexProject
     const queryProject = yield* QueryProject
     // Server start-up dominates the first query, so it overlaps with the freshness check.
@@ -53,7 +53,6 @@ export const queryCurrentProject = (input: QueryRequest) =>
       contextLines: request.contextLines,
       noContent: request.noContent,
       groupByFile: request.groupByFile,
-      profile: request.profile,
     })
 
     return {
@@ -93,18 +92,14 @@ export interface QueryPlan {
   readonly base: string | undefined
 }
 
-/** Flags that may be repeated arrive as an empty list when they are not used. */
-const isSet = (value: unknown) =>
-  value !== undefined && !(Array.isArray(value) && value.length === 0)
-
-const withSaved = ({ request, base }: QueryPlan, saved: SavedQueryOptions): QueryPlan => ({
-  request: {
-    ...saved,
-    ...Object.fromEntries(Object.entries(request).filter(([, value]) => isSet(value))),
-    query: request.query,
-  },
-  base: !isSet(request.roots) && isSet(saved.roots) ? process.cwd() : base,
-})
+const withSaved = ({ request, base }: QueryPlan, saved: SavedQueryOptions): QueryPlan => {
+  const { query, ...options } = request
+  const given = givenOptions(options)
+  return {
+    request: { ...saved, ...given, query },
+    base: !given.roots && saved.roots?.length ? process.cwd() : base,
+  }
+}
 
 /** Fill a request with the options of an alias and then with the defaults of the current project. */
 export const planQuery = (request: QueryRequest, alias: SavedQueryOptions = {}) =>
@@ -123,7 +118,7 @@ const queryProjects = (names: readonly string[], { request, base }: QueryPlan) =
   Effect.gen(function* () {
     const registry = yield* ProjectRegistry
     const search = yield* ProjectSearch
-    const { top, warnings } = clampRequest(request)
+    const { top, warnings } = clampTop(normalizeQueryRequest(request).top)
     const directories = new Map<string, readonly string[]>()
     const projects = yield* Effect.forEach(names, (name) => registry.resolve(name, base))
     for (const { root, directory } of projects.flat()) {

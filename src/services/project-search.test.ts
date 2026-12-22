@@ -44,9 +44,11 @@ it.effect("ProjectSearch sends the request to a pix process and decodes its resp
 it.effect("ProjectSearch names the project when its process fails", () =>
   Effect.gen(function* () {
     const reported = yield* Effect.flip(
-      searchWith(`console.log(JSON.stringify({ error: true, code: "X", message: "No model" }))`),
+      searchWith(
+        `console.log(JSON.stringify({ error: true, code: "X", message: "No model", cause: "offline" }))`,
+      ),
     )
-    expect(reported.message).toBe("/notes: No model")
+    expect(reported.message).toBe("/notes: No model: offline")
     const crashed = yield* Effect.flip(
       searchWith(`process.stderr.write("out of memory"); process.exitCode = 1`),
     )

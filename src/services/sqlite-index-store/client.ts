@@ -10,6 +10,7 @@ import { SqlClient } from "effect/sql"
 import { isSqlError } from "effect/sql/SqlError"
 
 import { StoreError } from "../../domain/errors.js"
+import { rootMessage } from "../../lib/errors/error-format.js"
 import { isTooBroad } from "../../lib/project-directory.js"
 import { IndexMigratorLive } from "./migrations.js"
 
@@ -80,10 +81,6 @@ export const readonlyIndexDatabaseLayer = (filename: string) =>
       Context.get(context, SqliteClient.SqliteClient).loadExtension(getVectorExtensionPath()),
     ),
   )
-
-/** Deepest message in a chain of causes, which names what the operating system or SQLite said. */
-const rootMessage = ({ cause, message }: Error): string =>
-  cause instanceof Error ? rootMessage(cause) : message
 
 const isLocked = (cause: unknown): boolean =>
   isSqlError(cause) && cause.reason._tag === "LockTimeoutError"

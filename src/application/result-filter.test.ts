@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest"
 
-import type { SearchResult } from "../domain/ports.js"
+import type { QueryResponse } from "../domain/query.js"
 import { filterResults } from "./query-project.js"
 
-const makeResult = (file: string): SearchResult => ({
+const makeResult = (file: string): QueryResponse["results"][number] => ({
   rank: 1,
   score: 0.98,
   file,

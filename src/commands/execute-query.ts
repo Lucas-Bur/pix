@@ -1,6 +1,11 @@
-import { Effect } from "effect"
+import { Effect, type Layer } from "effect"
 
-import type { QueryPlan } from "../application/run-query.js"
+import {
+  searchCurrentProject,
+  searchesProjects,
+  searchProjects,
+  type QueryPlan,
+} from "../application/run-query.js"
 import { Clipboard, Display } from "../domain/ports.js"
 import { normalizeQueryRequest, type QueryResponse } from "../domain/query.js"
 import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
@@ -36,16 +41,26 @@ const renderResults = (
 const formatClipboardResults = (results: QueryResponse["results"], noContent: boolean): string =>
   results.map((result) => formatResult(result, noContent)).join("\n\n")
 
-/** Execute a planned query with `search` and present it through the CLI adapter. */
-export const executeQuery = <E, R>(
+/**
+ * Execute a planned query and present it through the CLI adapter. `projectLayer` is only built to
+ * search the current project, because it opens its index. A search of other projects leaves the
+ * current directory unchanged.
+ */
+export const executeQuery = <ROut, E, RIn>(
   plan: QueryPlan,
   copy: boolean,
-  search: (plan: QueryPlan) => Effect.Effect<QueryResponse, E, R>,
+  projectLayer: Layer.Layer<ROut, E, RIn>,
 ) =>
   Effect.gen(function* () {
     const d = yield* Display
     const normalized = normalizeQueryRequest(plan.request)
-    const response = yield* d.spinner("Searching...", search(plan))
+    const response = yield* d.spinner(
+      "Searching...",
+      Effect.gen(function* () {
+        if (searchesProjects(plan)) return yield* searchProjects(plan)
+        return yield* searchCurrentProject(plan).pipe(Effect.provide(projectLayer))
+      }),
+    )
 
     yield* Effect.forEach(response.warnings, (warning) =>
       d.log(`topK clamped from ${warning.requested} to ${warning.applied}`, "warn"),

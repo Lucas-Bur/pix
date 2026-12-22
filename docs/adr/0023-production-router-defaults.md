@@ -26,7 +26,8 @@ and which benchmark alternatives can now be deleted.
   model-independent. The benchmark already fits per model and per optimization profile, so the
   gap is production-side only: `PRODUCTION_PROFILES` entries get their own benchmark-fitted
   configs, and the promoted config becomes keyed by embedder model with the current config as
-  fallback. No schema versioning on the production config (per #166).
+  fallback. No schema versioning on the production config (per #166). Superseded: ADR-0025 keys the
+  config by model only, and the profiles were removed.
 - **Promotion gate:** a matrix release run (`vp run bench:retrieval:matrix`) must show the
   per-profile/per-model candidate meeting guardrails on its coordinate before the constant swaps.
   This is the same evidence standard the current config passed.

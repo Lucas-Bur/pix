@@ -33,10 +33,9 @@ import type { FileManifestEntry, IndexContract, StoredChunk } from "./index-data
 import type { ModelServerStatus } from "./model-server.js"
 import type { ModelInfo, ModelTokenLimits } from "./models.js"
 import type { RegisteredProject } from "./project.js"
-import type { QueryAlias, QueryAliasOptions } from "./query-alias.js"
-import type { ProjectQueryResponse, QueryRequest } from "./query.js"
+import type { QueryAlias } from "./query-alias.js"
+import type { ProjectQueryResponse, QueryRequest, SavedQueryOptions } from "./query.js"
 import type { ExcludedRepositories } from "./repositories.js"
-import type { ChannelScores, ProductionProfileName } from "./retrieval.js"
 import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "./sparse.js"
 
 // === Index options ===
@@ -430,41 +429,6 @@ export interface SearchOptions {
   readonly noContent?: boolean
   /** Return each file once with its best chunk; `topK` then counts files. */
   readonly groupByFile?: boolean
-  /** Explicit production retrieval profile. */
-  readonly profile?: ProductionProfileName
-}
-
-/** Inclusive 1-based line range. */
-export interface LineRange {
-  readonly startLine: number
-  readonly endLine: number
-}
-
-/** A single search result from a semantic query. Results are sorted by `rank` ascending. */
-export interface SearchResult {
-  /** 1-based position. The only field that defines the result order. */
-  readonly rank: number
-  /**
-   * Fused score of all retrieval channels on a [0, ~1] scale. It defines the order unless a
-   * reranker reordered the result.
-   */
-  readonly score: number
-  /** Reranker score that placed this result; absent when no reranker scored it. */
-  readonly rerankScore?: number
-  /** Repository-relative file path of the source file. */
-  readonly file: string
-  /** 1-based start line of the chunk in the source file. */
-  readonly startLine: number
-  /** 1-based end line (inclusive) of the chunk in the source file. */
-  readonly endLine: number
-  /** Further matches in this file, best first. Only present when results are grouped by file. */
-  readonly otherRanges?: readonly LineRange[]
-  /** The chunk's source text, or null when metadata-only output was requested. */
-  readonly text: string | null
-  /** Lines immediately preceding the chunk. Null when not requested or when truncated. */
-  readonly contextBefore: string | null
-  /** Lines immediately following the chunk. Null when not requested or when truncated. */
-  readonly contextAfter: string | null
 }
 
 /** Result of a reset operation — what was deleted and how many bytes were freed. */
@@ -492,18 +456,8 @@ export interface IndexStatus extends IndexStats {
   readonly devices: IndexDevices
 }
 
-/** Result of one project with the raw scores that make it comparable to other projects. */
-export interface ProjectSearchResult extends SearchResult {
-  readonly channels: ChannelScores
-}
-
 /** Result of a search operation, including any chunk line validation errors encountered. */
-export interface SearchResponse {
-  /** Configured name and full identity of the Dense model. */
-  readonly dense: { readonly model: string; readonly identity: string }
-  readonly results: readonly ProjectSearchResult[]
-  readonly validationErrors: readonly ChunkValidationError[]
-}
+export type SearchResponse = Pick<ProjectQueryResponse, "dense" | "results" | "validationErrors">
 
 /** Input for `IndexStore.persistIndex`: a complete index and the contract it was built with. */
 export interface PersistIndexInput extends IndexContract {
@@ -639,7 +593,7 @@ export class QueryAliasStore extends Context.Service<
     readonly save: (
       name: string,
       query: string | undefined,
-      options: QueryAliasOptions,
+      options: SavedQueryOptions,
     ) => Effect.Effect<QueryAlias, AliasStoreError | AliasValidationError>
     /** List all aliases sorted by name. */
     readonly list: Effect.Effect<readonly QueryAlias[], AliasStoreError>
@@ -787,6 +741,8 @@ export class ProjectRegistry extends Context.Service<
       directoryOrName: string,
       base?: string,
     ) => Effect.Effect<readonly ResolvedProject[], StoreError>
+    /** Root of the Git checkout that contains the current project, or the project without one. */
+    readonly checkout: Effect.Effect<string>
     /** Give the current project another name. */
     readonly rename: (name: string) => Effect.Effect<RegisteredProject, StoreError>
   }

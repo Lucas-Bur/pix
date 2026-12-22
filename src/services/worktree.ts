@@ -16,7 +16,7 @@ export interface LinkedWorktree extends RepositoryLocation {
 }
 
 /** Closest directory at or above `directory` that contains `.git`. */
-const findCheckoutRoot = (directory: string) =>
+export const findCheckoutRoot = (directory: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem
     const path = yield* Path.Path

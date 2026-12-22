@@ -53,6 +53,36 @@ it.effect("planAlias resolves stored options and runtime overrides", () =>
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures }))),
 )
 
+it.effect("an alias keeps switches that match the built-in behaviour", () =>
+  Effect.gen(function* () {
+    const store = yield* ConfigStore
+    yield* store.writeConfig({
+      ...(yield* store.readConfig),
+      queryDefaults: { groupByFile: false, noContent: true },
+    })
+    const options = { groupByFile: true, noContent: false }
+    expect((yield* addAlias({ name: "full", query: "a", ...options })).options).toEqual(options)
+    expect((yield* planAlias({ aliasName: "full" })).request).toMatchObject(options)
+  }).pipe(Effect.provide(testLayer({ contents: indexFixtures }))),
+)
+
+it.effect("aliases and defaults with the removed profile option stay readable", () =>
+  Effect.gen(function* () {
+    expect((yield* planAlias({ aliasName: "old" })).request).toEqual({ query: "a", top: 3 })
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": JSON.stringify({ queryDefaults: { profile: "balanced", top: 3 } }),
+          ".pix/aliases.json": JSON.stringify({
+            old: { queryText: "a", options: { profile: "code-navigation" } },
+          }),
+        },
+      }),
+    ),
+  ),
+)
+
 it.effect("planAlias prefers overrides, then the alias, then the project defaults", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore

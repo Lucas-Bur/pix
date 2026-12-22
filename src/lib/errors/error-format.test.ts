@@ -1,7 +1,7 @@
 import { expect, test } from "@effect/vitest"
 
 import { ConfigHealError, ModelMismatchError } from "../../domain/errors.js"
-import { formatError } from "./error-format.js"
+import { errorText, formatError } from "./error-format.js"
 
 const expectError = (
   result: ReturnType<typeof formatError>,
@@ -151,4 +151,14 @@ test("formatError extracts multiple context fields", () => {
   })
   expect(result.model).toBe("llama-3")
   expect(result.file).toBe("vectors.bin")
+})
+
+test("errorText adds the innermost cause unless the message already names it", () => {
+  const cause = new Error("SQL failed", { cause: new Error("database is locked") })
+  const text = (message: string) => errorText(formatError({ _tag: "StoreError", message, cause }))
+  expect(text("read index metadata")).toBe("read index metadata: database is locked")
+  expect(text("Could not open it: database is locked")).toBe(
+    "Could not open it: database is locked",
+  )
+  expect(errorText(formatError({ message: "plain" }))).toBe("plain")
 })

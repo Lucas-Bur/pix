@@ -1,9 +1,26 @@
-import type { ProjectQueryResponse, QueryRequest, QueryResponse } from "../../domain/query.js"
+import {
+  QUERY_DEFAULTS,
+  type ProjectQueryResponse,
+  type QueryRequest,
+  type QueryResponse,
+} from "../../domain/query.js"
 import { resolveRouterConfig, type ChannelName } from "../../domain/retrieval.js"
 import { buildRoutingEvidence } from "./evidence-router.js"
 import { routeAndFuse } from "./route-and-fuse.js"
 
 type MergedResult = QueryResponse["results"][number]
+type Location = { readonly root: string; readonly file: string }
+
+/** Keep the first item of each key. */
+const dedupe = <A>(items: readonly A[], keyOf: (item: A) => string): readonly A[] => {
+  const seen = new Set<string>()
+  return items.filter((item) => {
+    const key = keyOf(item)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
 
 /**
  * Rank the results of several projects together. The fused scores of a project only compare its own
@@ -11,18 +28,14 @@ type MergedResult = QueryResponse["results"][number]
  * are fused again over the results of all projects instead.
  */
 export const mergeProjects = (
-  { query, profile }: Pick<QueryRequest, "query" | "profile">,
+  { query, groupByFile = QUERY_DEFAULTS.groupByFile }: QueryRequest,
   responses: readonly ProjectQueryResponse[],
 ): readonly MergedResult[] => {
-  const seen = new Set<string>()
-  const candidates = responses.flatMap(({ root, results }) =>
-    results.flatMap((result) => {
-      // A project can contain another one, which finds the same chunks again.
-      const location = `${root}/${result.file}:${result.startLine}-${result.endLine}`
-      if (seen.has(location)) return []
-      seen.add(location)
-      return [{ ...result, root }]
-    }),
+  // A project can contain another one, which finds the same files again.
+  const path = ({ root, file }: Location) => `${root.replaceAll("\\", "/")}/${file}`
+  const candidates = dedupe(
+    responses.flatMap(({ root, results }) => results.map((result) => ({ ...result, root }))),
+    (result) => `${path(result)}:${result.startLine}-${result.endLine}`,
   )
   if (candidates.length === 0) return []
 
@@ -43,7 +56,7 @@ export const mergeProjects = (
   const merged = routeAndFuse(
     rankings,
     buildRoutingEvidence(query, rankings),
-    resolveRouterConfig(responses[0]!.dense.model, profile),
+    resolveRouterConfig(responses[0]!.dense.model),
   ).map(({ chunkIndex, score }) => ({ ...candidates[chunkIndex]!, score }))
 
   const isReranked = responses.every(
@@ -56,5 +69,8 @@ export const mergeProjects = (
       return Number.isNaN(difference) ? 0 : difference
     })
   }
-  return merged.map(({ channels: _channels, ...result }, index) => ({ ...result, rank: index + 1 }))
+  // Both projects may consider another chunk of the file the best one.
+  return (groupByFile ? dedupe(merged, path) : merged).map(
+    ({ channels: _channels, ...result }, index) => ({ ...result, rank: index + 1 }),
+  )
 }

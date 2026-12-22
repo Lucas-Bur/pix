@@ -20,6 +20,7 @@ import {
 } from "../domain/query-alias.js"
 import { QueryRequestSchema, QueryResponseSchema } from "../domain/query.js"
 import { StatusResultSchema } from "../domain/status.js"
+import { errorText, formatError } from "../lib/errors/error-format.js"
 import { withProgress } from "./progress.js"
 
 const QueryTool = Tool.make("query", {
@@ -145,7 +146,7 @@ const QueryToolHandlersLive = PixToolkit.toLayer(
     ) =>
       effect.pipe(
         Effect.provideContext(application),
-        Effect.mapError((error) => error.message),
+        Effect.mapError((error) => errorText(formatError(error))),
       )
     /** For tools that change the index or need models. They run one at a time. */
     const runExclusive = <A, E extends { readonly message: string }>(

@@ -61,16 +61,6 @@ it.effect("pix query with --top flag clamps to valid range", () => {
   })
 })
 
-it.effect("pix query accepts a named production profile", () => {
-  const { ref, effect } = runQuery(["--json", "--profile", "code-navigation", "search term"])
-  return Effect.gen(function* () {
-    yield* effect
-    yield* expectJsonEntry(ref, (data) => {
-      expect(resultsOf(data).length).toBeGreaterThan(0)
-    })
-  })
-})
-
 it.effect("pix query --json with failing embedder produces error JSON", () => {
   const { ref, layer } = silentDisplay()
   return assertCommandError(run(["query", "--json", "test"]), ref).pipe(
@@ -322,4 +312,22 @@ it.effect("pix query --root names the project of each result", () => {
     )
     expect(lines[0]).toContain("#1  /notes/a.md:1-2")
   }).pipe(Effect.provide(Layer.merge(testLayer({ displayLayer: layer }), projects)))
+})
+
+it.effect("pix query --no-content leaves the text out", () => {
+  const { ref, effect } = runQuery(["--json", "--no-content", "--top", "1", "test"])
+  return Effect.gen(function* () {
+    yield* effect
+    yield* expectJsonEntry(ref, (data) => expect(resultsOf(data)[0]).not.toHaveProperty("text"))
+  })
+})
+
+it.effect("pix query --max-characters truncates the text", () => {
+  const { ref, effect } = runQuery(["--json", "--max-characters", "30", "--top", "1", "test"])
+  return Effect.gen(function* () {
+    yield* effect
+    yield* expectJsonEntry(ref, (data) =>
+      expect(resultsOf(data)[0]?.text).toMatch(/^export .* \[\.\.\.\]$/u),
+    )
+  })
 })

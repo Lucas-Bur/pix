@@ -54,18 +54,18 @@ not run the document transformer.
 
 ## Commands
 
-| Command                      | Description                                                                                                                                                                                              | JSON flag |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| `pix init [--model MODEL]`   | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                                        | `--json`  |
-| `pix config`                 | Open the project settings for Dense backend, model preset, Sparse runtime, and optional reranking after fusion                                                                                           | `--json`  |
-| `pix config show`            | Show the project settings read by the CLI and MCP                                                                                                                                                        | `--json`  |
-| `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                                              | `--json`  |
-| `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--profile`, `--root`) | `--json`  |
-| `pix mcp`                    | Run the host-managed MCP stdio server with the same retrieval options as `pix query`                                                                                                                     | —         |
-| `pix server status\|stop`    | Show or stop the background process that keeps models loaded                                                                                                                                             | `--json`  |
-| `pix project list\|name`     | List indexed projects, or name the current one for `--project` and `--root`                                                                                                                              | `--json`  |
-| `pix status`                 | Show index statistics                                                                                                                                                                                    | `--json`  |
-| `pix reset`                  | Delete the index, in the main checkout also the copy that new worktrees start from                                                                                                                       | `--json`  |
+| Command                      | Description                                                                                                                                                                                 | JSON flag |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `pix init [--model MODEL]`   | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                           | `--json`  |
+| `pix config`                 | Open the project settings for Dense backend, model preset, Sparse runtime, and optional reranking after fusion                                                                              | `--json`  |
+| `pix config show`            | Show the project settings read by the CLI and MCP                                                                                                                                           | `--json`  |
+| `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                                 | `--json`  |
+| `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--root`) | `--json`  |
+| `pix mcp`                    | Run the host-managed MCP stdio server with the same retrieval options as `pix query`                                                                                                        | —         |
+| `pix server status\|stop`    | Show or stop the background process that keeps models loaded                                                                                                                                | `--json`  |
+| `pix project list\|name`     | List indexed projects, or name the current one for `--project` and `--root`                                                                                                                 | `--json`  |
+| `pix status`                 | Show index statistics                                                                                                                                                                       | `--json`  |
+| `pix reset`                  | Delete the index, in the main checkout also the copy that new worktrees start from                                                                                                          | `--json`  |
 
 All one-shot commands support the global `--json` flag before or after a subcommand for structured
 output on stdout — ideal for piping to AI agents.
@@ -92,7 +92,7 @@ pix config query --root . --root 'repos/*' --top 8
 
 `pix query`, `pix run` and the MCP `query` tool then use them. An option of the query itself replaces the saved one,
 so `--root .` searches only the current project. Each call of `pix config query` replaces all saved options, `--clear`
-removes them, and without options it shows them. Saved paths are relative to the project. For several such
+removes them, and without options it shows them. Saved paths inside the project are relative to it, others absolute. For several such
 sets, save aliases. Without a fixed search text, an alias holds only the options:
 
 ```bash
@@ -124,12 +124,7 @@ profile.
 to three further matches (`config.yaml:139-167, also 12-30`), and `--top` counts files. JSON and MCP list the
 ranges in `otherRanges`. Use `--no-group` to rank chunks individually, for example to get the text of several
 matches in one file.
-Channel weights are fitted to F2LLM (the default) and Qwen3 Embedding. With other Dense models, use
-`--profile compatibility|balanced|code-navigation|natural-language` to select a runtime profile.
-Compatibility is currently the only matrix-calibrated profile and uses the benchmark-selected DBSF
-fusion; the other named profiles temporarily reuse it until the matrix determines distinct values. Profile
-selection is request-scoped and is also available on `pix run` and the MCP `profile` argument; it is not
-a global `.pix/config.json` setting.
+Channel weights are fitted to F2LLM (the default) and Qwen3 Embedding. Other Dense models use general weights.
 
 ## MCP Server
 

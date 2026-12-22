@@ -149,7 +149,31 @@ it.effect(
   },
 )
 
-it.effect("QueryProject.queryProject returns hybrid-ranked results via the selected profile", () =>
+it.effect("QueryProject scores a single match, so it can be compared to other projects", () => {
+  const chunk = makeChunk({ file: "only.ts", text: "hello" })
+  return Effect.gen(function* () {
+    yield* indexFixture([chunk], [makeEmbedding()])
+    const { results } = yield* (yield* QueryProject).queryProject("hello", { noContent: true })
+    expect(results).toMatchObject([{ file: chunk.file, rerankScore: 0.7 }])
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfigJson({
+            reranker: { url: "http://127.0.0.1:8091", candidates: 20, managed: false },
+          }),
+          [chunk.file]: chunk.text,
+        },
+        embedderLayer: nonZeroEmbedder,
+      }),
+    ),
+    Effect.provideService(FetchHttpClient.Fetch, async () =>
+      Response.json({ results: [{ index: 0, relevance_score: 0.7 }] }),
+    ),
+  )
+})
+
+it.effect("QueryProject.queryProject returns hybrid-ranked results", () =>
   Effect.gen(function* () {
     yield* indexFixture(
       [
@@ -172,7 +196,6 @@ it.effect("QueryProject.queryProject returns hybrid-ranked results via the selec
     const { results } = yield* (yield* QueryProject).queryProject("handleRequest", {
       topK: 5,
       noContent: true,
-      profile: "code-navigation",
     })
     expect(results.length).toBeGreaterThan(0)
     expect(results[0].file).toBe("src/handler.ts")

@@ -10,14 +10,8 @@ import {
   type AllStoreErrors,
 } from "../domain/errors.js"
 import { ConfigStore, Embedder, IndexStore, Reranker, SparseEmbedder } from "../domain/ports.js"
-import type {
-  ChunkMetadata,
-  LineRange,
-  SearchOptions,
-  SearchResponse,
-  ProjectSearchResult,
-  SearchResult,
-} from "../domain/ports.js"
+import type { ChunkMetadata, SearchOptions, SearchResponse } from "../domain/ports.js"
+import type { LineRange, ProjectSearchResult } from "../domain/query.js"
 import {
   CHANNEL_NAMES,
   type ChannelName,
@@ -50,7 +44,7 @@ interface RankedResult extends Omit<ProjectSearchResult, "rank"> {
  * matches. When both are active, a result must survive `ignorePaths` AND pass `onlyPaths`. When
  * neither is set, the input is returned unchanged (as a fresh array — never the same reference).
  */
-export const filterResults = <T extends Pick<SearchResult, "file">>(
+export const filterResults = <T extends Pick<ProjectSearchResult, "file">>(
   results: readonly T[],
   options: SearchOptions | undefined,
 ): T[] => {
@@ -66,10 +60,10 @@ const MAX_OTHER_RANGES = 3
  * Keep the best chunk of each file and attach the line ranges of its next matches. Stops at the
  * first file beyond `topK`, so only chunks ranked above it are listed.
  */
-const groupByFile = <T extends Pick<SearchResult, "file"> & LineRange>(
+const groupByFile = <T extends Pick<ProjectSearchResult, "file"> & LineRange>(
   ranked: readonly T[],
   topK: number,
-): (T & Pick<SearchResult, "otherRanges">)[] => {
+): (T & Pick<ProjectSearchResult, "otherRanges">)[] => {
   const files = new Map<string, { readonly best: T; readonly otherRanges: LineRange[] }>()
   for (const result of ranked) {
     const { startLine, endLine } = result
@@ -232,7 +226,7 @@ const make = Effect.gen(function* () {
         dense: denseRanks,
         sparse: sparseRanks,
       }
-      const routerConfig = resolveRouterConfig(config.embedder.model, options?.profile)
+      const routerConfig = resolveRouterConfig(config.embedder.model)
       const evidence = buildRoutingEvidence(
         queryText,
         rankings,
@@ -245,14 +239,14 @@ const make = Effect.gen(function* () {
 
       const settings = config.reranker
       const ranked = yield* Effect.gen(function* () {
-        if (!settings || filtered.length < 2) return filtered
+        if (!settings) return filtered
         const shortlist = filtered.slice(0, settings.candidates)
-        if (shortlist.length < 2) return filtered
         const sources = yield* Effect.forEach(shortlist, (result) => loadSource(result, 0))
         const available = sources.flatMap(({ text }, index) =>
           text === null ? [] : [{ text, result: shortlist[index]! }],
         )
-        if (available.length < 2) return filtered
+        // A single match needs its score as well, to be comparable to matches of other projects.
+        if (available.length === 0) return filtered
         const order = yield* reranker.rank(
           settings,
           queryText,

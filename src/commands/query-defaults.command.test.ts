@@ -1,3 +1,5 @@
+import { resolve } from "node:path"
+
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 
@@ -17,7 +19,7 @@ import { makeQueryCommand } from "./query.js"
 const configure = runCommand(queryDefaultsCommand)
 const query = runCommand(makeQueryCommand(Layer.empty))
 
-const setup = () => {
+const setup = (checkout = process.cwd()) => {
   const { ref, layer: displayLayer } = silentDisplay()
   const searches: { root: string; top: number | undefined }[] = []
   const layer = testLayer({
@@ -26,6 +28,7 @@ const setup = () => {
     displayLayer,
     projectRegistryLayer: Layer.mock(ProjectRegistry, {
       register: Effect.void,
+      checkout: Effect.succeed(checkout),
       resolve: (name) =>
         Effect.succeed(
           (name === "repos/*" ? ["/api", "/ui"] : [`/${name}`]).map((root) => ({
@@ -82,5 +85,38 @@ it.effect("the defaults can be shown and removed", () => {
     yield* query(["query", "test", "--json"])
     expect(searches).toEqual([])
     yield* expectJsonEntry(ref, (data) => expect(data).toHaveProperty("root", process.cwd()))
+  }).pipe(Effect.provide(layer))
+})
+
+it.effect("saved roots outside the checkout work from a linked worktree as well", () => {
+  const { ref, layer } = setup()
+  return Effect.gen(function* () {
+    yield* configure([
+      "query",
+      "--root",
+      ".",
+      "--root",
+      "../notes",
+      "--root",
+      "repos/*",
+      "--content",
+    ])
+    yield* configure(["query", "--json"])
+    yield* expectJsonEntry(ref, (data) =>
+      expect(data).toEqual({
+        queryDefaults: { roots: [".", resolve("../notes"), "repos/*"], noContent: false },
+      }),
+    )
+  }).pipe(Effect.provide(layer))
+})
+
+it.effect("saved roots next to a nested project stay in the checkout that uses them", () => {
+  const { ref, layer } = setup(resolve(".."))
+  return Effect.gen(function* () {
+    yield* configure(["query", "--root", "../b", "--root", "../../notes"])
+    yield* configure(["query", "--json"])
+    yield* expectJsonEntry(ref, (data) =>
+      expect(data).toEqual({ queryDefaults: { roots: ["../b", resolve("../../notes")] } }),
+    )
   }).pipe(Effect.provide(layer))
 })
