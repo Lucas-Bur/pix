@@ -52,6 +52,27 @@ it.effect("settings save the selected llama.cpp model preset and optional rerank
   }).pipe(Effect.provide(testLayer({ contents: { ".pix/config.json": makeConfigJson() } }))),
 )
 
+it.effect("settings switch the Sparse encoder between llama.cpp and ONNX", () =>
+  Effect.gen(function* () {
+    const store = yield* ConfigStore
+    const setup = runCommand(setupCommand)
+    const initial = yield* store.readConfig
+    yield* setup(["setup", "--sparse", "llama.cpp"])
+    const { embedder, sparseEmbedder } = yield* store.readConfig
+    expect(embedder).toEqual(initial.embedder)
+    expect(sparseEmbedder).toEqual({
+      ...initial.sparseEmbedder,
+      model: "opensearch-project/opensearch-neural-sparse-encoding-doc-v2-mini",
+      modelRevision: "4af867a426867dfdd744097531046f4289a32fdd",
+      batchSize: 8,
+    })
+    yield* setup(["setup", "--reranker", "off"])
+    expect((yield* store.readConfig).sparseEmbedder).toEqual(sparseEmbedder)
+    yield* setup(["setup", "--sparse", "onnx"])
+    expect((yield* store.readConfig).sparseEmbedder).toEqual(initial.sparseEmbedder)
+  }).pipe(Effect.provide(testLayer({ contents: { ".pix/config.json": makeConfigJson() } }))),
+)
+
 it.effect(
   "settings menu offers backend, model and reranker choices using the current defaults",
   () => {
@@ -61,7 +82,12 @@ it.effect(
       const entries = yield* Ref.get(ref)
       expect(
         entries.filter((entry) => entry._tag === "select").map((entry) => entry.message),
-      ).toEqual(["Dense embedding backend", "ONNX model", "Optional reranker after hybrid fusion"])
+      ).toEqual([
+        "Dense embedding backend",
+        "ONNX model",
+        "Sparse encoder runtime",
+        "Optional reranker after hybrid fusion",
+      ])
       const store = yield* ConfigStore
       const saved = yield* store.readConfig
       expect(saved.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")

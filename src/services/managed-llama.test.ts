@@ -6,6 +6,7 @@ import { expect, it } from "@effect/vitest"
 import { Effect, Redacted } from "effect"
 import { afterEach, vi } from "vitest"
 
+import { LLAMA_SPARSE_DOCUMENT_MODEL } from "../domain/sparse.js"
 import { startManagedLlama } from "./managed-llama.js"
 
 const fake = vi.hoisted(() => ({
@@ -26,6 +27,10 @@ vi.mock("node:fs/promises", () => ({
     fake.files.delete(from)
     if (to.endsWith("llama-b13559-cpu")) fake.files.add(join(to, "llama-server.exe"))
     else fake.files.add(to)
+  },
+  readFile: async () => new Uint8Array(),
+  writeFile: async (path: string) => {
+    fake.files.add(path)
   },
   rm: async (path: string) => {
     fake.files.delete(path)
@@ -56,7 +61,11 @@ vi.mock("node:crypto", () => ({
           ? "corrupted"
           : path.includes(".zip")
             ? "12006875947be52fd210d0b764162e86838ad7624d6e837f9978f5da8a8c8344"
-            : "fb2a92e51dba7120d5369704502520814775b27c116d27ed039690106bf224ee",
+            : path.includes("sparse")
+              ? path.includes(".safetensors")
+                ? "d90a4233e0ca352cf73d6c3adf3c41fac7fee9a49ccd9ee3e806a86c1e05368a"
+                : "4b65430031a00c7c9e2a7a833e32d7d8b997d8f612bff78f75c8f7287d0f978c"
+              : "fb2a92e51dba7120d5369704502520814775b27c116d27ed039690106bf224ee",
     }
   },
 }))
@@ -79,6 +88,12 @@ vi.mock("node:child_process", () => ({
     })
     return child
   },
+}))
+
+const convert = vi.hoisted(() => vi.fn(() => new Uint8Array()))
+vi.mock("../lib/sparse/masked-lm-gguf.js", () => ({
+  readSafetensors: vi.fn(),
+  maskedLanguageModelToGguf: convert,
 }))
 
 const useFakeWindows = () => {
@@ -200,5 +215,24 @@ it.effect("reports the backend llama-server offloaded to and why it stayed on th
       fallbacks: [{ device: "gpu", reason: "llama-server found no GPU device" }],
     })
     expect(yield* start(true)).toEqual({ device: "cpu", fallbacks: [] })
+  }),
+)
+
+it.effect("converts the Sparse checkpoint once and serves per-token output in parallel", () =>
+  Effect.gen(function* () {
+    useFakeWindows()
+    const fetch = vi.fn(async (_url: string) => new Response("asset"))
+    vi.stubGlobal("fetch", fetch)
+    const start = Effect.scoped(startManagedLlama(LLAMA_SPARSE_DOCUMENT_MODEL))
+    const { source } = yield* start
+    expect(source).toBe(resolve(".pix", "opensearch-sparse-doc-v2-mini.safetensors"))
+    expect(fake.args.join(" ")).toContain("opensearch-sparse-doc-v2-mini-f32.gguf")
+    expect(fake.args.join(" ")).toContain("--pooling none --parallel 4")
+    expect(fake.args.join(" ")).toMatch(/--threads [1-9]/)
+    vi.stubEnv("LLAMA_ARG_THREADS", "3")
+    yield* start
+    expect(fake.args).not.toContain("--threads")
+    expect(convert).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith(".safetensors"))).toHaveLength(1)
   }),
 )

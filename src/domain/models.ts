@@ -1,5 +1,5 @@
 import type { EmbeddingDtype } from "./dtype.js"
-import { SPARSE_DOCUMENT_MODEL } from "./sparse.js"
+import { LLAMA_SPARSE_DOCUMENT_MODEL, SPARSE_DOCUMENT_MODEL } from "./sparse.js"
 
 /** Hard model boundary and the safe input ceiling used by pix. */
 export interface ModelTokenLimits {
@@ -24,6 +24,8 @@ export interface ModelInfo extends ModelTokenLimits {
 /** Metadata for a supported learned Sparse document model. */
 export interface SparseModelInfo extends ModelTokenLimits {
   readonly id: string
+  /** Inference runtime that executes the document model. */
+  readonly runtime: "onnx" | "llama.cpp"
 }
 
 /** Registry of supported embedding models. Dtypes are manually verified per model. */
@@ -61,6 +63,13 @@ export const MODEL_REGISTRY: Record<string, ModelInfo> = {
 export const SPARSE_MODEL_REGISTRY: Record<string, SparseModelInfo> = {
   [SPARSE_DOCUMENT_MODEL]: {
     id: SPARSE_DOCUMENT_MODEL,
+    runtime: "onnx",
+    hardTokenLimit: 512,
+    maxInputTokens: 512,
+  },
+  [LLAMA_SPARSE_DOCUMENT_MODEL]: {
+    id: LLAMA_SPARSE_DOCUMENT_MODEL,
+    runtime: "llama.cpp",
     hardTokenLimit: 512,
     maxInputTokens: 512,
   },

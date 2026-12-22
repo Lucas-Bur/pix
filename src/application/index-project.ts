@@ -648,7 +648,12 @@ const make = Effect.gen(function* () {
           stopMessage: "SQLite index saved",
         },
         indexStore.persistIndex({
-          chunks: Stream.fromIterable(batchPreparedChunks(chunks, ctx.eff.batchSize)).pipe(
+          chunks: Stream.fromIterable(
+            batchPreparedChunks(
+              chunks,
+              Math.max(ctx.eff.batchSize, ctx.config.sparseEmbedder.batchSize),
+            ),
+          ).pipe(
             Stream.mapEffect((batch: readonly PreparedChunk[]) =>
               Effect.gen(function* () {
                 const keys = batch.map((chunk) =>
@@ -696,13 +701,16 @@ const make = Effect.gen(function* () {
                   yield* d.updateInteractive(`Dense embeddings · ${batchLabel}`)
                 }
                 const denseStart = yield* Clock.currentTimeMillis
-                const embedded =
-                  missing.length > 0
-                    ? yield* embedder.batch(
-                        missing.map(([, chunk]) => chunk.text ?? ""),
-                        ctx.eff.batchSize,
-                      )
-                    : []
+                const embedded: Embedding[] = []
+                for (let start = 0; start < missing.length; start += ctx.eff.batchSize) {
+                  const group = missing.slice(start, start + ctx.eff.batchSize)
+                  embedded.push(
+                    ...(yield* embedder.batch(
+                      group.map(([, chunk]) => chunk.text ?? ""),
+                      ctx.eff.batchSize,
+                    )),
+                  )
+                }
                 denseBatchMs += (yield* Clock.currentTimeMillis) - denseStart
                 if (missingSparse.length > 0) {
                   yield* d.updateInteractive(`Sparse embeddings · ${batchLabel}`)

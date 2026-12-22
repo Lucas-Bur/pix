@@ -8,6 +8,7 @@ import {
   denseSettingsIdentity,
   LocalLlamaUrlSchema,
   RerankCandidatesSchema,
+  SPARSE_ENCODERS,
   type Config,
 } from "../domain/config.js"
 import { ConfigValidationError } from "../domain/errors.js"
@@ -17,6 +18,7 @@ import {
   managesDense,
   managesReranker,
 } from "../domain/llama-models.js"
+import { SPARSE_MODEL_REGISTRY } from "../domain/models.js"
 import { ConfigStore, Display, ModelRegistry } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
 
@@ -35,6 +37,10 @@ export const setupFlags = {
     Flag.withSchema(LocalLlamaUrlSchema),
     Flag.withMetavar("URL"),
     Flag.withDescription("Use an existing Dense server at this origin instead of starting one"),
+    Flag.optional,
+  ),
+  sparse: Flag.Literals("sparse", ["onnx", "llama.cpp"]).pipe(
+    Flag.withDescription("Runtime of the learned Sparse document encoder"),
     Flag.optional,
   ),
   reranker: Flag.Literals("reranker", ["off", "llama.cpp"]).pipe(
@@ -57,6 +63,9 @@ export const setupFlags = {
 /** Effect CLI inputs mapped to the project settings. */
 type SetupInput = Command.Command.Config.Infer<typeof setupFlags>
 
+const sparseRuntime = ({ model }: Config["sparseEmbedder"]) =>
+  SPARSE_MODEL_REGISTRY[model]?.runtime ?? "onnx"
+
 const describe = (config: Config) => ({
   backend: config.embedder.llamaServer ? "llama.cpp" : "onnx",
   denseServerMode: config.embedder.llamaServer
@@ -64,6 +73,7 @@ const describe = (config: Config) => ({
       ? "managed"
       : "external"
     : null,
+  sparseBackend: sparseRuntime(config.sparseEmbedder),
   rerankerMode: config.reranker ? "llama.cpp" : "off",
   rerankerServerMode: config.reranker
     ? managesReranker(config.reranker)
@@ -164,6 +174,27 @@ const chooseEmbedder = (input: SetupInput, current: Config["embedder"], interact
       : chooseOnnxModel(input, current, interactive)
   })
 
+const chooseSparse = (input: SetupInput, current: Config["sparseEmbedder"], interactive: boolean) =>
+  Effect.gen(function* () {
+    const display = yield* Display
+    const existing = sparseRuntime(current)
+    const runtime = interactive
+      ? yield* display.select(
+          "Sparse encoder runtime",
+          [
+            { value: "onnx", label: "ONNX · built into pix" },
+            { value: "llama.cpp", label: "llama.cpp · smaller model, faster indexing" },
+          ],
+          existing,
+        )
+      : Option.getOrElse(input.sparse, () => existing)
+    if (runtime === existing) return current
+    return {
+      ...current,
+      ...(runtime === "llama.cpp" ? SPARSE_ENCODERS["llama.cpp"] : SPARSE_ENCODERS.onnx),
+    }
+  })
+
 const chooseReranker = (input: SetupInput, current: Config["reranker"], interactive: boolean) =>
   Effect.gen(function* () {
     const display = yield* Display
@@ -240,19 +271,21 @@ export const configureProject = (input: SetupInput) =>
       )
     }
     const embedder = yield* chooseEmbedder(input, previous.embedder, interactive)
+    const sparseEmbedder = yield* chooseSparse(input, previous.sparseEmbedder, interactive)
     const reranker = yield* chooseReranker(input, currentReranker, interactive)
-    const config = { ...base, embedder, ...(reranker && { reranker }) }
+    const config = { ...base, embedder, sparseEmbedder, ...(reranker && { reranker }) }
     yield* store.writeConfig(config)
     const status = describe(config)
-    const denseChanged =
-      denseSettingsIdentity(previous.embedder) !== denseSettingsIdentity(embedder)
+    const embeddingsChanged =
+      denseSettingsIdentity(previous.embedder) !== denseSettingsIdentity(embedder) ||
+      previous.sparseEmbedder.model !== sparseEmbedder.model
     yield* display.log(
-      `Saved ${config.embedder.model} (${status.backend}${status.denseServerMode ? `, ${status.denseServerMode}` : ""}) and reranker ${status.rerankerMode}.`,
+      `Saved ${config.embedder.model} (${status.backend}${status.denseServerMode ? `, ${status.denseServerMode}` : ""}), Sparse on ${status.sparseBackend} and reranker ${status.rerankerMode}.`,
       "success",
     )
-    if (denseChanged)
+    if (embeddingsChanged)
       yield* display.log(
-        "Run pix index to refresh the project's index. Restart any running pix MCP process to load the new Dense settings.",
+        "Run pix index to refresh the project's index. Restart any running pix MCP process to load the new embedding settings.",
         "info",
       )
     yield* display.json(status)
@@ -267,12 +300,18 @@ export const setupCommand = Command.make("setup", setupFlags, (input) =>
       : configureProject(input)
   }),
 ).pipe(
-  Command.withDescription("Choose the Dense backend and optional reranker for this project"),
+  Command.withDescription(
+    "Choose the Dense and Sparse backends and optional reranker for this project",
+  ),
   Command.withExamples([
     { command: "pix config setup", description: "Open the project settings menu" },
     {
       command: "pix config setup --backend llama.cpp --model f2llm-v2-80m",
       description: "Select the local F2LLM preset",
+    },
+    {
+      command: "pix config setup --sparse llama.cpp",
+      description: "Encode Sparse vectors with llama.cpp",
     },
     {
       command: "pix config setup --reranker off",

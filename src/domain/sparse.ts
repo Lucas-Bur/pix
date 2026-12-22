@@ -2,6 +2,16 @@
 export const SPARSE_DOCUMENT_MODEL =
   "raul3820/opensearch-neural-sparse-encoding-doc-v3-distill-onnx"
 
+/**
+ * Document encoder that runs on llama.cpp. It shares tokenizer and query IDF with
+ * {@link SPARSE_QUERY_MODEL} and weighs only the tokens that occur in the document.
+ */
+export const LLAMA_SPARSE_DOCUMENT_MODEL =
+  "opensearch-project/opensearch-neural-sparse-encoding-doc-v2-mini"
+
+/** Pinned checkpoint revision of {@link LLAMA_SPARSE_DOCUMENT_MODEL}. */
+export const LLAMA_SPARSE_DOCUMENT_REVISION = "4af867a426867dfdd744097531046f4289a32fdd"
+
 /** Pinned document-model revision used to make persisted sparse indexes reproducible. */
 export const SPARSE_DOCUMENT_REVISION = "7c40813e0264f105bca4c16cdc721c3a84170d52"
 

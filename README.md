@@ -22,7 +22,7 @@ pix query "authentication middleware"
 with `.pix/.gitignore`. Run `pix config` to choose another embedding model or enable reranking.
 
 ```bash
-pix config --backend llama.cpp --model f2llm-v2-80m
+pix config --backend llama.cpp --model f2llm-v2-80m --sparse llama.cpp
 pix index
 pix bench
 ```
@@ -34,6 +34,8 @@ download the portable build on Windows x64. The first run downloads the selected
 The first index downloads both the Dense model and the pinned OpenSearch learned Sparse document model
 into `.pix/cache/`. On Windows projects stored below OneDrive, model files are placed in
 `%LOCALAPPDATA%\pix\transformers-cache` because ONNX Runtime cannot load OneDrive reparse points.
+`pix config --sparse llama.cpp` switches the Sparse encoder to a smaller OpenSearch model that indexes
+faster and needs no ONNX model file.
 Later indexing and queries are local; Sparse query weighting is persisted in `.pix/index.db` and does
 not run the document transformer.
 
@@ -42,7 +44,7 @@ not run the document transformer.
 | Command                      | Description                                                                                                                                                                      | JSON flag |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | `pix init [--model MODEL]`   | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                | `--json`  |
-| `pix config`                 | Open the project settings for Dense backend, model preset, and optional reranking after fusion                                                                                   | `--json`  |
+| `pix config`                 | Open the project settings for Dense backend, model preset, Sparse runtime, and optional reranking after fusion                                                                   | `--json`  |
 | `pix config show`            | Show the project settings read by the CLI and MCP                                                                                                                                | `--json`  |
 | `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                      | `--json`  |
 | `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-content`, `--profile`) | `--json`  |

@@ -1,4 +1,4 @@
-# System llama.cpp for pix Dense code retrieval
+# System llama.cpp for pix code retrieval
 
 ## Use a local llama-server
 
@@ -89,6 +89,24 @@ embedding plus persistence.
 
 [F2LLM GGUF used in the smoke test](https://huggingface.co/mradermacher/F2LLM-v2-80M-GGUF/tree/main),
 [F2LLM model card and query instructions](https://huggingface.co/codefuse-ai/F2LLM-v2-80M)
+
+### Sparse encoder
+
+`pix config --sparse llama.cpp` moves the learned Sparse channel from ONNX to a second pix-owned
+llama-server. It works with either Dense backend. The next `pix index` downloads the 91 MB checkpoint of
+[OpenSearch v2 Mini](https://huggingface.co/opensearch-project/opensearch-neural-sparse-encoding-doc-v2-mini)
+(Apache-2.0), converts it to GGUF in under a second, and encodes all chunks again. Both files stay in
+`.pix/`. `pix config --sparse onnx` switches back. Set `sparseEmbedder.device` to `cpu` to keep the
+model off the GPU.
+
+Indexing the fd repository (329 chunks) with F2LLM on an NVIDIA GPU spent 7 to 10 seconds in the Sparse
+encoder, compared with 43 seconds on ONNX with CUDA. Retrieval quality was the same within the
+confidence intervals. [ADR 0024](./adr/0024-sparse-on-llama-cpp.md) has the measurements.
+
+### CPU threads
+
+Pix starts its servers with half of the available hardware threads. With one thread per core, indexing
+on the CPU took two to five times as long while another program was busy. Set `LLAMA_ARG_THREADS` to choose another count.
 
 ### Optional reranker
 

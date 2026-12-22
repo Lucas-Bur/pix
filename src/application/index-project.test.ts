@@ -9,11 +9,11 @@ import {
   TEST_SPARSE_CONTRACT,
 } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
-import { testLayer } from "../../tests/test-utils/testLayer.js"
+import { defaultEmbedderLayer, testLayer } from "../../tests/test-utils/testLayer.js"
 import type { Config } from "../domain/config.js"
 import type { ChannelDevice } from "../domain/device.js"
 import { StoreError } from "../domain/errors.js"
-import { ConfigStore, IndexStore, SparseEmbedder } from "../domain/ports.js"
+import { ConfigStore, Embedder, IndexStore, SparseEmbedder } from "../domain/ports.js"
 import { ScannerLive } from "../services/scanner.js"
 import { SqliteIndexStoreBase } from "../services/sqlite-index-store.js"
 import { IndexProject } from "./index-project.js"
@@ -133,6 +133,53 @@ it.effect("IndexProject.index performs no embedding or commit when all files are
     Effect.scoped,
   ),
 )
+
+it.effect("IndexProject.index keeps each channel within its own batch limit", () => {
+  const sizes = { dense: [] as number[], sparse: [] as number[] }
+  const embedderLayer = Layer.effect(
+    Embedder,
+    Effect.map(Embedder, (embedder) => ({
+      ...embedder,
+      batch: (texts: readonly string[], batchSize?: number) => {
+        sizes.dense.push(texts.length)
+        return embedder.batch(texts, batchSize)
+      },
+    })),
+  ).pipe(Layer.provide(defaultEmbedderLayer))
+  const sparseEmbedderLayer = Layer.effect(
+    SparseEmbedder,
+    Effect.map(SparseEmbedder, (embedder) => ({
+      ...embedder,
+      batch: (texts: readonly string[]) => {
+        sizes.sparse.push(texts.length)
+        return embedder.batch(texts)
+      },
+    })),
+  ).pipe(Layer.provide(lazySparseEmbedder({ device: "cpu", fallbacks: [] })))
+  return Effect.gen(function* () {
+    const { cacheMisses } = yield* (yield* IndexProject).index()
+    expect(cacheMisses).toBe(5)
+    expect(sizes).toEqual({ dense: [2, 2, 1], sparse: [4, 1] })
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfigJson({
+            embedder: { batchSize: 2 },
+            sparseEmbedder: { batchSize: 4 },
+          }),
+          ...Object.fromEntries(
+            [1, 2, 3, 4, 5].map((id) => [`src/${id}.ts`, `export const value${id} = ${id}\n`]),
+          ),
+        },
+        scannerLayer: ScannerLive,
+        embedderLayer,
+        sparseEmbedderLayer,
+      }),
+    ),
+    Effect.scoped,
+  )
+})
 
 it.effect("IndexProject.index records the devices and warns only when a model ran", () => {
   const { ref, layer: displayLayer } = silentDisplay()
