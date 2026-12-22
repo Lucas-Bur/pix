@@ -41,7 +41,8 @@ const make = Effect.gen(function* () {
     )
 
   const statWithSkip = (fullPath: string) =>
-    fs.stat(fullPath).pipe(
+    // Like Git, pix does not follow symbolic links. They could lead back into the project.
+    fs.lstat(fullPath).pipe(
       Effect.map((info) => ({ info, skipped: null })),
       Effect.catch((error) =>
         Effect.succeed({
@@ -172,7 +173,10 @@ const make = Effect.gen(function* () {
         }
       }
 
-      return { files: [], skipped: [] }
+      return {
+        files: [],
+        skipped: [{ path: fullPath, reason: `Not a regular file: ${info.type}` }],
+      }
     })
 
   const walk = (

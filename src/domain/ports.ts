@@ -51,6 +51,8 @@ export interface IndexOptions {
   /** Refresh only files that match one of these patterns. All others stay as indexed before. */
   readonly onlyPaths?: readonly string[]
   readonly ignoreGitignore?: boolean
+  /** Leave out details about the run, because another command only needs a fresh index. */
+  readonly brief?: boolean
 }
 
 // === Scan result types ===
@@ -762,6 +764,13 @@ export class ProjectSearch extends Context.Service<
   }
 >()("ProjectSearch") {}
 
+/** Project that contains a directory the user named. */
+interface ResolvedProject {
+  readonly root: string
+  /** The named directory inside the project with `/` separators. Empty for the whole project. */
+  readonly directory: string
+}
+
 /** Port for the projects of the user that pix has indexed. */
 export class ProjectRegistry extends Context.Service<
   ProjectRegistry,
@@ -774,7 +783,7 @@ export class ProjectRegistry extends Context.Service<
      * Find a project by its directory or name. A directory that the Git rules of its project
      * exclude is a project of its own.
      */
-    readonly resolve: (directoryOrName: string) => Effect.Effect<string, StoreError>
+    readonly resolve: (directoryOrName: string) => Effect.Effect<ResolvedProject, StoreError>
     /** Give the current project another name. */
     readonly rename: (name: string) => Effect.Effect<RegisteredProject, StoreError>
   }

@@ -10,6 +10,7 @@ import {
 } from "../domain/query.js"
 import { clampTopK } from "../lib/config/validation.js"
 import { applyCharBudget } from "../lib/formatting/search-output.js"
+import { withinDirectory } from "../lib/path-filter.js"
 import { mergeProjects } from "../lib/retrieval/merge-projects.js"
 import { IndexProject } from "./index-project.js"
 import { QueryProject } from "./query-project.js"
@@ -38,7 +39,10 @@ export const queryCurrentProject = (input: QueryRequest) =>
     const queryProject = yield* QueryProject
     // Server start-up dominates the first query, so it overlaps with the freshness check.
     const [indexResult] = yield* Effect.all(
-      [indexProject.index({ onlyPaths: request.onlyPath }), queryProject.prepareModels],
+      [
+        indexProject.index({ onlyPaths: request.onlyPath, brief: true }),
+        queryProject.prepareModels,
+      ],
       { concurrency: 2 },
     )
     const response = yield* queryProject.queryProject(request.query, {
@@ -67,17 +71,31 @@ export const queryCurrentProject = (input: QueryRequest) =>
     } satisfies ProjectQueryResponse
   })
 
+/** Path patterns of a request, limited to the named directories of one project. */
+const pathsWithin = (directories: readonly string[], request: QueryRequest) => {
+  if (directories.includes("")) return {}
+  const limit = (patterns: readonly string[]) =>
+    directories.flatMap((directory) => withinDirectory(directory, patterns))
+  return {
+    onlyPath: limit(request.onlyPath ?? []),
+    ...(request.ignorePath?.length && { ignorePath: limit(request.ignorePath) }),
+  }
+}
+
 /** Search several projects and rank their results together. */
 const queryProjects = (names: readonly string[], request: QueryRequest) =>
   Effect.gen(function* () {
     const registry = yield* ProjectRegistry
     const search = yield* ProjectSearch
     const { top, warnings } = clampRequest(request)
-    const roots = new Set(yield* Effect.forEach(names, registry.resolve))
+    const directories = new Map<string, readonly string[]>()
+    for (const { root, directory } of yield* Effect.forEach(names, registry.resolve)) {
+      directories.set(root, [...new Set([...(directories.get(root) ?? []), directory])])
+    }
     const { roots: _, maxCharacters: _budget, ...options } = request
     const responses = yield* Effect.forEach(
-      roots,
-      (root) => search.search(root, { ...options, top }),
+      directories,
+      ([root, named]) => search.search(root, { ...options, ...pathsWithin(named, request), top }),
       { concurrency: PARALLEL_PROJECTS },
     )
     const [first] = responses

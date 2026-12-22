@@ -1,7 +1,8 @@
 import { NodeServices } from "@effect/platform-node"
 import { Effect, Layer, Option } from "effect"
-import { CliError, Flag, GlobalFlag } from "effect/cli"
+import { Flag, GlobalFlag } from "effect/cli"
 
+import { ProjectSearchError } from "./domain/errors.js"
 import { ProjectRegistry } from "./domain/ports.js"
 import { findProjects } from "./domain/project.js"
 import { StartDirectory } from "./domain/start-directory.js"
@@ -29,11 +30,10 @@ export const ProjectName = GlobalFlag.Setting("project")({
   ),
 })
 
-// The command line runner prints a UserError as plain text. Others would appear with a stack trace.
-const invalidProject = (value: string, expected: string) => {
-  const cause = new CliError.InvalidValue({ option: "project", value, expected, kind: "flag" })
-  return new CliError.UserError({ cause, userMessage: cause.message })
-}
+const invalidProject = (name: string, expected: string) =>
+  new ProjectSearchError({
+    message: `Invalid value for flag --project: "${name}". Expected: ${expected}`,
+  })
 
 const selectDirectory = Effect.gen(function* () {
   const directory = yield* WorkingDirectory

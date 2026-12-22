@@ -1,5 +1,6 @@
 import { Context, Effect, Layer } from "effect"
 
+import { denseModelName } from "../domain/config.js"
 import type { IndexDevices } from "../domain/device.js"
 import type { IndexDiagnostic } from "../domain/diagnostics.js"
 import type { ChunkValidationError, StoreError } from "../domain/errors.js"
@@ -29,7 +30,10 @@ export class GetStatus extends Context.Service<
 const make = Effect.gen(function* () {
   const store = yield* IndexStore
 
-  const getStatus = store.getStatus
+  const getStatus = Effect.map(store.getStatus, (status) => ({
+    ...status,
+    model: denseModelName(status.model),
+  }))
 
   return { getStatus } as const
 })

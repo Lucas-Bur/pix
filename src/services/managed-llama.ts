@@ -12,7 +12,7 @@ import type { ChannelDevice } from "../domain/device.js"
 import { ModelLoadError } from "../domain/errors.js"
 import { LLAMA_SPARSE_DOCUMENT_MODEL, LLAMA_SPARSE_DOCUMENT_REVISION } from "../domain/sparse.js"
 import { modelDirectory } from "../lib/model-directory.js"
-import { ensurePinnedFile, pathExists, verifyFile } from "../lib/pinned-file.js"
+import { DownloadError, ensurePinnedFile, pathExists, verifyFile } from "../lib/pinned-file.js"
 import { findLlamaServer } from "./llama-binary.js"
 
 const hf = "https://huggingface.co/"
@@ -134,7 +134,7 @@ export const startManagedLlama = (model: string, useCpu = false) =>
     const fail = (cause: unknown) =>
       new ModelLoadError({
         model,
-        message: `Could not start ${model}: ${cause instanceof Error ? cause.message : String(cause)}${alternative}`,
+        message: `Could not start ${model}: ${cause instanceof Error ? cause.message : String(cause)}${cause instanceof DownloadError ? "" : alternative}`,
         cause,
       })
     if (!artifact) return yield* fail("No managed GGUF preset exists for this model")

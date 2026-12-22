@@ -541,7 +541,7 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 - `pix query "<text>" [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content] [--profile compatibility|balanced|code-navigation|natural-language]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection; `compatibility` is the matrix-calibrated runtime configuration and the other named profiles currently reuse it.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
 - `pix project list|name` — List indexed projects, or name the current one for `--project` and `--root`. `pix project query` is internal, see Search Across Projects
-- `pix status` — Show index statistics
+- `pix status` — Show index statistics and diagnostics. Like `pix reset`, it leaves a directory without an index unchanged
 - `pix reset` — Delete the active SQLite index snapshot. The shared embedding cache stays
 - `pix cache clear` — Delete the embeddings shared by all projects.
 - `pix config heal` — Validate and repair `.pix/config.json`. Structural heal (fill missing fields from defaults) + coupled validation (model registry check). Prompts for each conflict in human mode; `--json` mode auto-applies defaults for healed conflicts, fails with `ConfigHealError` for unhealed conflicts.

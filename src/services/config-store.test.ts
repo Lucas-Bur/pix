@@ -137,7 +137,7 @@ it.effect("readConfig rejects a non-positive sparse batch size", () =>
   Effect.gen(function* () {
     const result = expectLeft(yield* Effect.result((yield* ConfigStore).readConfig))
     expect(result._tag).toBe("ConfigValidationError")
-    expect(result.message).toContain('["sparseEmbedder"]["batchSize"]')
+    expect(result.message).toContain("Invalid .pix/config.json. sparseEmbedder.batchSize: ")
   }).pipe(
     Effect.provide(
       makeLayer({

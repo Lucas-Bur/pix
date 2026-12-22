@@ -47,6 +47,7 @@ import {
   sparseEmbeddingCacheKey,
 } from "../lib/embedding-cache.js"
 import { formatDeviceWarnings } from "../lib/formatting/devices.js"
+import { formatDiagnostics } from "../lib/formatting/diagnostics.js"
 import { formatBytes } from "../lib/formatting/search-output.js"
 import { pathMatcher } from "../lib/path-filter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
@@ -861,10 +862,11 @@ const make = Effect.gen(function* () {
       refresh: "full" | "incremental"
     },
     { diagnostics, snapshot, start }: IndexContext,
+    brief: boolean,
   ): Effect.Effect<IndexResult> =>
     Effect.gen(function* () {
       const collected = sortDiagnostics(yield* Ref.get(diagnostics))
-      yield* displayDiagnostics(d, collected)
+      if (!brief) yield* displayDiagnostics(d, collected)
 
       const end = yield* Clock.currentTimeMillis
       const durationSec = ((end - start) / 1000).toFixed(1)
@@ -873,10 +875,11 @@ const make = Effect.gen(function* () {
           ? `Indexed ${stats.chunks} chunks from ${stats.files} files`
           : `Refreshed ${stats.processedFiles} file(s), reused ${stats.reusedFiles}`
       yield* d.log(`${activity} in ${durationSec}s`, "success")
-      yield* d.log(
-        `Embeddings: ${stats.cacheMisses} computed, ${stats.cacheHits} cache hit(s)`,
-        "info",
-      )
+      if (!brief)
+        yield* d.log(
+          `Embeddings: ${stats.cacheMisses} computed, ${stats.cacheHits} cache hit(s)`,
+          "info",
+        )
 
       yield* Effect.forEach(formatDeviceWarnings(yield* activeDevices), (warning) =>
         d.log(warning, "warn"),
@@ -902,16 +905,16 @@ const make = Effect.gen(function* () {
       }
     })
 
-  const freshIndexResult = ({
-    status,
-    reusedFiles,
-    start,
-  }: FreshIndex): Effect.Effect<IndexResult, IndexError> =>
+  const freshIndexResult = (
+    { status, reusedFiles, start }: FreshIndex,
+    brief: boolean,
+  ): Effect.Effect<IndexResult, IndexError> =>
     Effect.gen(function* () {
-      yield* d.log(
-        `Index already fresh (${status.files} files, ${status.chunks} chunks)`,
-        "success",
-      )
+      if (!brief)
+        yield* d.log(
+          `Index already fresh (${status.files} files, ${status.chunks} chunks)`,
+          "success",
+        )
       return {
         success: true as const,
         refresh: "none",
@@ -934,6 +937,7 @@ const make = Effect.gen(function* () {
 
   const index = (opts: IndexOptions = {}): Effect.Effect<IndexResult, IndexError> =>
     Effect.gen(function* () {
+      const brief = opts.brief === true
       const prepared = yield* d.spinner(
         "Checking source files...",
         Effect.gen(function* () {
@@ -951,7 +955,7 @@ const make = Effect.gen(function* () {
           return { ctx, phase1, backendSetupMs, identifierIndex }
         }),
       )
-      if ("status" in prepared) return yield* freshIndexResult(prepared)
+      if ("status" in prepared) return yield* freshIndexResult(prepared, brief)
       const { ctx, phase1, backendSetupMs, identifierIndex } = prepared
       const preparedAt = yield* Clock.currentTimeMillis
       const stats = yield* embedAndPersistChunks(
@@ -972,20 +976,23 @@ const make = Effect.gen(function* () {
         sparseBatchMs: stats.sparseBatchMs,
       }
       const seconds = (ms: number) => `${(ms / 1000).toFixed(2)}s`
-      yield* d.log(
-        `Prepare files ${seconds(timings.preparationMs)}${embedder.prepare ? ` · Dense startup ${seconds(backendSetupMs)}` : ""}`,
-        "info",
-      )
-      yield* d.log(
-        `Embed and save ${seconds(timings.embeddingAndWriteMs)} total · Dense batches ${seconds(timings.denseBatchMs)} · Sparse batches ${seconds(timings.sparseBatchMs)}`,
-        "info",
-      )
+      if (!brief) {
+        yield* d.log(
+          `Prepare files ${seconds(timings.preparationMs)}${embedder.prepare ? ` · Dense startup ${seconds(backendSetupMs)}` : ""}`,
+          "info",
+        )
+        yield* d.log(
+          `Embed and save ${seconds(timings.embeddingAndWriteMs)} total · Dense batches ${seconds(timings.denseBatchMs)} · Sparse batches ${seconds(timings.sparseBatchMs)}`,
+          "info",
+        )
+      }
       return yield* buildIndexResult(
         {
           ...stats,
           refresh: !ctx.contractMatches || Option.isNone(ctx.snapshot) ? "full" : "incremental",
         },
         ctx,
+        brief,
       ).pipe(Effect.map((result) => ({ ...result, timings })))
     }).pipe(Effect.tap(projects.register))
 
@@ -997,29 +1004,13 @@ export const IndexProjectLive = Layer.effect(IndexProject, make)
 const displayDiagnostics = (
   d: typeof Display.Service,
   diagnostics: readonly IndexDiagnostic[],
-): Effect.Effect<void> => {
-  const normalFallbacks = diagnostics.filter(
-    (diagnostic) =>
-      diagnostic.kind === "parser-fallback" && diagnostic.message.startsWith("No AST parser"),
-  ).length
-  const details = diagnostics.filter(
-    (diagnostic) =>
-      diagnostic.kind !== "parser-fallback" || !diagnostic.message.startsWith("No AST parser"),
-  )
-  return Effect.gen(function* () {
-    if (normalFallbacks > 0)
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const { withoutParser, title, lines } = formatDiagnostics(diagnostics)
+    if (withoutParser > 0)
       yield* d.log(
-        `Used line-based chunking for ${normalFallbacks} files without an AST parser.`,
+        `Used line-based chunking for ${withoutParser} files without an AST parser.`,
         "info",
       )
-    if (details.length > 0) {
-      yield* d.note(
-        details
-          .slice(0, 20)
-          .map((diagnostic) => `${diagnostic.kind}: ${diagnostic.file}: ${diagnostic.message}`)
-          .join("\n"),
-        `Index diagnostics (${details.length})`,
-      )
-    }
+    if (lines.length > 0) yield* d.note(lines.join("\n"), title)
   })
-}

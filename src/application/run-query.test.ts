@@ -99,7 +99,10 @@ it.effect("runQuery starts the Dense model early and leaves its failure to the e
 const projectsLayer = (requests: QueryRequest[], identities: Readonly<Record<string, string>>) =>
   testLayer({
     projectRegistryLayer: Layer.mock(ProjectRegistry, {
-      resolve: (name) => Effect.succeed(`/${name.replace("./", "")}`),
+      resolve: (name) => {
+        const [root, ...directory] = name.replace("./", "").split("/")
+        return Effect.succeed({ root: `/${root}`, directory: directory.join("/") })
+      },
     }),
     projectSearchLayer: Layer.succeed(ProjectSearch, {
       search: (root, request) => {
@@ -131,6 +134,18 @@ const projectsLayer = (requests: QueryRequest[], identities: Readonly<Record<str
       },
     }),
   })
+
+it.effect("a root inside a project limits the search to that directory", () => {
+  const requests: QueryRequest[] = []
+  return Effect.gen(function* () {
+    yield* runQuery({ query: "test", roots: ["work/notes", "work/docs"], onlyPath: ["*.md"] })
+    yield* runQuery({ query: "test", roots: ["work/notes", "work"], onlyPath: ["*.md"] })
+    expect(requests.map(({ onlyPath }) => onlyPath)).toEqual([
+      ["/notes/**/*.md", "/docs/**/*.md"],
+      ["*.md"],
+    ])
+  }).pipe(Effect.provide(projectsLayer(requests, {})))
+})
 
 it.effect("runQuery searches every root once and ranks the results together", () => {
   const requests: QueryRequest[] = []

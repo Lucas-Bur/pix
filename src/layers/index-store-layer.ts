@@ -1,10 +1,15 @@
 import { NodeServices } from "@effect/platform-node"
 import { Layer } from "effect"
 
-import { SqliteIndexStoreLive } from "../services/sqlite-index-store.js"
+import {
+  ExistingSqliteIndexStoreLive,
+  SqliteIndexStoreLive,
+} from "../services/sqlite-index-store.js"
 
-/**
- * Layer for commands that only need IndexStore (status, reset). Provides: IndexStore, ConfigStore,
- * ModelRegistry, FileSystem (via NodeServices)
- */
+/** IndexStore, ConfigStore and ModelRegistry. Creates the index database when it is missing. */
 export const IndexStoreLayer = SqliteIndexStoreLive.pipe(Layer.provide(NodeServices.layer))
+
+/** The same for status and reset, which leave a directory without an index unchanged. */
+export const ExistingIndexStoreLayer = ExistingSqliteIndexStoreLive.pipe(
+  Layer.provide(NodeServices.layer),
+)

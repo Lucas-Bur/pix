@@ -77,6 +77,6 @@ it.effect("QueryAliasStore fails with AliasStoreError for corrupted aliases.json
     const store = yield* QueryAliasStore
     const error = yield* store.list.pipe(Effect.catch((err) => Effect.succeed(err)))
     expect(error).toBeInstanceOf(AliasStoreError)
-    expect((error as AliasStoreError).message).toContain("decode")
+    expect((error as AliasStoreError).message).toContain("Invalid .pix/aliases.json")
   }).pipe(Effect.provide(aliasLayer({ ".pix/aliases.json": "not valid json" }))),
 )

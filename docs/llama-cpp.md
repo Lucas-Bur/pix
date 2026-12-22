@@ -49,6 +49,24 @@ the API. Match both to the preset. To return to a pix-managed server, select the
 without `--server-url`. To switch to ONNX, choose it in the menu or use
 `pix config --backend onnx --model jinaai/jina-embeddings-v2-base-code`.
 
+### Proxies and certificates
+
+Pix downloads from `github.com` and `huggingface.co`. Node.js, which runs pix, ignores the proxy of the system
+by default. Set these variables in the environment of pix or its MCP host. They need Node.js 22.21 or 24:
+
+```bash
+export HTTPS_PROXY=http://proxy.example.com:8080
+export NO_PROXY=127.0.0.1,localhost
+export NODE_USE_ENV_PROXY=1
+```
+
+`NO_PROXY` keeps requests to the local model servers off the proxy. If the network replaces TLS certificates,
+set `NODE_USE_SYSTEM_CA=1` to trust the certificates of the operating system, or name the certificate file in
+`NODE_EXTRA_CA_CERTS`. Run `pix server stop` after changing any of them.
+
+Without network access, copy the model directory from a machine that has run `pix index` with the same
+operating system and processor type.
+
 ### Background model server
 
 The first pix process that needs a managed model starts `pix server run` in the background. This process owns
@@ -59,11 +77,11 @@ A model stays loaded while a pix process uses it and for ten minutes afterwards.
 about 20 seconds after its last model. F2LLM took 0.3 GB of GPU memory, and all three models together 1.3 GB.
 
 - `pix server status` lists the loaded models and how many pix processes use them.
-- `pix server stop` unloads everything. Restart MCP servers that were still using a model.
+- `pix server stop` unloads everything. MCP servers start it again with their next query.
 - `PIX_KEEP_ALIVE` sets the minutes until an unused model is unloaded. With `0`, every pix process
   starts its own servers and stops them at its end, which suits CI.
 
-The background process takes `PIX_KEEP_ALIVE`, `PATH`, and the `LLAMA_ARG_*` variables from the command that started
+The background process takes its environment, such as `PIX_KEEP_ALIVE`, `PATH`, and `LLAMA_ARG_*`, from the command that started
 it. Run `pix server stop` after changing them. Each pix version uses its own process. Its address and
 a random access token are in `server-<version>.json` in the model directory, readable only by the user. It
 listens on 127.0.0.1. If it cannot start, pix runs the models itself.

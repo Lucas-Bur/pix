@@ -29,7 +29,7 @@ import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "../d
 import { contentHash } from "../lib/content-hash.js"
 import { ConfigStoreLive } from "./config-store.js"
 import { makeBaseIndexes, noBaseIndexes, type BaseIndex } from "./sqlite-index-store/base-index.js"
-import { SqliteIndexDatabaseLive } from "./sqlite-index-store/client.js"
+import { ExistingIndexDatabaseLive, SqliteIndexDatabaseLive } from "./sqlite-index-store/client.js"
 import { makeIndexReader, type IndexReader } from "./sqlite-index-store/reader.js"
 import {
   BaseChunkRow,
@@ -882,8 +882,16 @@ export const sqliteIndexStoreLayer = (directory: string | null) =>
 /** Adapter that stores every index completely, used by tests and benchmarks. */
 export const SqliteIndexStoreBase = sqliteIndexStoreLayer(null)
 
+const projectIndexStoreLayer = Layer.unwrap(Effect.sync(() => sqliteIndexStoreLayer(process.cwd())))
+
 /** Production SQLite-backed IndexStore adapter. */
 export const SqliteIndexStoreLive = Layer.provideMerge(
-  Layer.unwrap(Effect.sync(() => sqliteIndexStoreLayer(process.cwd()))),
+  projectIndexStoreLayer,
   Layer.merge(ConfigStoreLive, SqliteIndexDatabaseLive),
+)
+
+/** IndexStore for commands that do not create an index. */
+export const ExistingSqliteIndexStoreLive = Layer.provideMerge(
+  projectIndexStoreLayer,
+  Layer.merge(ConfigStoreLive, ExistingIndexDatabaseLive),
 )

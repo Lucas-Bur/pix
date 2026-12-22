@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
+import { FileSystem } from "effect/FileSystem"
 
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
 import { Scanner } from "../domain/ports.js"
@@ -163,4 +164,18 @@ it.effect("Scanner skips root and nested ignore files when gitignore handling is
     expect(paths.some((path) => path.endsWith("packages/app/cache.tmp"))).toBe(true)
     expect(paths.some((path) => path.endsWith("packages/app/drop.log"))).toBe(true)
   }).pipe(Effect.provide(nestedIgnoreTestLayer)),
+)
+
+it.effect("Scanner does not follow symbolic links", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem
+    const cwd = process.cwd()
+    yield* fs.symlink(cwd, `${cwd}/src/cycle`)
+    yield* fs.symlink(`${cwd}/src/a.ts`, `${cwd}/b.ts`)
+    const { files, skipped } = yield* (yield* Scanner).scanFiles([])
+    expect(files.map(({ path }) => path)).toEqual(["src/a.ts"])
+    expect(skipped.map(({ path }) => path).sort()).toEqual(["b.ts", "src/cycle"])
+  }).pipe(
+    Effect.provide(Layer.provideMerge(ScannerLive, memoryFsLayer({ "src/a.ts": "export {}" }))),
+  ),
 )

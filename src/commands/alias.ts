@@ -160,7 +160,9 @@ export const makeAliasCommand = <const Subcommands extends readonly any[]>(
     () => new CliError.ShowHelp({ commandPath: ["pix", "alias"], errors: [] }),
   ).pipe(
     Command.withSubcommands(subcommands),
-    Command.withDescription("Create, inspect, delete, and execute saved query presets"),
+    Command.withDescription(
+      "Create, list, and delete saved query presets. Use pix run NAME to execute one",
+    ),
     Command.withShortDescription("Manage saved query presets"),
   )
 
