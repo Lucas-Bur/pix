@@ -60,8 +60,9 @@
 - Give boolean flags an explicit default when omission should resolve to a boolean.
 - In MCP, reserve tool `dependencies` for request-scoped services. Capture shared application
   services when building the handler layer so every call reuses the process-level services.
-- MCP `2026-07-28` requests carry their own protocol metadata. Test stdio calls without an
-  initialization handshake and verify that closing stdin ends the process scope.
+- MCP `2026-07-28` requests carry their own protocol metadata, older versions start with an
+  initialization handshake. Test stdio calls both ways and verify that closing stdin ends the process
+  scope.
 - Use `Effect.gen` for imperative-style Effect code
 - Use `Effect.tryPromise` for async operations that can fail
 - Use `Data.TaggedError` for typed errors (e.g., `ConfigError`)
