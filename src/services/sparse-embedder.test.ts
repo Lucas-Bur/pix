@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { expect, it } from "@effect/vitest"
-import { Deferred, Effect, Exit, Fiber, Layer } from "effect"
+import { Deferred, Effect, Fiber, Layer } from "effect"
 import { afterEach, beforeEach, vi } from "vitest"
 
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
@@ -51,13 +51,16 @@ const files: Record<string, string> = {
 }
 
 // The hashes are those of the real files, so the small ones above stand in below that check.
-const fake = vi.hoisted(() => ({ offline: false, starts: 0, onCheck: (): void => {} }))
+const fake = vi.hoisted(() => ({
+  offline: false,
+  starts: 0,
+  onCheck: async (_signal: AbortSignal) => {},
+}))
 vi.mock("../lib/pinned-file.js", () => ({
   verifyFile: async (path: string, _hash: string, signal: AbortSignal) => {
-    fake.onCheck()
+    await fake.onCheck(signal)
     const { readFile } = await import("node:fs/promises")
     const content = await readFile(path, "utf8")
-    signal.throwIfAborted()
     if (content === "damaged") throw new Error("Unexpected SHA-256")
   },
   ensurePinnedFile: async (path: string, url: string) => {
@@ -90,7 +93,7 @@ let directory = ""
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "pix-sparse-"))
   vi.stubEnv("PIX_MODEL_DIR", directory)
-  Object.assign(fake, { offline: false, starts: 0, onCheck: () => {} })
+  Object.assign(fake, { offline: false, starts: 0, onCheck: async () => {} })
 })
 afterEach(async () => {
   vi.unstubAllEnvs()
@@ -133,24 +136,23 @@ it.effect("downloads a damaged tokenizer again and recovers from a failed downlo
 
 it.effect("keeps a valid tokenizer when the check is interrupted", () =>
   Effect.gen(function* () {
-    const { countTokens } = yield* SparseEmbedder
-    yield* countTokens("query")
     const file = join(directory, "sparse-91f1def9b939-tokenizer.json")
-    const fiber = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const { countTokens: count } = yield* SparseEmbedder
-        const started = yield* Deferred.make<void>()
-        fake.onCheck = () => Effect.runSync(Deferred.succeed(started, undefined))
-        const running = yield* Effect.forkChild(count("query"))
-        yield* Deferred.await(started)
-        yield* Fiber.interrupt(running)
-        return running
-      }).pipe(Effect.provide(layer(), { local: true })),
-    )
-    expect(Exit.isFailure(yield* Fiber.await(fiber))).toBe(true)
-    yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    yield* Effect.promise(() => writeFile(file, "valid"))
+    fake.offline = true
+    const checking = yield* Deferred.make<void>()
+    fake.onCheck = (signal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason))
+        Effect.runSync(Deferred.succeed(checking, undefined))
+      })
+    const count = Effect.flatMap(SparseEmbedder, ({ countTokens }) => countTokens("query"))
+    const running = yield* Effect.forkChild(Effect.provide(count, layer()))
+    yield* Deferred.await(checking)
+    yield* Fiber.interrupt(running)
+    // The check goes on for a moment after the interruption.
+    yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 20)))
     yield* Effect.promise(() => access(file))
-  }).pipe(Effect.provide(layer())),
+  }),
 )
 
 it.effect("starts one server with the first documents and rejects long ones before", () =>

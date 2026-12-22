@@ -130,6 +130,13 @@ const install = async (directory: string, build: Build, signal: AbortSignal) => 
   }
 }
 
+const unsupportedPlatform = (platform: string) => {
+  const intelMac = platform === "darwin-x64"
+  return new Error(
+    `pix cannot install llama-server on ${intelMac ? "Intel Macs" : platform}, because llama.cpp publishes no build for ${intelMac ? "them" : "it"}. Install llama.cpp yourself${intelMac ? " (brew install llama.cpp)" : ""} so that llama-server is on PATH.`,
+  )
+}
+
 /** Find llama-server on PATH, or install the pinned portable build for this machine once. */
 export const findLlamaServer = async (root: string, signal: AbortSignal): Promise<string> => {
   const executable = executableName()
@@ -140,12 +147,7 @@ export const findLlamaServer = async (root: string, signal: AbortSignal): Promis
   }
   const platform = `${process.platform}-${process.arch}`
   const flavors = builds[platform]
-  if (!flavors) {
-    const intelMac = platform === "darwin-x64"
-    throw new Error(
-      `pix cannot install llama-server on ${intelMac ? "Intel Macs" : platform}, because llama.cpp publishes no build for ${intelMac ? "them" : "it"}. Install llama.cpp yourself${intelMac ? " (brew install llama.cpp)" : ""} so that llama-server is on PATH.`,
-    )
-  }
+  if (!flavors) throw unsupportedPlatform(platform)
   const directoryOf = (flavor: string) => join(root, `llama-${RELEASE}-${flavor}`)
   for (const flavor of Object.keys(flavors)) {
     const installed = join(directoryOf(flavor), executable)
