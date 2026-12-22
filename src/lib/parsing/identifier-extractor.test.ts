@@ -1,10 +1,12 @@
 import { describe, expect, it } from "@effect/vitest"
 import Kotlin from "@tree-sitter-grammars/tree-sitter-kotlin"
 import Parser from "tree-sitter"
+import Go from "tree-sitter-go"
 import Java from "tree-sitter-java"
 import Python from "tree-sitter-python"
 import TypeScript from "tree-sitter-typescript"
 
+import { goMapKind } from "./go.js"
 import { extractIdentifiers } from "./identifier-extractor.js"
 import { javaMapKind } from "./java.js"
 import { kotlinMapKind } from "./kotlin.js"
@@ -195,6 +197,31 @@ describe("extractIdentifiers", () => {
     expect(result).toEqual([
       { name: "a", kind: "value", chunkIndex: 0 },
       { name: "b", kind: "value", chunkIndex: 0 },
+    ])
+  })
+
+  it("extracts Go types, methods, functions, and constants", () => {
+    const parser = new Parser()
+    parser.setLanguage(Go)
+    const source = `package shop
+
+const MaxItems, MinItems = 10, 1
+
+type Cart struct { items []string }
+
+type Store interface { Load(id string) Cart }
+
+func (c *Cart) Add(item string) {}
+
+func NewCart() *Cart { return &Cart{} }`
+    expect(extractIdentifiers(parser, goMapKind, source, 0)).toEqual([
+      { name: "MaxItems", kind: "value", chunkIndex: 0 },
+      { name: "MinItems", kind: "value", chunkIndex: 0 },
+      { name: "Cart", kind: "type", chunkIndex: 0 },
+      { name: "Store", kind: "type", chunkIndex: 0 },
+      { name: "Load", kind: "function", chunkIndex: 0 },
+      { name: "Add", kind: "function", chunkIndex: 0 },
+      { name: "NewCart", kind: "function", chunkIndex: 0 },
     ])
   })
 })

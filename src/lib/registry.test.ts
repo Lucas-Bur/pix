@@ -42,8 +42,8 @@ describe("buildExtensionRegistry", () => {
     expect(registry[".py"]?.mapKind).toBeDefined()
     expect(registry[".rs"]?.parser).not.toBeNull()
     expect(registry[".rs"]?.mapKind).toBeDefined()
-    expect(registry[".go"]?.parser).toBeNull()
-    expect(registry[".go"]?.mapKind).toBeUndefined()
+    expect(registry[".c"]?.parser).toBeNull()
+    expect(registry[".c"]?.mapKind).toBeUndefined()
   })
 
   it("provides parsers for Java and Kotlin", () => {
@@ -55,6 +55,22 @@ describe("buildExtensionRegistry", () => {
     expect(registry[".kts"]?.parser).not.toBeNull()
     expect(registry[".kts"]?.mapKind).toBeDefined()
   })
+
+  it.each([".go", ".mjs", ".cjs", ".mts", ".cts", ".pyi"])(
+    "provides a parser for %s",
+    (extension) => {
+      const entry = buildExtensionRegistry([])[extension]
+      expect(entry?.parser).not.toBeNull()
+      expect(entry?.mapKind).toBeDefined()
+    },
+  )
+
+  it.each([".cs", ".rb", ".php", ".swift", ".vue", ".gradle", ".properties", ".adoc"])(
+    "reads %s as text",
+    (extension) => {
+      expect(buildExtensionRegistry([])[extension]?.parser).toBeNull()
+    },
+  )
 
   it("overrides skip extensions to a fail-fast processor and null parser", () => {
     const registry = buildExtensionRegistry([".md", ".ts"])

@@ -1,5 +1,6 @@
 import Kotlin from "@tree-sitter-grammars/tree-sitter-kotlin"
 import Parser from "tree-sitter"
+import Go from "tree-sitter-go"
 import Java from "tree-sitter-java"
 import Python from "tree-sitter-python"
 import Rust from "tree-sitter-rust"
@@ -7,6 +8,7 @@ import TypeScript from "tree-sitter-typescript"
 
 import type { IdentifierKind } from "../domain/identifier.js"
 import { identityProcessor, skipProcessor, type FileProcessor } from "./config/processors.js"
+import { goMapKind } from "./parsing/go.js"
 import { javaMapKind } from "./parsing/java.js"
 import { kotlinMapKind } from "./parsing/kotlin.js"
 import { pythonMapKind } from "./parsing/python.js"
@@ -48,6 +50,9 @@ const RUST_PARSER = createParser(Rust)
 /** Tree-sitter parser pre-configured with the Java grammar. */
 const JAVA_PARSER = createParser(Java)
 
+/** Tree-sitter parser pre-configured with the Go grammar. */
+const GO_PARSER = createParser(Go)
+
 /** Tree-sitter parser pre-configured with the Kotlin grammar. */
 const KOTLIN_PARSER = createParser(Kotlin)
 
@@ -56,50 +61,94 @@ const KOTLIN_PARSER = createParser(Kotlin)
  * as the single place to add a new language (one entry per file extension, one parser per
  * language).
  *
- * TypeScript, Python, Rust, Java, and Kotlin extensions have pre-configured parsers. Other code
+ * TypeScript, Python, Rust, Java, Kotlin, and Go extensions have pre-configured parsers. Other code
  * extensions carry null until a tree-sitter grammar is installed and wired in.
  */
 const DEFAULT_EXTENSION_REGISTRY: Record<string, ExtensionEntry> = {
   // TypeScript-flavored. tree-sitter-typescript exposes two separate grammars:
   // `typescript` (strict TS, used for .ts and .js) and `tsx` (TS with JSX, for .tsx and .jsx).
   ".ts": { processor: identityProcessor, parser: TYPESCRIPT_PARSER, mapKind: typescriptMapKind },
+  ".mts": { processor: identityProcessor, parser: TYPESCRIPT_PARSER, mapKind: typescriptMapKind },
+  ".cts": { processor: identityProcessor, parser: TYPESCRIPT_PARSER, mapKind: typescriptMapKind },
   ".tsx": { processor: identityProcessor, parser: TSX_PARSER, mapKind: typescriptMapKind },
   ".js": { processor: identityProcessor, parser: TYPESCRIPT_PARSER, mapKind: typescriptMapKind },
+  ".mjs": { processor: identityProcessor, parser: TYPESCRIPT_PARSER, mapKind: typescriptMapKind },
+  ".cjs": { processor: identityProcessor, parser: TYPESCRIPT_PARSER, mapKind: typescriptMapKind },
   ".jsx": { processor: identityProcessor, parser: TSX_PARSER, mapKind: typescriptMapKind },
   ".py": { processor: identityProcessor, parser: PYTHON_PARSER, mapKind: pythonMapKind },
+  ".pyi": { processor: identityProcessor, parser: PYTHON_PARSER, mapKind: pythonMapKind },
   ".rs": { processor: identityProcessor, parser: RUST_PARSER, mapKind: rustMapKind },
   ".java": { processor: identityProcessor, parser: JAVA_PARSER, mapKind: javaMapKind },
   ".kt": { processor: identityProcessor, parser: KOTLIN_PARSER, mapKind: kotlinMapKind },
   ".kts": { processor: identityProcessor, parser: KOTLIN_PARSER, mapKind: kotlinMapKind },
+  ".go": { processor: identityProcessor, parser: GO_PARSER, mapKind: goMapKind },
   // Other code -- parser: null until a tree-sitter package is added
-  ".go": { processor: identityProcessor, parser: null },
   ".c": { processor: identityProcessor, parser: null },
   ".cpp": { processor: identityProcessor, parser: null },
   ".h": { processor: identityProcessor, parser: null },
   ".hpp": { processor: identityProcessor, parser: null },
+  ".cc": { processor: identityProcessor, parser: null },
+  ".cxx": { processor: identityProcessor, parser: null },
+  ".hh": { processor: identityProcessor, parser: null },
+  ".cs": { processor: identityProcessor, parser: null },
+  ".fs": { processor: identityProcessor, parser: null },
+  ".vb": { processor: identityProcessor, parser: null },
+  ".rb": { processor: identityProcessor, parser: null },
+  ".php": { processor: identityProcessor, parser: null },
+  ".swift": { processor: identityProcessor, parser: null },
+  ".scala": { processor: identityProcessor, parser: null },
+  ".groovy": { processor: identityProcessor, parser: null },
+  ".gradle": { processor: identityProcessor, parser: null },
+  ".dart": { processor: identityProcessor, parser: null },
+  ".lua": { processor: identityProcessor, parser: null },
+  ".pl": { processor: identityProcessor, parser: null },
+  ".r": { processor: identityProcessor, parser: null },
+  ".jl": { processor: identityProcessor, parser: null },
+  ".ex": { processor: identityProcessor, parser: null },
+  ".exs": { processor: identityProcessor, parser: null },
+  ".erl": { processor: identityProcessor, parser: null },
+  ".hs": { processor: identityProcessor, parser: null },
+  ".clj": { processor: identityProcessor, parser: null },
+  ".zig": { processor: identityProcessor, parser: null },
+  ".sol": { processor: identityProcessor, parser: null },
   // Config / data -- no AST extraction
   ".json": { processor: identityProcessor, parser: null },
   ".yaml": { processor: identityProcessor, parser: null },
   ".yml": { processor: identityProcessor, parser: null },
   ".toml": { processor: identityProcessor, parser: null },
   ".xml": { processor: identityProcessor, parser: null },
+  ".properties": { processor: identityProcessor, parser: null },
+  ".ini": { processor: identityProcessor, parser: null },
+  ".cfg": { processor: identityProcessor, parser: null },
+  ".conf": { processor: identityProcessor, parser: null },
+  ".proto": { processor: identityProcessor, parser: null },
+  ".tf": { processor: identityProcessor, parser: null },
+  ".hcl": { processor: identityProcessor, parser: null },
   ".csv": { processor: identityProcessor, parser: null },
   // Docs
   ".md": { processor: identityProcessor, parser: null },
   ".mdx": { processor: identityProcessor, parser: null },
   ".txt": { processor: identityProcessor, parser: null },
+  ".adoc": { processor: identityProcessor, parser: null },
   ".rst": { processor: identityProcessor, parser: null },
   // Web
   ".html": { processor: identityProcessor, parser: null },
+  ".vue": { processor: identityProcessor, parser: null },
+  ".svelte": { processor: identityProcessor, parser: null },
+  ".astro": { processor: identityProcessor, parser: null },
   ".css": { processor: identityProcessor, parser: null },
   ".scss": { processor: identityProcessor, parser: null },
+  ".sass": { processor: identityProcessor, parser: null },
   ".less": { processor: identityProcessor, parser: null },
   ".sql": { processor: identityProcessor, parser: null },
   ".graphql": { processor: identityProcessor, parser: null },
   // Shell / scripts
   ".sh": { processor: identityProcessor, parser: null },
   ".bash": { processor: identityProcessor, parser: null },
+  ".zsh": { processor: identityProcessor, parser: null },
+  ".fish": { processor: identityProcessor, parser: null },
   ".ps1": { processor: identityProcessor, parser: null },
+  ".psm1": { processor: identityProcessor, parser: null },
   ".bat": { processor: identityProcessor, parser: null },
   ".cmake": { processor: identityProcessor, parser: null },
   ".dockerfile": { processor: identityProcessor, parser: null },
