@@ -14,17 +14,25 @@ shared extension registry for parser dispatch.
 ## Decision
 
 - Reuse each extension registry entry's parser for chunking.
-- Treat each non-comment top-level named AST node as a semantic unit. Greedily pack adjacent units
-  under the effective composite token limit, using the larger count from the active Dense and Sparse
-  tokenizers with special tokens included and tokenizer truncation disabled.
-- Attach immediately preceding comment nodes to the following AST chunk so doc comments contribute
-  to its embedding; comments inside declarations are already part of `node.text`.
+- Use the syntax tree only to suggest cut positions. The chunks are a partition of the file: each
+  part starts where the previous one ended and the last one ends at the end of the file, so text that
+  no named node covers is still indexed. Whitespace between chunks is dropped, and a chunk starts at
+  its first line with text.
+- Count tokens with the larger count from the active Dense and Sparse tokenizers, with special tokens
+  included and tokenizer truncation disabled.
+- Cut between child nodes that have a structure of their own. Comments, decorators, and attributes
+  belong to the declaration after them.
 - Support TypeScript, JavaScript, TSX, JSX, Python, Rust, Java, Kotlin, and Go.
-- Recursively split an oversized AST unit through child AST nodes, then source lines, then safe
-  whitespace/punctuation boundaries. An unsplittable leaf is skipped and reported rather than
-  aborting the index refresh.
-- Fall back to token-aware line chunking when no parser exists, parsing fails, or the syntax tree has
-  errors. `overlapLines` applies only to this fallback; AST chunks do not overlap.
+- Split the file along its child nodes until every part fits, then along source lines, then at
+  whitespace and punctuation. Afterwards greedily join adjacent parts up to the limit. An unsplittable
+  leaf is skipped and reported rather than aborting the index refresh.
+- If the text before the body of a node fits into a chunk, cut only from the body on, so that the name
+  and the parameters stay with the first statements. A node with a name that has to be split starts a
+  new chunk instead of filling up the previous one. Starting a new chunk for every split node left
+  many tiny chunks.
+- Use the tree even if it contains syntax errors, because tree-sitter keeps the structure around them.
+  Fall back to token-aware line chunking when no parser exists or the parser finds no structure at all.
+  `overlapLines` applies only to this fallback; AST chunks do not overlap.
 - Derive the effective cap from optional configured `chunkTokens` and the Dense/Sparse
   `maxInputTokens`. `maxInputTokens` must not exceed the corresponding hard model limit.
   `TokenLimitError` rejects any input that still exceeds an adapter limit before inference.
@@ -34,10 +42,11 @@ shared extension registry for parser dispatch.
 
 ## Rationale
 
-Top-level AST nodes preserve semantic declarations without splitting functions or classes. Greedy
+Cuts between AST nodes keep declarations whole as long as they fit into a chunk. Greedy
 packing avoids the tiny-chunk overhead of one embedding per node, while tokenizer-aware fallback keeps
-inputs inside both active model contracts. Best-effort diagnostics make malformed or unchunkable
-source visible without losing the rest of the index. Reusing the extension registry keeps parser
+inputs inside both active model contracts. Diagnostics name skipped leaves and files that were split
+along lines, without losing the rest of the index. A syntax error inside an otherwise usable tree is
+not reported, because it only makes the cut positions around it less precise. Reusing the extension registry keeps parser
 selection in one place.
 
 ## Consequences

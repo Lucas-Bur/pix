@@ -137,14 +137,11 @@ export interface ChunkingOptions {
 export class Chunker extends Context.Service<
   Chunker,
   {
-    /**
-     * Chunk raw text with a logical file path. Production callers provide actual tokenizer counts;
-     * callers without options receive structural chunks for corpus preparation and unit tests.
-     */
+    /** Split text into chunks within the token limit. The file path selects the parser. */
     readonly chunkText: (
       text: string,
       file: string,
-      options?: ChunkingOptions,
+      options: ChunkingOptions,
     ) => Effect.Effect<readonly Chunk[], ModelLoadError | InferenceError | TokenLimitError>
   }
 >()("Chunker") {}

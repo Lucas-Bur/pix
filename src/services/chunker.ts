@@ -23,6 +23,8 @@ class AstChunkingError extends Data.TaggedError("AstChunkingError")<{
 interface Range {
   readonly start: number
   readonly end: number
+  /** Never join this range with the one before it. */
+  readonly startsChunk?: boolean
 }
 
 type ChunkingError = ModelLoadError | InferenceError | TokenLimitError
@@ -51,34 +53,50 @@ const lineIndexAtOffset = (offsets: readonly number[], offset: number): number =
   return result
 }
 
+/** The range without the blank lines before its text and the whitespace after it. */
+const trimRange = (source: string, { start, end }: Range): Range => {
+  const text = source.slice(start, end)
+  return {
+    start: start + (/^\s*\n/u.exec(text)?.[0].length ?? 0),
+    end: start + text.trimEnd().length,
+  }
+}
+
+const hasText = (source: string, { start, end }: Range): boolean =>
+  /\S/u.test(source.slice(start, end))
+
+/** Chunk for the trimmed range. */
 const rangeChunk = (
   file: string,
   source: string,
-  start: number,
-  end: number,
-  baseOffset: number,
-  baseLine: number,
+  range: Range,
   lineStarts: readonly number[],
   idx: number,
 ): Chunk => {
-  const text = source.slice(start, end)
-  const startLine = baseLine + lineIndexAtOffset(lineStarts, start)
-  const endLine =
-    baseLine +
-    lineIndexAtOffset(lineStarts, end) -
-    (end > start && source[end - 1] === "\n" ? 1 : 0)
+  const { start: startOffset, end: endOffset } = trimRange(source, range)
 
   return {
-    id: chunkId(file, `${baseOffset + start}:${baseOffset + end}`),
+    id: chunkId(file, `${startOffset}:${endOffset}`),
     idx,
     file,
-    startLine,
-    endLine: Math.max(startLine, endLine),
-    startOffset: baseOffset + start,
-    endOffset: baseOffset + end,
-    text,
+    startLine: 1 + lineIndexAtOffset(lineStarts, startOffset),
+    endLine: 1 + lineIndexAtOffset(lineStarts, endOffset),
+    startOffset,
+    endOffset,
+    text: source.slice(startOffset, endOffset),
   }
 }
+
+/** Build the chunks of a file. Ranges without any text are left out. */
+const rangeChunks = (
+  file: string,
+  source: string,
+  ranges: readonly Range[],
+  lineStarts: readonly number[],
+): readonly Chunk[] =>
+  ranges
+    .filter((range) => hasText(source, range))
+    .map((range, idx) => rangeChunk(file, source, range, lineStarts, idx))
 
 const buildLineRanges = (content: string): readonly Range[] => {
   if (content.length === 0) return []
@@ -93,73 +111,7 @@ const buildLineRanges = (content: string): readonly Range[] => {
   return ranges
 }
 
-const commentsAttachedTo = (
-  comments: readonly Parser.SyntaxNode[],
-  node: Parser.SyntaxNode,
-): readonly Parser.SyntaxNode[] => {
-  const lastComment = comments[comments.length - 1]
-  if (lastComment === undefined || node.startPosition.row - lastComment.endPosition.row > 1) {
-    return []
-  }
-  return comments
-}
-
-const collectAstUnits = (root: Parser.SyntaxNode): readonly (readonly Parser.SyntaxNode[])[] => {
-  const units: Parser.SyntaxNode[][] = []
-  let leadingComments: readonly Parser.SyntaxNode[] = []
-
-  for (const node of root.namedChildren) {
-    if (node.type.includes("comment")) {
-      const previous = leadingComments[leadingComments.length - 1]
-      if (previous !== undefined && node.startPosition.row - previous.endPosition.row > 1) {
-        units.push([...leadingComments])
-        leadingComments = [node]
-      } else {
-        leadingComments = [...leadingComments, node]
-      }
-      continue
-    }
-
-    const attachedComments = commentsAttachedTo(leadingComments, node)
-    if (leadingComments.length > 0 && attachedComments.length === 0) {
-      units.push([...leadingComments])
-    }
-    units.push([...attachedComments, node])
-    leadingComments = []
-  }
-
-  if (leadingComments.length > 0) units.push([...leadingComments])
-
-  return units
-}
-
-const makeAstChunk = (
-  nodes: readonly Parser.SyntaxNode[],
-  idx: number,
-  file: string,
-  content: string,
-): Chunk => {
-  const firstNode = nodes[0]!
-  const lastNode = nodes[nodes.length - 1]!
-  const startLine = firstNode.startPosition.row + 1
-  const endLine = lastNode.endPosition.row + 1
-  const startOffset = firstNode.startIndex
-  const endOffset = lastNode.endIndex
-
-  return {
-    id: chunkId(file, `${startOffset}:${endOffset}`),
-    idx,
-    file,
-    startLine,
-    endLine,
-    startOffset,
-    endOffset,
-    text: content.slice(startOffset, endOffset),
-  }
-}
-
-const safeBoundaryCharacter = (character: string): boolean =>
-  /[\s.,;:!?()[\]{}<>+\-*/=|&%]/u.test(character)
+const SAFE_BOUNDARY = /[\s.,;:!?()[\]{}<>+\-*/=|&%]/u
 
 /**
  * Largest number up to `limit` that fits, when `known` is already accepted. Takes growing steps and
@@ -203,8 +155,11 @@ const packGreedy = <T, E>(
     return groups
   })
 
-const countRange = (source: string, range: Range, options: ChunkingOptions) =>
-  options.countTokens(source.slice(range.start, range.end))
+/** Tokens of the text that a chunk for this range would store. */
+const countRange = (source: string, range: Range, options: ChunkingOptions) => {
+  const { start, end } = trimRange(source, range)
+  return options.countTokens(source.slice(start, end))
+}
 
 /** End of the longest prefix that fits and ends at a safe boundary. */
 const findLongestSafePrefix = (
@@ -220,7 +175,7 @@ const findLongestSafePrefix = (
       )
     const length = yield* largestFitting(0, end - start, fits)
     for (let boundary = start + length; boundary > start; boundary--) {
-      if (safeBoundaryCharacter(source[boundary - 1]!)) return boundary
+      if (SAFE_BOUNDARY.test(source[boundary - 1]!)) return boundary
     }
     return null
   })
@@ -229,22 +184,11 @@ const reportOversized = (
   file: string,
   source: string,
   range: Range,
-  baseOffset: number,
-  baseLine: number,
   actualTokens: number,
   options: ChunkingOptions,
   lineStarts: readonly number[],
 ): Effect.Effect<void> => {
-  const chunk = rangeChunk(
-    file,
-    source,
-    range.start,
-    range.end,
-    baseOffset,
-    baseLine,
-    lineStarts,
-    0,
-  )
+  const chunk = rangeChunk(file, source, range, lineStarts, 0)
   const error = new OversizedChunkError({
     message: `Cannot safely split ${file}:${chunk.startLine}-${chunk.endLine}; ${actualTokens} tokens exceed the limit of ${options.maxTokens}`,
     file,
@@ -270,8 +214,6 @@ const splitLongRange = (
   file: string,
   source: string,
   range: Range,
-  baseOffset: number,
-  baseLine: number,
   options: ChunkingOptions,
   lineStarts: readonly number[],
 ): Effect.Effect<readonly Range[], ChunkingError> =>
@@ -289,17 +231,12 @@ const splitLongRange = (
 
       const next = yield* findLongestSafePrefix(source, remaining, options)
       if (next === null || next <= start) {
-        yield* reportOversized(
-          file,
-          source,
-          remaining,
-          baseOffset,
-          baseLine,
-          remainingTokens,
-          options,
-          lineStarts,
-        )
-        break
+        const length = source.slice(start, range.end).search(SAFE_BOUNDARY)
+        const word = { start, end: length < 0 ? range.end : start + length + 1 }
+        const wordTokens = yield* countRange(source, word, options)
+        yield* reportOversized(file, source, word, wordTokens, options, lineStarts)
+        start = word.end
+        continue
       }
       result.push({ start, end: next })
       start = next
@@ -308,46 +245,42 @@ const splitLongRange = (
     return result
   })
 
-const astSegments = (root: Parser.SyntaxNode, length: number): readonly Range[] => {
-  let node = root
-  while (
-    node.namedChildren.length === 1 &&
-    node.namedChildren[0]!.startIndex === node.startIndex &&
-    node.namedChildren[0]!.endIndex === node.endIndex
-  ) {
-    node = node.namedChildren[0]!
-  }
+/** Part of a node: one child together with the text between it and the previous part. */
+interface NodePart {
+  readonly node: Parser.SyntaxNode
+  readonly range: Range
+}
 
-  const children = node.namedChildren.filter((child) => child.namedChildren.length > 0)
-  if (children.length === 0) return []
+/** Nodes that belong to the declaration after them. */
+const LEADING_NODE = /comment|decorator|attribute_item/u
 
-  const nodeStart = Math.max(0, node.startIndex)
-  const nodeEnd = Math.min(length, node.endIndex)
-  if (children.length === 1) {
-    const nested = astSegments(children[0]!, length)
-    if (nested.length < 2) return []
-    return nested.map((segment, index) => ({
-      start: index === 0 ? nodeStart : segment.start,
-      end: index === nested.length - 1 ? nodeEnd : segment.end,
-    }))
-  }
+/** Body of a declaration or loop. The Kotlin grammar has no field for it. */
+const bodyOf = (node: Parser.SyntaxNode): Parser.SyntaxNode | undefined =>
+  node.childForFieldName("body") ?? node.namedChildren.find(({ type }) => type.endsWith("_body"))
 
-  const segments: Range[] = []
-  let cursor = nodeStart
-  for (const child of children) {
-    const end = Math.min(length, child.endIndex)
-    if (end <= cursor) continue
-    segments.push({ start: cursor, end })
-    cursor = end
-  }
-  if (segments.length > 0 && cursor < nodeEnd) {
-    const last = segments[segments.length - 1]!
-    segments[segments.length - 1] = { start: last.start, end: nodeEnd }
-  }
-
-  return segments.length === 1 && segments[0]!.start === 0 && segments[0]!.end === length
-    ? []
-    : segments
+/**
+ * Cut a range between the children of its node that have a structure of their own. The first part
+ * takes the text before its child and the last one the rest, so the parts always cover the range. A
+ * cut goes to the end of the line unless the next child starts there.
+ */
+const partsOf = (
+  { range }: NodePart,
+  children: readonly Parser.SyntaxNode[],
+  lineStarts: readonly number[],
+): readonly NodePart[] => {
+  const nodes = children.filter(
+    ({ namedChildCount, type }) => namedChildCount > 0 && !LEADING_NODE.test(type),
+  )
+  let start = range.start
+  return nodes.map((node, index) => {
+    const next = nodes[index + 1]
+    const nextLine = lineStarts[1 + lineIndexAtOffset(lineStarts, node.endIndex)] ?? range.end
+    const end =
+      next === undefined ? range.end : nextLine <= next.startIndex ? nextLine : node.endIndex
+    const part = { node, range: { start, end } }
+    start = end
+    return part
+  })
 }
 
 const joinRanges = (ranges: readonly Range[]): Range => ({
@@ -361,7 +294,10 @@ const packRanges = (
   options: ChunkingOptions,
 ): Effect.Effect<readonly Range[], ChunkingError> =>
   packGreedy(ranges, (group) =>
-    group.every((range, index) => index === 0 || range.start === group[index - 1]!.end)
+    group.every(
+      (range, index) =>
+        index === 0 || (!range.startsChunk && range.start === group[index - 1]!.end),
+    )
       ? Effect.map(
           countRange(source, joinRanges(group), options),
           (count) => count <= options.maxTokens,
@@ -374,109 +310,54 @@ const packLines = (
   file: string,
   source: string,
   lines: readonly Range[],
-  baseOffset: number,
-  baseLine: number,
   options: ChunkingOptions,
   lineStarts: readonly number[],
 ): Effect.Effect<readonly Range[], ChunkingError> =>
   Effect.gen(function* () {
     const result: Range[] = []
     for (const range of yield* packRanges(source, lines, options)) {
-      result.push(
-        ...(yield* splitLongRange(file, source, range, baseOffset, baseLine, options, lineStarts)),
-      )
+      result.push(...(yield* splitLongRange(file, source, range, options, lineStarts)))
     }
     return result
   })
 
-const splitOversizedRange = (
+/**
+ * Split a node along its children until every part fits, and along lines where it has none. The
+ * caller joins small neighbours, but a declaration that is split starts a chunk of its own.
+ */
+const splitNode = (
   file: string,
   source: string,
-  range: Range,
-  baseOffset: number,
-  baseLine: number,
-  parser: Parser,
+  part: NodePart,
   options: ChunkingOptions,
   lineStarts: readonly number[],
-  depth = 0,
 ): Effect.Effect<readonly Range[], ChunkingError> =>
   Effect.gen(function* () {
-    const tokens = yield* countRange(source, range, options)
-    if (tokens <= options.maxTokens) return [range]
+    const { node, range } = part
+    if ((yield* countRange(source, range, options)) <= options.maxTokens) return [range]
 
-    if (depth < 32) {
-      const tree = yield* Effect.try({
-        try: () => parseTreeSitterSource(parser, source.slice(range.start, range.end)),
-        catch: (cause) => new AstChunkingError({ file, cause }),
-      }).pipe(Effect.orElseSucceed(() => null))
-      if (tree !== null && !tree.rootNode.hasError) {
-        const segments = astSegments(tree.rootNode, range.end - range.start).map((segment) => ({
-          start: range.start + segment.start,
-          end: range.start + segment.end,
-        }))
-        if (segments.length > 0) {
-          const split: Range[] = []
-          for (const segment of segments) {
-            split.push(
-              ...(yield* splitOversizedRange(
-                file,
-                source,
-                segment,
-                baseOffset,
-                baseLine,
-                parser,
-                options,
-                lineStarts,
-                depth + 1,
-              )),
-            )
-          }
-          return yield* packRanges(source, split, options)
-        }
-      }
+    // Without a cut before the body, the name and the parameters stay with the first statements.
+    const body = bodyOf(node)
+    const signatureFits =
+      body !== undefined &&
+      (yield* countRange(source, { start: range.start, end: body.startIndex }, options)) <=
+        options.maxTokens
+    const parts = partsOf(part, signatureFits ? [body] : node.namedChildren, lineStarts)
+    if (parts.length === 0) {
+      const lines = buildLineRanges(source.slice(range.start, range.end)).map((line) => ({
+        start: range.start + line.start,
+        end: range.start + line.end,
+      }))
+      return yield* packLines(file, source, lines, options, lineStarts)
     }
 
-    const lines = buildLineRanges(source.slice(range.start, range.end)).map((line) => ({
-      start: range.start + line.start,
-      end: range.start + line.end,
-    }))
-    if (lines.length > 1) {
-      return yield* packLines(file, source, lines, baseOffset, baseLine, options, lineStarts)
-    }
-
-    return yield* splitLongRange(file, source, range, baseOffset, baseLine, options, lineStarts)
-  })
-
-const splitAstChunk = (
-  parser: Parser,
-  chunk: Chunk,
-  options: ChunkingOptions,
-): Effect.Effect<readonly Chunk[], ChunkingError> =>
-  Effect.gen(function* () {
-    const range = { start: 0, end: chunk.text.length }
-    const lineStarts = lineStartOffsets(chunk.text)
-    const ranges = yield* splitOversizedRange(
-      chunk.file,
-      chunk.text,
-      range,
-      chunk.startOffset,
-      chunk.startLine,
-      parser,
-      options,
-      lineStarts,
+    const split = yield* Effect.forEach(parts, (child) =>
+      splitNode(file, source, child, options, lineStarts),
     )
-    return ranges.map((part, idx) =>
-      rangeChunk(
-        chunk.file,
-        chunk.text,
-        part.start,
-        part.end,
-        chunk.startOffset,
-        chunk.startLine,
-        lineStarts,
-        idx,
-      ),
-    )
+    const ranges = split.flat()
+    return node.childForFieldName("name") === null
+      ? ranges
+      : ranges.map((child, index) => (index === 0 ? { ...child, startsChunk: true } : child))
   })
 
 const applyLineOverlap = (
@@ -519,53 +400,18 @@ const buildTokenLineChunks = (
 ): Effect.Effect<readonly Chunk[], ChunkingError> =>
   Effect.gen(function* () {
     const lineStarts = lineStartOffsets(content)
-    const ranges = yield* packLines(
-      file,
-      content,
-      buildLineRanges(content),
-      0,
-      1,
-      options,
-      lineStarts,
-    )
+    const ranges = yield* packLines(file, content, buildLineRanges(content), options, lineStarts)
 
+    // Without text, a range would consist of its overlap and repeat the end of the previous chunk.
     const overlapped = yield* applyLineOverlap(
       content,
-      ranges,
+      ranges.filter((range) => hasText(content, range)),
       options.overlapLines,
       options,
       lineStarts,
     )
-    return overlapped.map((range, idx) =>
-      rangeChunk(file, content, range.start, range.end, 0, 1, lineStarts, idx),
-    )
+    return rangeChunks(file, content, overlapped, lineStarts)
   })
-
-const buildStructuralChunks = (
-  file: string,
-  content: string,
-  parser: Parser | null,
-): Effect.Effect<readonly Chunk[]> => {
-  const lineStarts = lineStartOffsets(content)
-  const wholeFile = (): readonly Chunk[] =>
-    content.length === 0 ? [] : [rangeChunk(file, content, 0, content.length, 0, 1, lineStarts, 0)]
-
-  return Effect.try({
-    try: () => {
-      if (parser === null) {
-        return wholeFile()
-      }
-      const tree = parseTreeSitterSource(parser, content)
-      if (tree === null || tree.rootNode.hasError) {
-        return wholeFile()
-      }
-      return collectAstUnits(tree.rootNode).map((unit, idx) =>
-        makeAstChunk(unit, idx, file, content),
-      )
-    },
-    catch: (cause) => new AstChunkingError({ file, cause }),
-  }).pipe(Effect.orElseSucceed(wholeFile))
-}
 
 const buildAstChunks = (
   parser: Parser,
@@ -589,8 +435,10 @@ const buildAstChunks = (
       ),
     )
 
-    if (tree === null || tree.rootNode.hasError) {
-      if (tree !== null && tree.rootNode.hasError) {
+    // Tree-sitter keeps the structure around a syntax error. Only without any structure it returns an
+    // error as the root.
+    if (tree === null || tree.rootNode.type === "ERROR") {
+      if (tree !== null) {
         yield* options.onDiagnostic({
           kind: "parser-fallback",
           file,
@@ -600,32 +448,12 @@ const buildAstChunks = (
       return yield* buildTokenLineChunks(file, content, options)
     }
 
-    const groups = yield* packGreedy(collectAstUnits(tree.rootNode), (units) =>
-      Effect.map(
-        options.countTokens(makeAstChunk(units.flat(), 0, file, content).text),
-        (tokens) => tokens <= options.maxTokens,
-      ),
-    )
-    const chunks: Chunk[] = []
-    for (const group of groups) {
-      const chunk = makeAstChunk(group.flat(), chunks.length, file, content)
-      chunks.push(...(yield* splitAstChunk(parser, chunk, options)))
-    }
-
-    return chunks
+    const lineStarts = lineStartOffsets(content)
+    const root = { node: tree.rootNode, range: { start: 0, end: content.length } }
+    const parts = yield* splitNode(file, content, root, options, lineStarts)
+    const ranges = yield* packRanges(content, parts, options)
+    return rangeChunks(file, content, ranges, lineStarts)
   })
-
-const buildLineChunks = (
-  file: string,
-  content: string,
-  options?: ChunkingOptions,
-): Effect.Effect<readonly Chunk[], ChunkingError> => {
-  if (options !== undefined) return buildTokenLineChunks(file, content, options)
-  const lineStarts = lineStartOffsets(content)
-  return Effect.succeed(
-    content.length === 0 ? [] : [rangeChunk(file, content, 0, content.length, 0, 1, lineStarts, 0)],
-  )
-}
 
 const buildParserlessChunks = (
   file: string,
@@ -638,7 +466,7 @@ const buildParserlessChunks = (
       file,
       message: "No AST parser is registered; token-aware line fallback used",
     })
-    return yield* buildLineChunks(file, content, options)
+    return yield* buildTokenLineChunks(file, content, options)
   })
 
 const make = Effect.gen(function* () {
@@ -650,7 +478,7 @@ const make = Effect.gen(function* () {
   const chunkText = (
     text: string,
     file: string,
-    options?: ChunkingOptions,
+    options: ChunkingOptions,
   ): Effect.Effect<readonly Chunk[], ChunkingError> =>
     chunkTextWithRegistry(text, file, registry, options)
 
@@ -662,17 +490,14 @@ export const chunkTextWithRegistry = (
   text: string,
   file: string,
   registry: ReturnType<typeof buildExtensionRegistry>,
-  options?: ChunkingOptions,
+  options: ChunkingOptions,
 ): Effect.Effect<readonly Chunk[], ChunkingError> => {
   if (text === "") return Effect.succeed([])
 
   const parser = registry[getExtension(file)]?.parser ?? null
-  if (options === undefined) return buildStructuralChunks(file, text, parser)
   if (parser === null) return buildParserlessChunks(file, text, options)
 
-  return buildAstChunks(parser, file, text, options).pipe(
-    Effect.map((chunks) => chunks.map((chunk, idx) => ({ ...chunk, idx }))),
-  )
+  return buildAstChunks(parser, file, text, options)
 }
 
 export const ChunkerBase = Layer.effect(Chunker, make)

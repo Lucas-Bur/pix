@@ -30,8 +30,9 @@ export type FileManifestEntry = typeof FileManifestEntrySchema.Type
  * change. Pix then builds existing indexes again and reuses the vectors of unchanged chunks.
  *
  * - 1: Words keep letters outside of a-z.
+ * - 2: Chunks follow the syntax tree also inside of large functions and classes.
  */
-export const INDEX_CONTENT_VERSION = 1
+export const INDEX_CONTENT_VERSION = 2
 
 /** Runtime schema for index metadata persisted in `.pix/index.db`. */
 const IndexMetaSchema = Schema.Struct({

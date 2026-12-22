@@ -75,6 +75,14 @@ test("a chunk found through a nested project appears once", () => {
   expect(mergeProjects({ query: "test" }, [response("/empty", [])])).toEqual([])
 })
 
+test("several chunks of one long line are all kept", () => {
+  const responses = [
+    response("/a", [result("data.txt", 0.9, 0.9), result("data.txt", 0.5, 0.5)]),
+    response("/b", [result("b.md", 0.1, 0.1)]),
+  ]
+  expect(mergeProjects({ query: "test", groupByFile: false }, responses)).toHaveLength(3)
+})
+
 test("a file whose best chunk differs between nested projects appears once when grouped", () => {
   const responses = [
     response("/work", [result("docs/a.md", 0.9, 0.9)]),

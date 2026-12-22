@@ -12,9 +12,10 @@ Pre-computed BM25 statistics stored as schema-validated JSON inside `.pix/index.
 
 ### Chunk
 
-A piece of source code produced by the chunker. AST-supported files start with top-level semantic
-units, which are greedily packed by composite token count. Parserless or malformed files use a
-token-aware line fallback. Stored as one metadata row in `.pix/index.db`; source text remains in the
+A piece of source code produced by the chunker. The chunks of a file cover all of its text except
+whitespace between them. In AST-supported files the syntax tree suggests where to cut, and small
+neighbours are greedily packed by composite token count. Files without a parser use a token-aware line
+fallback. Stored as one metadata row in `.pix/index.db`; source text remains in the
 source file and is loaded only for selected query results. The effective per-chunk limit is the
 optional configured `chunkTokens` cap constrained by the active Dense and Sparse `maxInputTokens`.
 `overlapLines` applies only to parserless fallback chunks. Chunk IDs use the exact source range.
@@ -619,12 +620,15 @@ Domain error type for content extraction failures. Tagged variants: `Unsupported
 ### Chunker
 
 `chunkText(text, file, options)` resolves the file extension through the shared extension registry.
-TypeScript, JavaScript, TSX, JSX, Python, and Rust use tree-sitter top-level AST units and greedily
-pack adjacent units under the composite Dense/Sparse tokenizer count. Oversized units recurse through
-AST children, ignoring atomic leaf nodes as split points and retaining outer syntax around nested
-structural children, then lines, then safe lexical boundaries. Parserless extensions and malformed ASTs
-use the token-aware line fallback; only an unsplittable leaf is skipped. Parser and skip events are
-reported as persisted `IndexDiagnostic` entries instead of aborting the complete refresh.
+For TypeScript, JavaScript, TSX, JSX, Python, Rust, Java, Kotlin, and Go, the tree-sitter syntax tree
+suggests cut positions, also when it contains syntax errors. The chunks partition the file: a range
+over the composite Dense/Sparse token limit is cut between AST children that have a structure of their
+own, then between lines, then at safe lexical boundaries, and small neighbours are greedily packed
+again. A signature that fits into a chunk stays with the first statements of its body, and a named
+declaration that has to be split starts a new chunk. Parserless extensions and files in which the
+parser finds no structure use the token-aware line fallback; only an unsplittable leaf is skipped.
+Parser and skip events are reported as persisted `IndexDiagnostic` entries instead of aborting the
+complete refresh.
 
 ### Scanner
 
