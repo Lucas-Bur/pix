@@ -45,15 +45,6 @@ const IdentifierIndexSchema = Schema.Struct({
   split: Schema.Record(Schema.String, Schema.Array(Schema.Finite)),
 })
 
-const SparseVectorSchema = Schema.Struct({
-  terms: Schema.Array(
-    Schema.Struct({
-      tokenId: Schema.Int,
-      weight: Schema.Finite,
-    }),
-  ),
-})
-
 /** Persisted singleton describing the active index snapshot. */
 export class IndexMetaRow extends Model.Class<IndexMetaRow>("IndexMetaRow")({
   id: Schema.Finite,
@@ -146,27 +137,4 @@ export class RetrievalIndexesRow extends Model.Class<RetrievalIndexesRow>("Retri
   id: Schema.Finite,
   bm25Index: Schema.fromJsonString(Bm25IndexSchema),
   identifierIndex: Schema.fromJsonString(IdentifierIndexSchema),
-}) {}
-
-/** Historical content-addressed embedding retained outside the active snapshot. */
-export class EmbeddingCacheRow extends Model.Class<EmbeddingCacheRow>("EmbeddingCacheRow")({
-  contentHash: Schema.String,
-  model: Schema.String,
-  dims: Schema.Finite,
-  dtype: EmbeddingDtypeSchema,
-  embedding: Float32ArrayFromBlob,
-}) {}
-
-/** Historical content-addressed Sparse vector retained outside the active snapshot. */
-export class SparseEmbeddingCacheRow extends Model.Class<SparseEmbeddingCacheRow>(
-  "SparseEmbeddingCacheRow",
-)({
-  contentHash: Schema.String,
-  model: Schema.String,
-  modelRevision: Schema.String,
-  tokenizer: Schema.String,
-  tokenizerRevision: Schema.String,
-  idfRevision: Schema.String,
-  idfContentHash: Schema.String,
-  vector: Schema.fromJsonString(SparseVectorSchema),
 }) {}

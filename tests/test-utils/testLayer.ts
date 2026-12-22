@@ -27,12 +27,11 @@ import {
   Scanner,
   SparseEmbedder,
   type Bm25Index,
-  type CachedEmbedding,
-  type CachedSparseEmbedding,
 } from "../../src/domain/ports.js"
 import { ChunkerBase } from "../../src/services/chunker.js"
 import { ConfigStoreLive } from "../../src/services/config-store.js"
 import { ContentExtractorLive } from "../../src/services/content-extractor.js"
+import { embeddingCacheLayer } from "../../src/services/embedding-cache.js"
 import { IdentifierExtractorLive } from "../../src/services/identifier-extractor.js"
 import { LlamaRerankerLive } from "../../src/services/llama-reranker.js"
 import { ModelRegistryLive } from "../../src/services/models.js"
@@ -49,8 +48,6 @@ export interface TestIndexSeed {
   readonly bm25Index: Bm25Index
   readonly identifierIndex?: IdentifierIndexMaps
   readonly files?: readonly FileManifestEntry[]
-  readonly embeddingCache?: readonly CachedEmbedding[]
-  readonly sparseEmbeddingCache?: readonly CachedSparseEmbedding[]
   readonly dims?: number
   readonly dtype?: EmbeddingDtype
 }
@@ -72,6 +69,8 @@ export interface TestLayerOptions {
   readonly displayLayer?: Layer.Layer<Display>
   readonly deviceDetectionLayer?: Layer.Layer<DeviceDetection>
   readonly cleanStore?: boolean
+  /** Database of the shared embedding cache. Defaults to a private one in memory. */
+  readonly embeddingCache?: string | null
   readonly indexSeed?: TestIndexSeed
 }
 
@@ -115,7 +114,8 @@ export const defaultEmbedderLayer = Layer.succeed(Embedder, {
     }),
 })
 
-const defaultSparseEmbedderLayer = Layer.succeed(SparseEmbedder, {
+/** Empty-vector Sparse embedder used when a test does not need real inference. */
+export const defaultSparseEmbedderLayer = Layer.succeed(SparseEmbedder, {
   contract: TEST_SPARSE_CONTRACT,
   limits: {
     model: TEST_SPARSE_CONTRACT.model,
@@ -169,6 +169,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     displayLayer,
     deviceDetectionLayer,
     cleanStore,
+    embeddingCache = ":memory:",
     indexSeed,
   } = opts
 
@@ -192,6 +193,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     sparseEmbedderLayer ?? defaultSparseEmbedderLayer,
     LlamaRerankerLive,
     configuredIndexStore,
+    embeddingCacheLayer(embeddingCache),
     queryAliasStoreLayer ?? QueryAliasStoreLive,
     ContentExtractorLive,
     identifierExtractorLayer ?? IdentifierExtractorLive,
@@ -237,8 +239,6 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
                 dims: indexSeed.dims ?? 384,
                 dtype: indexSeed.dtype ?? "fp32",
                 chunkTokens: 512,
-                embeddingCache: indexSeed.embeddingCache ?? [],
-                sparseEmbeddingCache: indexSeed.sparseEmbeddingCache ?? [],
                 sparseContract: TEST_SPARSE_CONTRACT,
                 sparseIdf: [],
                 diagnostics: [],

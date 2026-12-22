@@ -508,10 +508,6 @@ export interface PersistIndexInput<E = never> {
   readonly dtype: EmbeddingDtype
   /** Resolved composite token limit used to create the persisted chunks. */
   readonly chunkTokens: number
-  /** Historical embeddings not already present in the active vectors file. */
-  readonly embeddingCache: readonly CachedEmbedding[]
-  /** Historical sparse vectors not already present in the active postings. */
-  readonly sparseEmbeddingCache: readonly CachedSparseEmbedding[]
   /** Versioned sparse contract committed atomically with all sparse postings. */
   readonly sparseContract: SparseContract
   /** Static query-IDF table paired with the sparse contract. */
@@ -520,20 +516,6 @@ export interface PersistIndexInput<E = never> {
   readonly diagnostics?: readonly IndexDiagnostic[]
   /** Devices to record, read after `chunks` is drained because models may load during the stream. */
   readonly devices?: Effect.Effect<IndexDevices>
-}
-
-/** Decoded embedding retained across index runs by content and embedding contract. */
-export interface CachedEmbedding {
-  readonly contentHash: string
-  readonly model: string
-  readonly embedding: Embedding
-}
-
-/** Decoded sparse vector retained across index runs by content and sparse contract. */
-export interface CachedSparseEmbedding {
-  readonly contentHash: string
-  readonly contract: SparseContract
-  readonly vector: SparseVector
 }
 
 /** Contracts and file observations from a single committed index. */
@@ -567,6 +549,22 @@ export interface SourceContent {
   readonly contextAfter: string | null
 }
 
+/**
+ * Port for the embeddings shared by all projects of a user. The cache only saves time: `load` and
+ * `save` never fail, and a missing or locked cache behaves like an empty one.
+ */
+export class EmbeddingCache extends Context.Service<
+  EmbeddingCache,
+  {
+    /** Find encoded vectors by the keys from `lib/embedding-cache.ts`. Unknown keys are left out. */
+    readonly load: (keys: readonly string[]) => Effect.Effect<ReadonlyMap<string, Uint8Array>>
+    /** Add encoded vectors. Existing keys keep their vector. */
+    readonly save: (entries: readonly (readonly [string, Uint8Array])[]) => Effect.Effect<void>
+    /** Remove all entries of all projects. Returns whether there was anything to remove. */
+    readonly clear: Effect.Effect<boolean, StoreError>
+  }
+>()("EmbeddingCache") {}
+
 /** Port for persisting chunks and embeddings and querying the index. */
 export class IndexStore extends Context.Service<
   IndexStore,
@@ -593,12 +591,6 @@ export class IndexStore extends Context.Service<
     ) => Effect.Effect<readonly RankedChunk[], StoreError | NoIndexError>
     /** Load and verify source text for one selected chunk. */
     readonly loadSource: (request: SourceRequest) => Effect.Effect<SourceContent, StoreError>
-    /** Load all valid content-addressed embeddings. Missing cache returns an empty list. */
-    readonly loadEmbeddingCache: Effect.Effect<readonly CachedEmbedding[], StoreError>
-    /** Load all valid content-addressed sparse vectors. Missing cache returns an empty list. */
-    readonly loadSparseEmbeddingCache: Effect.Effect<readonly CachedSparseEmbedding[], StoreError>
-    /** Remove both optional embedding caches without touching the committed index. */
-    readonly clearEmbeddingCache: Effect.Effect<boolean, StoreError | DiskFullError>
     /** Return status from the same commit when its manifest matches the scan. */
     readonly getFreshStatus: (
       matches: (manifest: IndexManifest) => boolean,

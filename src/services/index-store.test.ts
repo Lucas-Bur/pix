@@ -52,10 +52,6 @@ const makeDeterministicEmbedding = (seed: number) => {
 const storeFixture = (
   chunks: ReturnType<typeof makeChunk>[],
   embeddings: ReturnType<typeof makeEmbedding>[],
-  embeddingCache: Parameters<IndexStore["Service"]["persistIndex"]>[0]["embeddingCache"] = [],
-  sparseEmbeddingCache: Parameters<
-    IndexStore["Service"]["persistIndex"]
-  >[0]["sparseEmbeddingCache"] = [],
   diagnostics: Parameters<IndexStore["Service"]["persistIndex"]>[0]["diagnostics"] = [],
 ) =>
   Effect.gen(function* () {
@@ -71,8 +67,6 @@ const storeFixture = (
       dims: 384,
       dtype: "fp32",
       chunkTokens: 512,
-      embeddingCache,
-      sparseEmbeddingCache,
       sparseContract: TEST_SPARSE_CONTRACT,
       sparseIdf: [],
       diagnostics,
@@ -121,7 +115,7 @@ it.effect("IndexStore round-trips index diagnostics and chunking metadata", () =
         message: "AST parser failed",
       },
     ] as const
-    const store = yield* storeFixture([makeChunk()], [makeEmbedding()], [], [], diagnostics)
+    const store = yield* storeFixture([makeChunk()], [makeEmbedding()], diagnostics)
 
     expect((yield* store.getStatus).diagnostics).toEqual(diagnostics)
     const snapshot = yield* store.loadIndexSnapshot
@@ -150,36 +144,6 @@ it.effect("IndexStore enables SQLite foreign-key enforcement", () =>
     const rows = yield* sql<{ readonly foreignKeys: number }>`PRAGMA foreign_keys`
 
     expect(rows[0]?.foreignKeys).toBe(1)
-  }).pipe(Effect.provide(isLayer), Effect.scoped),
-)
-
-it.effect("IndexStore.clearEmbeddingCache removes persisted embeddings", () =>
-  Effect.gen(function* () {
-    const cached = makeEmbedding(0.25)
-    const store = yield* storeFixture(
-      [makeChunk()],
-      [makeEmbedding()],
-      [{ contentHash: "cached", model: "test-model", embedding: cached }],
-      [
-        {
-          contentHash: "cached-sparse",
-          contract: TEST_SPARSE_CONTRACT,
-          vector: { terms: [{ tokenId: 7, weight: 2 }] },
-        },
-      ],
-    )
-    expect(yield* store.loadEmbeddingCache).toHaveLength(1)
-    expect(yield* store.loadSparseEmbeddingCache).toEqual([
-      {
-        contentHash: "cached-sparse",
-        contract: TEST_SPARSE_CONTRACT,
-        vector: { terms: [{ tokenId: 7, weight: 2 }] },
-      },
-    ])
-
-    expect(yield* store.clearEmbeddingCache).toBe(true)
-    expect(yield* store.loadEmbeddingCache).toHaveLength(0)
-    expect(yield* store.loadSparseEmbeddingCache).toHaveLength(0)
   }).pipe(Effect.provide(isLayer), Effect.scoped),
 )
 
@@ -212,29 +176,6 @@ it.effect("IndexStore.reset deletes index files when they exist", () =>
     expect(result.deletedVectors).toBe(true)
     expect(result.freedBytes).toBeGreaterThan(0)
   }).pipe(Effect.provide(isLayer), Effect.scoped),
-)
-
-it.effect("IndexStore.reset preserves the historical embedding cache", () =>
-  Effect.gen(function* () {
-    const cached = makeEmbedding(0.25)
-    const store = yield* storeFixture(
-      [makeChunk()],
-      [makeEmbedding()],
-      [{ contentHash: "cached", model: "test-model", embedding: cached }],
-      [
-        {
-          contentHash: "cached-sparse",
-          contract: TEST_SPARSE_CONTRACT,
-          vector: { terms: [{ tokenId: 7, weight: 2 }] },
-        },
-      ],
-    )
-    yield* store.reset
-
-    expect(yield* store.loadEmbeddingCache).toHaveLength(1)
-    expect(yield* store.loadSparseEmbeddingCache).toHaveLength(1)
-    expect((yield* store.getStatus).chunks).toBe(0)
-  }).pipe(Effect.provide(indexStoreLayer()), Effect.scoped),
 )
 
 it.effect("IndexStore.persistIndex works when .pix directory already exists", () =>
@@ -365,8 +306,6 @@ it.effect("IndexStore.searchSparse executes exact IDF-weighted inner product in 
       dims: 384,
       dtype: "fp32",
       chunkTokens: 512,
-      embeddingCache: [],
-      sparseEmbeddingCache: [],
       sparseContract: TEST_SPARSE_CONTRACT,
       sparseIdf: [{ tokenId: 7, weight: 3 }],
     })
@@ -396,8 +335,6 @@ it.effect("IndexStore.persistIndex replaces sparse postings without stale terms"
         dims: 384,
         dtype: "fp32" as const,
         chunkTokens: 512,
-        embeddingCache: [],
-        sparseEmbeddingCache: [],
         sparseContract: TEST_SPARSE_CONTRACT,
         sparseIdf: [
           { tokenId: 7, weight: 1 },
@@ -555,8 +492,6 @@ it.effect("IndexStore.persistIndex rolls back when the stream fails mid-write", 
         dims: 384,
         dtype: "fp32",
         chunkTokens: 512,
-        embeddingCache: [],
-        sparseEmbeddingCache: [],
         sparseContract: TEST_SPARSE_CONTRACT,
         sparseIdf: [],
       }),

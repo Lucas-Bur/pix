@@ -3,6 +3,7 @@ import { Layer } from "effect"
 
 import { ChunkerLive } from "../services/chunker.js"
 import { ContentExtractorLive } from "../services/content-extractor.js"
+import { EmbeddingCacheLive } from "../services/embedding-cache.js"
 import { IdentifierExtractorLive } from "../services/identifier-extractor.js"
 import { LlamaRerankerLive } from "../services/llama-reranker.js"
 import { ScannerLive } from "../services/scanner.js"
@@ -12,11 +13,12 @@ import { IndexStoreLayer } from "./index-store-layer.js"
 
 /**
  * Full infrastructure layer for the index command. Provides: Scanner, ContentExtractor, Chunker,
- * Embedder, IndexStore, IdentifierExtractor, ConfigStore, ModelRegistry, DeviceDetection,
- * FileSystem (via NodeServices)
+ * Embedder, IndexStore, EmbeddingCache, IdentifierExtractor, ConfigStore, ModelRegistry,
+ * DeviceDetection, FileSystem (via NodeServices)
  */
 export const FullInfraLayer = Layer.mergeAll(
   IndexStoreLayer,
+  EmbeddingCacheLive,
   EmbedderLayer,
   LlamaRerankerLive,
   SparseEmbedderLive.pipe(Layer.provide(NodeServices.layer)),

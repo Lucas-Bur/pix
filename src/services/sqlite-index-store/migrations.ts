@@ -9,6 +9,7 @@ import indexDiagnostics from "./migrations/004-index-diagnostics.js"
 import indexChunkTokens from "./migrations/005-index-chunk-tokens.js"
 import indexDevices from "./migrations/006-index-devices.js"
 import relativePaths from "./migrations/007-relative-paths.js"
+import sharedEmbeddingCache from "./migrations/008-shared-embedding-cache.js"
 
 const migrations = {
   "001_initial_index": initialIndex,
@@ -18,6 +19,7 @@ const migrations = {
   "005_index_chunk_tokens": indexChunkTokens,
   "006_index_devices": indexDevices,
   "007_relative_paths": relativePaths,
+  "008_shared_embedding_cache": sharedEmbeddingCache,
 } as const
 
 const loader: Migrator.Loader<FileSystem.FileSystem> = SqliteMigrator.fromRecord(migrations)

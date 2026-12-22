@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. ADR-0027 replaces the per-project embedding cache.
 
 ## Context
 

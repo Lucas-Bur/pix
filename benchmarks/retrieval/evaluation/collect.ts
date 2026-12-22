@@ -166,8 +166,6 @@ export const persistBenchmarkCorpus = (
       dims,
       dtype,
       chunkTokens,
-      embeddingCache: [],
-      sparseEmbeddingCache: [],
       sparseContract,
       sparseIdf,
     })

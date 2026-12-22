@@ -46,5 +46,5 @@ Of the remaining 0.5 s, Node.js and the pix modules take most of the time.
 - If the background process is killed with SIGKILL, its llama-server processes stay behind. The same
   happened before to a killed CLI or MCP process, and MCP hosts killing pix no longer cause it.
 - An MCP process does not reconnect after `pix server stop`. It has to be restarted.
-- Project registry, shared embedding cache, and the overlay for worktrees from #209 stay open. They
-  do not depend on this process.
+- Project registry and the overlay for worktrees from #209 stay open. They do not depend on this
+  process.
