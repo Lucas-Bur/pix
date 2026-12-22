@@ -2,6 +2,8 @@ import { Schema } from "effect"
 
 import { EmbeddingDtypeSchema } from "./dtype.js"
 import {
+  LLAMA_SPARSE_DOCUMENT_MODEL,
+  LLAMA_SPARSE_DOCUMENT_REVISION,
   SPARSE_DOCUMENT_MODEL,
   SPARSE_DOCUMENT_REVISION,
   SPARSE_IDF_CONTENT_HASH,
@@ -168,3 +170,18 @@ export const DEFAULT_CONFIG: Config = {
     turboQuantThreshold: 50_000,
   },
 }
+
+/** Document encoder settings per Sparse runtime. Both share tokenizer and query weights. */
+export const SPARSE_ENCODERS = {
+  onnx: {
+    model: DEFAULT_CONFIG.sparseEmbedder.model,
+    modelRevision: DEFAULT_CONFIG.sparseEmbedder.modelRevision,
+    batchSize: DEFAULT_CONFIG.sparseEmbedder.batchSize,
+  },
+  "llama.cpp": {
+    model: LLAMA_SPARSE_DOCUMENT_MODEL,
+    modelRevision: LLAMA_SPARSE_DOCUMENT_REVISION,
+    // The adapter sends the chunks of a batch as concurrent requests.
+    batchSize: 8,
+  },
+} satisfies Record<string, Partial<Config["sparseEmbedder"]>>

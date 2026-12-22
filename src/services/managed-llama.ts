@@ -1,8 +1,9 @@
 import { execFile, spawn } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
-import { access, mkdir, rename, rm } from "node:fs/promises"
+import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:net"
+import { availableParallelism } from "node:os"
 import { delimiter, join, resolve } from "node:path"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
@@ -13,6 +14,7 @@ import { Effect, Redacted } from "effect"
 
 import type { ChannelDevice } from "../domain/device.js"
 import { ModelLoadError } from "../domain/errors.js"
+import { LLAMA_SPARSE_DOCUMENT_MODEL, LLAMA_SPARSE_DOCUMENT_REVISION } from "../domain/sparse.js"
 
 const release = "b13559"
 const archiveHashes = {
@@ -21,7 +23,26 @@ const archiveHashes = {
 }
 const hf = "https://huggingface.co/"
 
-const artifacts = {
+/** One GGUF file pix can serve, downloaded directly or converted from a pinned checkpoint. */
+interface Artifact {
+  readonly name: string
+  readonly source: string
+  /** SHA-256 of the downloaded source. */
+  readonly hash: string
+  readonly pooling: "last" | "mean" | "rank" | "none"
+  /** Parallel sequence slots; the context window is split between them. */
+  readonly slots?: number
+  /** Set when `source` is a safetensors checkpoint that pix converts locally. */
+  readonly checkpoint?: {
+    readonly name: string
+    /** SHA-256 of the converted GGUF. The conversion is deterministic. */
+    readonly convertedHash: string
+    readonly layers: number
+    readonly heads: number
+  }
+}
+
+const artifacts: Readonly<Record<string, Artifact>> = {
   "f2llm-v2-80m": {
     name: "f2llm-v2-80m-mrad-q8_0.gguf",
     source:
@@ -56,10 +77,21 @@ const artifacts = {
     hash: "e186a244ed455b4ab66ec64339ce7427a6ae13f5c0b5e544de96e50f0f8b3673",
     pooling: "rank",
   },
-} as const
-
-const modelArtifact = (model: string) =>
-  Object.entries(artifacts).find(([name]) => name === model)?.[1]
+  [LLAMA_SPARSE_DOCUMENT_MODEL]: {
+    name: "opensearch-sparse-doc-v2-mini-f32.gguf",
+    source: `${LLAMA_SPARSE_DOCUMENT_MODEL}/resolve/${LLAMA_SPARSE_DOCUMENT_REVISION}/model.safetensors`,
+    hash: "d90a4233e0ca352cf73d6c3adf3c41fac7fee9a49ccd9ee3e806a86c1e05368a",
+    pooling: "none",
+    // The JSON response takes longer than the inference, so parallel requests triple the throughput.
+    slots: 4,
+    checkpoint: {
+      name: "opensearch-sparse-doc-v2-mini.safetensors",
+      convertedHash: "4b65430031a00c7c9e2a7a833e32d7d8b997d8f612bff78f75c8f7287d0f978c",
+      layers: 6,
+      heads: 12,
+    },
+  },
+}
 
 const exists = (path: string) =>
   access(path).then(
@@ -89,6 +121,28 @@ const ensureDownload = async (path: string, url: string, hash: string, signal: A
   } finally {
     await rm(temporary, { force: true })
   }
+}
+
+/** Download the model, converting a checkpoint once, and return the paths of both files. */
+const ensureModel = async (root: string, artifact: Artifact, signal: AbortSignal) => {
+  const file = join(root, artifact.name)
+  const { checkpoint } = artifact
+  const source = checkpoint ? join(root, checkpoint.name) : file
+  await ensureDownload(source, hf + artifact.source, artifact.hash, signal)
+  if (checkpoint && !(await exists(file))) {
+    const { maskedLanguageModelToGguf, readSafetensors } =
+      await import("../lib/sparse/masked-lm-gguf.js")
+    const gguf = maskedLanguageModelToGguf(readSafetensors(await readFile(source)), checkpoint)
+    const temporary = `${file}.${randomUUID()}.part`
+    try {
+      await writeFile(temporary, gguf, { signal })
+      await rename(temporary, file)
+    } finally {
+      await rm(temporary, { force: true })
+    }
+  }
+  if (checkpoint) await verifyFile(file, checkpoint.convertedHash, signal)
+  return { file, source }
 }
 
 const findBinary = async (root: string, signal: AbortSignal) => {
@@ -154,28 +208,27 @@ export const startManagedLlama = (model: string, useCpu = false) =>
         message: `Could not start ${model}: ${cause instanceof Error ? cause.message : String(cause)}`,
         cause,
       })
-    const artifact = modelArtifact(model)
+    const artifact = artifacts[model]
     if (!artifact) return yield* fail("No managed GGUF preset exists for this model")
 
-    const { binary, file, port } = yield* Effect.tryPromise({
+    const { binary, file, source, port } = yield* Effect.tryPromise({
       try: async (signal) => {
         const root = resolve(".pix")
         await mkdir(root, { recursive: true })
         const binary = await findBinary(root, signal)
-        const file = join(root, artifact.name)
-        await ensureDownload(file, hf + artifact.source, artifact.hash, signal)
-        return { binary, file, port: await localPort() }
+        const { file, source } = await ensureModel(root, artifact, signal)
+        return { binary, file, source, port: await localPort() }
       },
       catch: fail,
     })
-    // One sequence slot serves one batch at a time. The model still uses GPU offload and CPU threads.
+    // One sequence slot serves one batch at a time unless the artifact asks for more.
     // Keep individual inputs within a single microbatch, including encoder attention and pooling.
     const context = artifact.pooling === "rank" ? "8192" : "2048"
     const baseUrl = `http://127.0.0.1:${port}`
     const apiKey = Redacted.make(randomUUID())
     const server = yield* Effect.acquireRelease(
       Effect.sync(() => {
-        const process = spawn(
+        const child = spawn(
           binary,
           [
             "-m",
@@ -190,7 +243,7 @@ export const startManagedLlama = (model: string, useCpu = false) =>
             "--pooling",
             artifact.pooling,
             "--parallel",
-            "1",
+            String(artifact.slots ?? 1),
             "-c",
             context,
             "-b",
@@ -199,6 +252,11 @@ export const startManagedLlama = (model: string, useCpu = false) =>
             context,
             "-ngl",
             useCpu ? "0" : "99",
+            // One thread per core stalls as soon as another program needs a core, because llama.cpp
+            // waits for its slowest thread at every step.
+            ...(process.env.LLAMA_ARG_THREADS
+              ? []
+              : ["--threads", String(Math.ceil(availableParallelism() / 2))]),
             "--api-key",
             Redacted.value(apiKey),
             // The device lines read below are only printed from this level on.
@@ -210,17 +268,17 @@ export const startManagedLlama = (model: string, useCpu = false) =>
         let error = ""
         let backend: string | undefined
         let offloaded = false
-        process.on("error", (cause) => {
+        child.on("error", (cause) => {
           error = cause.message
         })
-        process.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
+        child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
           error += chunk
           backend ??= /using device ([A-Za-z]+)/.exec(error)?.[1]
           offloaded ||= /offloaded [1-9]\d*\/\d+ layers to GPU/.test(error)
           error = error.slice(-1600)
         })
         return {
-          process,
+          process: child,
           detail: () => error.trim(),
           device: (): ChannelDevice => {
             if (backend && offloaded) return { device: backend.toLowerCase(), fallbacks: [] }
@@ -257,5 +315,5 @@ export const startManagedLlama = (model: string, useCpu = false) =>
       },
       catch: fail,
     })
-    return { url: baseUrl, apiKey, device: server.device() }
+    return { url: baseUrl, apiKey, device: server.device(), source }
   })

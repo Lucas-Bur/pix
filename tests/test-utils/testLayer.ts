@@ -80,7 +80,8 @@ const defaultScannerLayer = Layer.succeed(Scanner, {
     Effect.succeed({ files: [], skipped: [] }),
 })
 
-const defaultEmbedderLayer = Layer.succeed(Embedder, {
+/** Zero-vector Dense embedder used when a test does not need real inference. */
+export const defaultEmbedderLayer = Layer.succeed(Embedder, {
   limits: {
     model: "Xenova/all-MiniLM-L6-v2",
     hardTokenLimit: 512,

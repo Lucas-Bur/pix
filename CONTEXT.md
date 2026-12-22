@@ -38,9 +38,9 @@ Model cache lives in `.pix/cache/` (or `%LOCALAPPDATA%\pix\transformers-cache` f
 
 An optional `embedder.llamaServer` config selects the system llama-server through the same Dense port.
 The server provides pooled vectors and token counts. The deployment config supplies the GGUF
-artifact identity, dimensions, and token limit. Learned Sparse continues to use its own encoder.
+artifact identity, dimensions, and token limit.
 
-`pix config setup` writes project settings for Dense selection and the optional rank-pooling
+`pix config setup` writes project settings for Dense selection, the Sparse runtime, and the optional rank-pooling
 reranker. The CLI and MCP share this project ConfigStore. A running MCP process binds its Dense
 embedder at startup and reads reranking settings on each query through the same query use case.
 
@@ -50,11 +50,16 @@ Content-addressed reuse for Dense and learned Sparse embeddings displaced from t
 
 ### Sparse Embedder
 
-The learned lexical-semantic encoder is required. It uses the pinned OpenSearch v3 Distill document ONNX export.
-Documents produce variable `(token_id, weight)` vectors through attended max pooling and
+The learned lexical-semantic encoder is required. `SPARSE_MODEL_REGISTRY` names the runtime of each
+pinned document model. The default is the OpenSearch v3 Distill ONNX export. Its documents produce variable `(token_id, weight)` vectors through attended max pooling and
 `log1p(log1p(relu(value)))`. Queries run only the paired tokenizer; SQLite applies the persisted static
 IDF table. Model artifacts live in `.pix/cache/` (or the Windows OneDrive-safe local cache). Default document batch size is 2 because logits scale
 with batch size × sequence length × the 30,522-token vocabulary. See ADR-0020.
+
+`pix config --sparse llama.cpp` selects OpenSearch v2 Mini instead. Pix downloads its safetensors
+checkpoint, folds the prediction head into one more BERT layer (`src/lib/sparse/masked-lm-gguf.ts`), and
+serves the GGUF from an unmodified llama-server. The adapter weighs only the tokens that occur in the
+chunk with `log1p(relu(value))`. Tokenizer and IDF table are the same for both models. See ADR-0024.
 
 ### ModelRegistry
 

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto"
 
 import { NodePath } from "@effect/platform-node"
 import { AutoConfig, AutoModelForMaskedLM, AutoTokenizer, env } from "@huggingface/transformers"
-import { Effect, FileSystem, Layer, Path, Ref, Schema } from "effect"
+import { Effect, FileSystem, Layer, Path, Ref, Schema, Scope } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 
 import { DEFAULT_CONFIG } from "../domain/config.js"
@@ -37,6 +37,11 @@ type SparseTokenizer = Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>>
 
 /** Loaded masked-language-model type inferred from Transformers.js. */
 type SparseDocumentModel = Awaited<ReturnType<typeof AutoModelForMaskedLM.from_pretrained>>
+
+/** Loaded document encoder for texts whose token count was already checked. */
+type DocumentEncoder = (
+  texts: readonly string[],
+) => Effect.Effect<readonly SparseVector[], InferenceError>
 
 /** Tokenizer resources shared by document and query encoding. */
 interface QueryRuntime {
@@ -140,7 +145,39 @@ const loadDocumentModel = (
     Effect.mapError(asModelLoadError(model, `Failed to load sparse document model "${model}"`)),
   )
 
+const onnxEncoder =
+  (model: SparseDocumentModel, { tokenizer, specialTokenIds }: QueryRuntime): DocumentEncoder =>
+  (texts) =>
+    Effect.tryPromise(() => {
+      const inputs = tokenizer([...texts], { padding: true, truncation: false })
+      return model.forward(inputs).then((output) => {
+        const logits = output.logits
+        const [logitsBatchSize, sequenceLength, vocabularySize] = logits.dims
+        if (
+          logitsBatchSize === undefined ||
+          sequenceLength === undefined ||
+          vocabularySize === undefined
+        ) {
+          throw new Error(`Unexpected sparse logits shape: ${logits.dims.join("x")}`)
+        }
+        if (logits.type !== "float32") {
+          throw new Error(`Unexpected sparse logits dtype: ${logits.type}`)
+        }
+        return poolSparseLogits(
+          logits.data as Float32Array,
+          [logitsBatchSize, sequenceLength, vocabularySize],
+          Array.from(inputs.attention_mask.data, Number),
+          specialTokenIds,
+        )
+      })
+    }).pipe(
+      Effect.mapError(
+        (cause) => new InferenceError({ message: "Sparse document inference failed", cause }),
+      ),
+    )
+
 const make = Effect.gen(function* () {
+  const scope = yield* Scope.Scope
   const path = yield* Path.Path
   const fs = yield* FileSystem.FileSystem
   const directory = yield* resolveTransformersCacheDir({ projectRoot: path.resolve() })
@@ -188,32 +225,52 @@ const make = Effect.gen(function* () {
       } satisfies QueryRuntime
     }),
   )
-  const loadConfiguredDocumentModel = (device: DeviceType) =>
-    loadDocumentModel(
-      sparse.model,
-      sparse.modelRevision,
-      sparse.queryModel,
-      sparse.queryRevision,
-      device,
-    )
-  const activeDevice = yield* Ref.make<ChannelDevice | undefined>(undefined)
-  const getDocumentModel = yield* Effect.cached(
+  const loadOnnxEncoder = (device: DeviceType) =>
     Effect.gen(function* () {
-      const { device, fallbacks, value } =
-        sparse.device === "auto"
-          ? yield* loadFirstAvailableDevice(sparse.model, "auto", loadConfiguredDocumentModel)
-          : {
-              device: sparse.device,
-              fallbacks: [],
-              value: yield* loadConfiguredDocumentModel(sparse.device),
-            }
-      yield* Ref.set(activeDevice, { device, fallbacks })
-      return value
+      const model = yield* loadDocumentModel(
+        sparse.model,
+        sparse.modelRevision,
+        sparse.queryModel,
+        sparse.queryRevision,
+        device,
+      )
+      return onnxEncoder(model, yield* getQueryRuntime)
+    })
+  const loadLlamaEncoder = (useCpu: boolean) =>
+    Effect.gen(function* () {
+      const { startLlamaSparseEncoder } = yield* Effect.promise(
+        () => import("./llama-sparse-encoder.js"),
+      )
+      const { tokenizer, specialTokenIds } = yield* getQueryRuntime
+      const tokenize = (text: string) =>
+        Array.from(tokenizer(text, { truncation: false }).input_ids.data, Number)
+      return yield* startLlamaSparseEncoder(sparse.model, { tokenize, specialTokenIds }, useCpu)
+    }).pipe(Effect.provideService(Scope.Scope, scope))
+
+  const activeDevice = yield* Ref.make<ChannelDevice | undefined>(undefined)
+  const loadConfiguredEncoder = Effect.gen(function* () {
+    if (modelInfo.runtime === "llama.cpp") return yield* loadLlamaEncoder(sparse.device === "cpu")
+    if (sparse.device === "auto") {
+      const { device, fallbacks, value } = yield* loadFirstAvailableDevice(
+        sparse.model,
+        "auto",
+        loadOnnxEncoder,
+      )
+      return { encode: value, device: { device, fallbacks } }
+    }
+    const encode = yield* loadOnnxEncoder(sparse.device)
+    return { encode, device: { device: sparse.device, fallbacks: [] } }
+  })
+  const getEncoder = yield* Effect.cached(
+    Effect.gen(function* () {
+      const { encode, device } = yield* loadConfiguredEncoder
+      yield* Ref.set(activeDevice, device)
+      return encode
     }),
   )
 
   const makeBound = (
-    documentModel: Effect.Effect<SparseDocumentModel, ModelLoadError>,
+    encoder: Effect.Effect<DocumentEncoder, ModelLoadError>,
     batchSize: number,
   ): BoundSparseEmbedder => {
     const batch = (
@@ -230,10 +287,7 @@ const make = Effect.gen(function* () {
             scope: "batch",
           })
         }
-        const [{ tokenizer, specialTokenIds }, model] = yield* Effect.all([
-          getQueryRuntime,
-          documentModel,
-        ])
+        const [{ tokenizer }, encode] = yield* Effect.all([getQueryRuntime, encoder])
         const counts = yield* Effect.forEach(texts, (text) =>
           Effect.try({
             try: () =>
@@ -255,33 +309,7 @@ const make = Effect.gen(function* () {
             scope: "input",
           })
         }
-        return yield* Effect.tryPromise(() => {
-          const inputs = tokenizer([...texts], { padding: true, truncation: false })
-          return model.forward(inputs).then((output) => {
-            const logits = output.logits
-            const [logitsBatchSize, sequenceLength, vocabularySize] = logits.dims
-            if (
-              logitsBatchSize === undefined ||
-              sequenceLength === undefined ||
-              vocabularySize === undefined
-            ) {
-              throw new Error(`Unexpected sparse logits shape: ${logits.dims.join("x")}`)
-            }
-            if (logits.type !== "float32") {
-              throw new Error(`Unexpected sparse logits dtype: ${logits.type}`)
-            }
-            return poolSparseLogits(
-              logits.data as Float32Array,
-              [logitsBatchSize, sequenceLength, vocabularySize],
-              Array.from(inputs.attention_mask.data, Number),
-              specialTokenIds,
-            )
-          })
-        }).pipe(
-          Effect.mapError(
-            (cause) => new InferenceError({ message: "Sparse document inference failed", cause }),
-          ),
-        )
+        return yield* encode(texts)
       })
 
     const countTokens = (text: string): Effect.Effect<number, ModelLoadError | InferenceError> =>
@@ -301,17 +329,14 @@ const make = Effect.gen(function* () {
     return { limits, countTokens, batch }
   }
 
-  const bound = makeBound(getDocumentModel, sparse.batchSize)
+  const bound = makeBound(getEncoder, sparse.batchSize)
   const createForDevice = (
     cfg: SparseDeviceConfig,
   ): Effect.Effect<BoundSparseEmbedder, ModelLoadError> =>
-    loadDocumentModel(
-      sparse.model,
-      sparse.modelRevision,
-      sparse.queryModel,
-      sparse.queryRevision,
-      cfg.device,
-    ).pipe(Effect.map((model) => makeBound(Effect.succeed(model), cfg.batchSize)))
+    (modelInfo.runtime === "llama.cpp"
+      ? Effect.map(loadLlamaEncoder(cfg.device === "cpu"), ({ encode }) => encode)
+      : loadOnnxEncoder(cfg.device)
+    ).pipe(Effect.map((encode) => makeBound(Effect.succeed(encode), cfg.batchSize)))
 
   const loadStaticIdf: Effect.Effect<readonly SparseTerm[], ModelLoadError> = Effect.gen(
     function* () {
@@ -363,5 +388,5 @@ export const SparseEmbedderBase = Layer.provideMerge(
   NodePath.layer,
 )
 
-/** Transformers.js adapter for learned sparse document and static-IDF query encoding. */
+/** Transformers.js or llama.cpp adapter for learned sparse document and static-IDF query encoding. */
 export const SparseEmbedderLive = Layer.provideMerge(SparseEmbedderBase, ConfigStoreLive)
