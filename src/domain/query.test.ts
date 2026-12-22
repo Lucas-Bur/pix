@@ -37,6 +37,7 @@ test.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
   (score) => {
     expect(
       Schema.is(QueryResponseSchema)({
+        root: "/project",
         indexRefresh: {
           kind: "none",
           processedFiles: 0,

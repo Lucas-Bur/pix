@@ -32,6 +32,7 @@ import type { Identifier } from "./identifier.js"
 import type { FileManifestEntry, StoredChunk } from "./index-data.js"
 import type { ModelServerStatus } from "./model-server.js"
 import type { ModelInfo, ModelTokenLimits } from "./models.js"
+import type { RegisteredProject } from "./project.js"
 import type { QueryAlias, QueryAliasOptions } from "./query-alias.js"
 import type { ProductionProfileName } from "./retrieval.js"
 import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "./sparse.js"
@@ -737,3 +738,16 @@ export class ModelServer extends Context.Service<
     readonly run: Effect.Effect<void>
   }
 >()("ModelServer") {}
+
+/** Port for the projects of the user that pix has indexed. */
+export class ProjectRegistry extends Context.Service<
+  ProjectRegistry,
+  {
+    /** Remember the current project. Failures are ignored, because indexing does not depend on it. */
+    readonly register: Effect.Effect<void>
+    /** Known projects that still have a `.pix` directory, ordered by name and path. */
+    readonly list: Effect.Effect<readonly RegisteredProject[]>
+    /** Give the current project another name. */
+    readonly rename: (name: string) => Effect.Effect<RegisteredProject, StoreError>
+  }
+>()("ProjectRegistry") {}

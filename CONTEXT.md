@@ -54,6 +54,15 @@ above 1 GiB. The same file keeps chunk boundaries per source content (`src/lib/c
 worktree skips token counting for known files. `PIX_EMBEDDING_CACHE` selects another file or, with `off`, disables the cache.
 `pix cache clear` empties it for all projects. Tests use `:memory:`. See ADR-0027.
 
+### Project Root and Registry
+
+`WorkingDirectoryLive` enters the project before any command layer is built. `findProjectRoot` picks the closest
+directory with pix data, never above the Git checkout. In a new worktree, the layout of the main checkout
+decides. `pix init` stays in the selected directory. Every index refresh registers the project through the
+`ProjectRegistry` port: one JSON file per project in the `projects` folder next to the model directory, with
+root, name, repository, and whether it is a linked worktree. `--project NAME` prefers a single main checkout over
+its worktrees. See ADR-0029.
+
 ### Base Index and Overlay
 
 A linked Git worktree stores only chunks that differ from a base index. The base is an unchanging copy of the
@@ -522,6 +531,7 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 - `pix index` — Incrementally refresh the index. Unchanged files reuse chunk metadata, vectors, BM25 terms, and identifier postings; changed chunks use the embedding cache before inference. Repeat `--ignore-path PATTERN` and `--skip-extension EXTENSION` for one-shot exclusions.
 - `pix query "<text>" [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content] [--profile compatibility|balanced|code-navigation|natural-language]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection; `compatibility` is the matrix-calibrated runtime configuration and the other named profiles currently reuse it.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
+- `pix project list|name` — List indexed projects, or name the current one for `--project`
 - `pix status` — Show index statistics
 - `pix reset` — Delete the active SQLite index snapshot. The shared embedding cache stays
 - `pix cache clear` — Delete the embeddings shared by all projects.
@@ -531,7 +541,7 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 All one-shot commands support the global `--json` setting before or after any subcommand for
 agent-ready structured output on stdout. `JsonOutput` in `src/cli-output.ts` is an Effect
 `GlobalFlag.setting`; its parsed value selects the `Display` adapter without raw argument inspection.
-The global `-C`/`--cwd` setting in `src/cli-cwd.ts` changes the process directory before any command
+The global settings `-C`/`--cwd` in `src/cli-cwd.ts` and `-P`/`--project` change the process directory before any command
 layer is built, so adapters keep resolving project files against `process.cwd()`.
 A shared `PixCliConfig` retains Effect's help, version, wizard, and completion actions while omitting
 the unused log-level setting. Public commands and flags carry descriptions, unit-bearing metavariables,

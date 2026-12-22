@@ -1,6 +1,12 @@
+import { Layer } from "effect"
 import { CliError, Command } from "effect/cli"
 
-import { WorkingDirectory, WorkingDirectoryLive } from "./cli-cwd.js"
+import {
+  ProjectName,
+  StayInStartDirectory,
+  WorkingDirectory,
+  WorkingDirectoryLive,
+} from "./cli-cwd.js"
 import { CliDisplayLive, JsonOutput } from "./cli-output.js"
 import {
   aliasAddCommand,
@@ -15,6 +21,7 @@ import { healCommand, makeConfigCommand } from "./commands/config.js"
 import { indexCommand } from "./commands/index-cmd.js"
 import { initCommand } from "./commands/init.js"
 import { mcpCommand } from "./commands/mcp.js"
+import { projectCommand } from "./commands/project.js"
 import { queryCommand } from "./commands/query.js"
 import { resetCommand } from "./commands/reset.js"
 import { serverCommand } from "./commands/server.js"
@@ -26,6 +33,9 @@ import { VERSION } from "./version.js"
 const aliasLayer = loadLayer(() => import("./layers/alias-layer.js").then((m) => m.AliasLayer))
 const configHealLayer = loadLayer(() =>
   import("./layers/config-heal-layer.js").then((m) => m.ConfigHealLayer),
+)
+const projectLayer = loadLayer(() =>
+  import("./layers/project-layer.js").then((m) => m.ProjectLayer),
 )
 const cacheLayer = loadLayer(() => import("./layers/cache-layer.js").then((m) => m.CacheLayer))
 
@@ -40,6 +50,7 @@ export const pixCommand = rootCommand.pipe(
   Command.withSubcommands([
     initCommand.pipe(
       Command.provide(loadLayer(() => import("./layers/init-layer.js").then((m) => m.InitLayer))),
+      Command.provide(StayInStartDirectory),
     ),
     statusCommand.pipe(
       Command.provide(
@@ -70,6 +81,7 @@ export const pixCommand = rootCommand.pipe(
     ]),
     runAliasShortcutCommand.pipe(Command.provide(aliasLayer)),
     makeCacheCommand([clearCacheCommand.pipe(Command.provide(cacheLayer))]),
+    projectCommand.pipe(Command.provide(projectLayer)),
     mcpCommand,
     serverCommand.pipe(
       Command.provide(
@@ -79,8 +91,8 @@ export const pixCommand = rootCommand.pipe(
   ]),
   Command.provide(CliDisplayLive),
   // Outermost, so the directory changes before any other layer reads it.
-  Command.provide(WorkingDirectoryLive),
-  Command.withGlobalFlags([JsonOutput, WorkingDirectory]),
+  Command.provide(WorkingDirectoryLive.pipe(Layer.provide(projectLayer))),
+  Command.withGlobalFlags([JsonOutput, WorkingDirectory, ProjectName]),
 )
 
 /** Runnable pix CLI using arguments from the platform Stdio service. */

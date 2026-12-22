@@ -34,6 +34,7 @@ export const runQuery = (input: QueryRequest) =>
       : applyCharBudget(response.results, request.maxCharacters).results
 
     return {
+      root: process.cwd(),
       indexRefresh: {
         kind: indexResult.refresh,
         processedFiles: indexResult.processedFiles,

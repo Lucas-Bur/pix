@@ -4,7 +4,7 @@ import type { FileTree } from "@lucas-bur/effect-memfs"
 import { Effect, Layer, Option } from "effect"
 
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
-import { findLinkedWorktree } from "./worktree.js"
+import { findLinkedWorktree, findProjectRoot } from "./worktree.js"
 
 const root = process.cwd()
 const find = (directory: string, contents: FileTree) =>
@@ -58,5 +58,46 @@ it.effect("ignores main checkouts, submodules, and directories without Git", () 
       }),
     ).toBeUndefined()
     expect(yield* find("plain", { "plain/a.ts": "" })).toBeUndefined()
+  }),
+)
+
+const findRoot = (directory: string, contents: FileTree) =>
+  findProjectRoot(`${root}/${directory}`).pipe(
+    Effect.map((found) => found.slice(root.length + 1)),
+    Effect.provide(Layer.merge(NodePath.layer, memoryFsLayer(contents))),
+  )
+
+it.effect("finds the closest project inside the checkout", () =>
+  Effect.gen(function* () {
+    const contents = {
+      "code/.pix/config.json": "{}",
+      "code/repo/.git/HEAD": "ref",
+      "code/repo/src/lib/a.ts": "",
+    }
+    // The project above the checkout covers other repositories, not this one.
+    expect(yield* findRoot("code/repo/src/lib", contents)).toBe("code/repo/src/lib")
+    const indexed = { ...contents, "code/repo/.pix/index.db": "" }
+    expect(yield* findRoot("code/repo/src/lib", indexed)).toBe("code/repo")
+    const nested = { ...indexed, "code/repo/src/.pix/config.json": "{}" }
+    expect(yield* findRoot("code/repo/src/lib", nested)).toBe("code/repo/src")
+    // Without Git nothing limits the search, so only the directory itself counts.
+    expect(yield* findRoot("plain/a", { "plain/.pix/index.db": "", "plain/a/b.ts": "" })).toBe(
+      "plain/a",
+    )
+  }),
+)
+
+it.effect("uses the project layout of the main checkout in a new worktree", () =>
+  Effect.gen(function* () {
+    const contents = {
+      "main/.git/worktrees/w/commondir": "../..",
+      "w/.git": `gitdir: ${root}/main/.git/worktrees/w`,
+      "w/packages/app/src/a.ts": "",
+    }
+    expect(yield* findRoot("w/packages/app/src", contents)).toBe("w/packages/app/src")
+    const whole = { ...contents, "main/.pix/index.db": "" }
+    expect(yield* findRoot("w/packages/app/src", whole)).toBe("w")
+    const part = { ...contents, "main/packages/app/.pix/index.db": "" }
+    expect(yield* findRoot("w/packages/app/src", part)).toBe("w/packages/app")
   }),
 )

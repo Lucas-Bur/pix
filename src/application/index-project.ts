@@ -20,6 +20,7 @@ import {
   SparseEmbedder,
   IndexStore,
   EmbeddingCache,
+  ProjectRegistry,
   ContentExtractor,
   IdentifierExtractor,
   ModelRegistry,
@@ -360,6 +361,7 @@ const make = Effect.gen(function* () {
   const sparseEmbedder = yield* SparseEmbedder
   const indexStore = yield* IndexStore
   const embeddingCache = yield* EmbeddingCache
+  const projects = yield* ProjectRegistry
   const d = yield* Display
   const extractor = yield* ContentExtractor
   const identifierExtractor = yield* IdentifierExtractor
@@ -959,7 +961,7 @@ const make = Effect.gen(function* () {
         },
         ctx,
       ).pipe(Effect.map((result) => ({ ...result, timings })))
-    })
+    }).pipe(Effect.tap(projects.register))
 
   return { index } as const
 })
