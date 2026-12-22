@@ -1,0 +1,76 @@
+import { expect, test } from "@effect/vitest"
+
+import type { ProjectQueryResponse } from "../../domain/query.js"
+import { mergeProjects } from "./merge-projects.js"
+
+type Result = ProjectQueryResponse["results"][number]
+
+const result = (file: string, score: number, dense: number, extra?: Partial<Result>): Result => ({
+  rank: 1,
+  score,
+  channels: { dense },
+  file,
+  startLine: 1,
+  endLine: 2,
+  text: null,
+  contextBefore: null,
+  contextAfter: null,
+  ...extra,
+})
+
+const response = (root: string, results: readonly Result[]): ProjectQueryResponse => ({
+  root,
+  dense: { model: "f2llm-v2-80m", identity: "f2llm" },
+  indexRefresh: { kind: "none", processedFiles: 0, reusedFiles: 0, cacheHits: 0, cacheMisses: 0 },
+  results,
+  validationErrors: [],
+  warnings: [],
+})
+
+const locations = (responses: readonly ProjectQueryResponse[]) =>
+  mergeProjects({ query: "test" }, responses).map(({ root, file, rank }) => [rank, root, file])
+
+test("the best result of an unrelated project does not win by its fused score", () => {
+  expect(
+    locations([
+      response("/unrelated", [result("a.md", 0.95, 0.2), result("b.md", 0.9, 0.1)]),
+      response("/match", [result("c.md", 0.7, 0.8), result("d.md", 0.6, 0.7)]),
+    ]),
+  ).toEqual([
+    [1, "/match", "c.md"],
+    [2, "/match", "d.md"],
+    [3, "/unrelated", "a.md"],
+    [4, "/unrelated", "b.md"],
+  ])
+})
+
+test("reranker scores define the order when every project has them", () => {
+  const first = response("/a", [
+    result("a.md", 0.9, 0.9, { rerankScore: -2 }),
+    result("tail.md", 0.8, 0.8),
+  ])
+  const second = response("/b", [result("b.md", 0.5, 0.5, { rerankScore: 3 })])
+  expect(locations([first, second, response("/empty", [])]).map(([, , file]) => file)).toEqual([
+    "b.md",
+    "a.md",
+    "tail.md",
+  ])
+  expect(locations([first, response("/c", [result("c.md", 0.5, 0.85)])])[1]).toEqual([
+    2,
+    "/c",
+    "c.md",
+  ])
+})
+
+test("a chunk found through a nested project appears once", () => {
+  expect(
+    locations([
+      response("/work", [result("docs/a.md", 0.9, 0.9)]),
+      response("/work/docs", [result("a.md", 0.9, 0.9), result("b.md", 0.5, 0.5)]),
+    ]),
+  ).toEqual([
+    [1, "/work", "docs/a.md"],
+    [2, "/work/docs", "b.md"],
+  ])
+  expect(mergeProjects({ query: "test" }, [response("/empty", [])])).toEqual([])
+})

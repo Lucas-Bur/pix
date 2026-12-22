@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest"
 import type { FileTree } from "@lucas-bur/effect-memfs"
-import { Effect, Ref } from "effect"
+import { Effect, Layer, Ref } from "effect"
 
 import { testClipboard } from "../../tests/test-utils/clipboard.js"
 import {
@@ -13,9 +13,9 @@ import {
 import { makeConfigJson, makeLargeIndexSeed } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
-import { queryCommand } from "./query.js"
+import { makeQueryCommand } from "./query.js"
 
-const run = runCommand(queryCommand)
+const run = runCommand(makeQueryCommand(Layer.empty))
 const resultsOf = (data: unknown): readonly Record<string, unknown>[] => {
   const results = (data as { results?: unknown }).results
   expect(Array.isArray(results)).toBe(true)

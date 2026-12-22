@@ -6,6 +6,7 @@ import type { IndexRequest, IndexResponse } from "../domain/index.js"
 import { PositiveIntSchema } from "../domain/numeric.js"
 import { Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
+import { onlyPathFlag } from "./query-options.js"
 
 type IndexCommandInput = Command.Command.Config.Infer<typeof indexCommandConfig>
 
@@ -23,6 +24,7 @@ const buildIndexOptions = (args: IndexCommandInput): IndexRequest => {
     chunkConcurrency: Option.getOrUndefined(args.chunkConcurrency),
     skipExtensions: cliSkipExtensions,
     ignorePaths: cliIgnorePaths,
+    onlyPaths: args.onlyPath,
     ignoreGitignore: args.ignoreGitignore,
   }
 }
@@ -83,32 +85,22 @@ const indexCommandConfig = {
     Flag.withDescription("Exclude a gitignore-style path pattern; may be repeated"),
     Flag.atLeast(0),
   ),
+  onlyPath: onlyPathFlag(
+    "Refresh only files that match a gitignore-style pattern such as *.md and keep the rest of the index; may be repeated",
+  ),
   ignoreGitignore: Flag.Boolean("ignore-gitignore").pipe(
     Flag.withDefault(false),
     Flag.withDescription("Index files even when excluded by .gitignore or .git/info/exclude"),
   ),
 }
 
-export const indexCommand = Command.make(
-  "index",
-  indexCommandConfig,
-  ({ batchSize, chunkTokens, chunkConcurrency, skipExtension, ignorePath, ignoreGitignore }) =>
-    Effect.gen(function* () {
-      const d = yield* Display
+export const indexCommand = Command.make("index", indexCommandConfig, (input) =>
+  Effect.gen(function* () {
+    const d = yield* Display
+    const result = yield* d.spinner("Indexing project...", runIndex(buildIndexOptions(input)))
 
-      const opts = buildIndexOptions({
-        batchSize,
-        chunkTokens,
-        chunkConcurrency,
-        skipExtension,
-        ignorePath,
-        ignoreGitignore,
-      })
-
-      const result = yield* d.spinner("Indexing project...", runIndex(opts))
-
-      yield* emitIndexResult(d, result)
-    }).pipe(Effect.catch(reportError)),
+    yield* emitIndexResult(d, result)
+  }).pipe(Effect.catch(reportError)),
 ).pipe(
   Command.withDescription(
     "Scan project files, update changed chunks, and persist Dense and Sparse retrieval data",

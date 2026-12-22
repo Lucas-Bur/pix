@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest"
 import type { FileTree } from "@lucas-bur/effect-memfs"
-import { Effect, Ref } from "effect"
+import { Effect, Layer, Ref } from "effect"
 
 import { testClipboard } from "../../tests/test-utils/clipboard.js"
 import {
@@ -15,9 +15,10 @@ import {
 import { makeLargeIndexSeed, TEST_CONFIG_JSON } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer, type TestIndexSeed } from "../../tests/test-utils/testLayer.js"
-import { queryCommand } from "./query.js"
+import { ProjectRegistry, ProjectSearch } from "../domain/ports.js"
+import { makeQueryCommand } from "./query.js"
 
-const run = runCommand(queryCommand)
+const run = runCommand(makeQueryCommand(Layer.empty))
 const resultsOf = (data: unknown): readonly Record<string, unknown>[] => {
   const results = (data as { results?: unknown }).results
   expect(Array.isArray(results)).toBe(true)
@@ -265,3 +266,58 @@ it.effect("pix query --json with multiple --ignore-path flags", () =>
     (f) => !f.endsWith(".ts") && !f.endsWith(".js"),
   ),
 )
+
+it.effect("pix query --root names the project of each result", () => {
+  const { ref, layer } = silentDisplay()
+  const requests: unknown[] = []
+  const projects = Layer.merge(
+    Layer.mock(ProjectRegistry, { resolve: (name) => Effect.succeed(`/${name}`) }),
+    Layer.succeed(ProjectSearch, {
+      search: (root, request) => {
+        requests.push([root, request.onlyPath])
+        return Effect.succeed({
+          root,
+          dense: { model: "test", identity: "test" },
+          indexRefresh: {
+            kind: "none",
+            processedFiles: 0,
+            reusedFiles: 0,
+            cacheHits: 0,
+            cacheMisses: 0,
+          },
+          results: [
+            {
+              rank: 1,
+              score: 1,
+              channels: { dense: root === "/notes" ? 0.9 : 0.1 },
+              file: "a.md",
+              startLine: 1,
+              endLine: 2,
+              text: "text",
+              contextBefore: null,
+              contextAfter: null,
+            },
+          ],
+          validationErrors: [],
+          warnings: [],
+        })
+      },
+    }),
+  )
+  return Effect.gen(function* () {
+    yield* run(["query", "test", "--root", "api", "-r", "notes", "--include", "*.md"])
+    expect(requests).toEqual([
+      ["/api", ["*.md"]],
+      ["/notes", ["*.md"]],
+    ])
+    yield* expectJsonEntry(ref, (data) => {
+      expect(data).not.toHaveProperty("root")
+      expect(data).toMatchObject({ results: [{ root: "/notes", file: "a.md" }, { root: "/api" }] })
+      expect(JSON.stringify(data)).not.toContain("channels")
+    })
+    const lines = (yield* Ref.get(ref)).flatMap((entry) =>
+      entry._tag === "text" ? [entry.message] : [],
+    )
+    expect(lines[0]).toContain("#1  /notes/a.md:1-2")
+  }).pipe(Effect.provide(Layer.merge(testLayer({ displayLayer: layer }), projects)))
+})

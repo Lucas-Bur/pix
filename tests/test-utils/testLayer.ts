@@ -24,6 +24,7 @@ import {
   IdentifierExtractor,
   IndexStore,
   ProjectRegistry,
+  ProjectSearch,
   QueryAliasStore,
   Scanner,
   SparseEmbedder,
@@ -67,6 +68,8 @@ export interface TestLayerOptions {
   readonly identifierExtractorLayer?: Layer.Layer<IdentifierExtractor, never, FileSystem>
   readonly clipboardLayer?: Layer.Layer<Clipboard>
   readonly queryAliasStoreLayer?: Layer.Layer<QueryAliasStore, never, FileSystem>
+  readonly projectRegistryLayer?: Layer.Layer<ProjectRegistry>
+  readonly projectSearchLayer?: Layer.Layer<ProjectSearch>
   readonly displayLayer?: Layer.Layer<Display>
   readonly deviceDetectionLayer?: Layer.Layer<DeviceDetection>
   readonly cleanStore?: boolean
@@ -167,6 +170,8 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     identifierExtractorLayer,
     clipboardLayer,
     queryAliasStoreLayer,
+    projectRegistryLayer,
+    projectSearchLayer,
     displayLayer,
     deviceDetectionLayer,
     cleanStore,
@@ -195,7 +200,8 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     LlamaRerankerLive,
     configuredIndexStore,
     embeddingCacheLayer(embeddingCache),
-    Layer.mock(ProjectRegistry, { register: Effect.void }),
+    projectRegistryLayer ?? Layer.mock(ProjectRegistry, { register: Effect.void }),
+    projectSearchLayer ?? Layer.mock(ProjectSearch, {}),
     queryAliasStoreLayer ?? QueryAliasStoreLive,
     ContentExtractorLive,
     identifierExtractorLayer ?? IdentifierExtractorLive,

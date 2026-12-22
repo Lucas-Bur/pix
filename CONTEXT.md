@@ -63,6 +63,14 @@ decides. `pix init` stays in the selected directory. Every index refresh registe
 root, name, repository, and whether it is a linked worktree. `--project NAME` prefers a single main checkout over
 its worktrees. See ADR-0029.
 
+### Search Across Projects
+
+`pix query --root` and the MCP `roots` parameter search several projects together. `ProjectRegistry.resolve` finds
+each project by directory or name; a directory excluded by the Git rules around it is a project of its own.
+`ProjectSearch` runs `pix project query` once per root in its own process. `mergeProjects` fuses the raw channel
+scores of all results again, because fused scores only compare chunks of one project. `StartDirectory` is the
+directory that relative arguments refer to. See ADR-0030.
+
 ### Base Index and Overlay
 
 A linked Git worktree stores only chunks that differ from a base index. The base is an unchanging copy of the
@@ -191,7 +199,7 @@ lists the supported versions: stateless `2026-07-28`, where each request carries
 the process alive and EOF interrupts the server scope. The server builds indexing, SQLite, and
 embedding layers once per process and serializes overlapping query tool calls with a semaphore.
 SQLite remains usable from separate CLI processes; its WAL-backed connection does not hold a
-permanent exclusive file lock. Its tools are `query`, `status`, `index`, `alias_list`, `alias_add`,
+permanent exclusive file lock. Its tools are `query`, `project_list`, `status`, `index`, `alias_list`, `alias_add`,
 `alias_remove`, and `alias_run`; reset, cache clearing, initialization, and config healing remain
 CLI-only.
 
@@ -529,10 +537,10 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 ### CLI Commands
 
 - `pix init` — Create `.pix/config.json` and the self-ignoring `.pix/.gitignore`. Prompts for model selection unless `--model MODEL` selects a registered model explicitly.
-- `pix index` — Incrementally refresh the index. Unchanged files reuse chunk metadata, vectors, BM25 terms, and identifier postings; changed chunks use the embedding cache before inference. Repeat `--ignore-path PATTERN` and `--skip-extension EXTENSION` for one-shot exclusions.
-- `pix query "<text>" [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content] [--profile compatibility|balanced|code-navigation|natural-language]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection; `compatibility` is the matrix-calibrated runtime configuration and the other named profiles currently reuse it.
+- `pix index` — Incrementally refresh the index. Unchanged files reuse chunk metadata, vectors, BM25 terms, and identifier postings; changed chunks use the embedding cache before inference. Repeat `--ignore-path PATTERN` and `--skip-extension EXTENSION` for one-shot exclusions. `--only-path PATTERN` (`--include`) refreshes only matching files and keeps the others as indexed.
+- `pix query "<text>" [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content] [--profile compatibility|balanced|code-navigation|natural-language]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection; `compatibility` is the matrix-calibrated runtime configuration and the other named profiles currently reuse it.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
-- `pix project list|name` — List indexed projects, or name the current one for `--project`
+- `pix project list|name` — List indexed projects, or name the current one for `--project` and `--root`. `pix project query` is internal, see Search Across Projects
 - `pix status` — Show index statistics
 - `pix reset` — Delete the active SQLite index snapshot. The shared embedding cache stays
 - `pix cache clear` — Delete the embeddings shared by all projects.

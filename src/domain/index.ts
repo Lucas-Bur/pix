@@ -34,6 +34,14 @@ export const IndexRequestSchema = Schema.Struct({
       Schema.annotate({ description: "Gitignore-style paths to exclude from indexing." }),
     ),
   ),
+  onlyPaths: Schema.optional(
+    Schema.Array(Schema.String).pipe(
+      Schema.annotate({
+        description:
+          "Gitignore-style patterns such as *.md. Refreshes only matching files and keeps the rest of the index.",
+      }),
+    ),
+  ),
   ignoreGitignore: Schema.optional(
     Schema.Boolean.pipe(
       Schema.annotate({
@@ -96,5 +104,6 @@ export const normalizeIndexRequest = (request: IndexRequest) => ({
     request.ignorePaths !== undefined && request.ignorePaths.length > 0
       ? request.ignorePaths
       : undefined,
+  onlyPaths: request.onlyPaths,
   ignoreGitignore: request.ignoreGitignore === true ? true : undefined,
 })

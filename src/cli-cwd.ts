@@ -1,9 +1,10 @@
 import { NodeServices } from "@effect/platform-node"
-import { Context, Effect, Layer, Option } from "effect"
+import { Effect, Layer, Option } from "effect"
 import { CliError, Flag, GlobalFlag } from "effect/cli"
 
 import { ProjectRegistry } from "./domain/ports.js"
 import { findProjects } from "./domain/project.js"
+import { StartDirectory } from "./domain/start-directory.js"
 import { findProjectRoot } from "./services/worktree.js"
 
 /** Global CLI setting naming the directory a command runs in. */
@@ -27,9 +28,6 @@ export const ProjectName = GlobalFlag.Setting("project")({
     Flag.optional,
   ),
 })
-
-/** Directory the user selected, before pix looks for the project that contains it. */
-class StartDirectory extends Context.Service<StartDirectory, string>()("StartDirectory") {}
 
 // The command line runner prints a UserError as plain text. Others would appear with a stack trace.
 const invalidProject = (value: string, expected: string) => {

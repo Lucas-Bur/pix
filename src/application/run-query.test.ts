@@ -6,7 +6,8 @@ import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { defaultEmbedderLayer, testLayer } from "../../tests/test-utils/testLayer.js"
 import { ModelLoadError } from "../domain/errors.js"
-import { Embedder, IndexStore } from "../domain/ports.js"
+import { Embedder, IndexStore, ProjectRegistry, ProjectSearch } from "../domain/ports.js"
+import type { QueryRequest } from "../domain/query.js"
 import { ScannerLive } from "../services/scanner.js"
 import { SqliteIndexStoreBase } from "../services/sqlite-index-store.js"
 import { runQuery } from "./run-query.js"
@@ -93,4 +94,75 @@ it.effect("runQuery starts the Dense model early and leaves its failure to the e
     expect(response.results).toHaveLength(1)
     expect(yield* Ref.get(starts)).toBe(1)
   }),
+)
+
+const projectsLayer = (requests: QueryRequest[], identities: Readonly<Record<string, string>>) =>
+  testLayer({
+    projectRegistryLayer: Layer.mock(ProjectRegistry, {
+      resolve: (name) => Effect.succeed(`/${name.replace("./", "")}`),
+    }),
+    projectSearchLayer: Layer.succeed(ProjectSearch, {
+      search: (root, request) => {
+        requests.push(request)
+        return Effect.succeed({
+          root,
+          dense: { model: "f2llm-v2-80m", identity: identities[root] ?? "f2llm" },
+          indexRefresh: {
+            kind: root === "/notes" ? "incremental" : "none",
+            processedFiles: 1,
+            reusedFiles: 2,
+            cacheHits: 3,
+            cacheMisses: 4,
+          },
+          results: [1, 2].map((rank) => ({
+            rank,
+            score: 1 / rank,
+            channels: { dense: (root === "/notes" ? 0.8 : 0.4) / rank },
+            file: `${rank}.md`,
+            startLine: 1,
+            endLine: 1,
+            text: "x".repeat(50),
+            contextBefore: null,
+            contextAfter: null,
+          })),
+          validationErrors: [],
+          warnings: [],
+        })
+      },
+    }),
+  })
+
+it.effect("runQuery searches every root once and ranks the results together", () => {
+  const requests: QueryRequest[] = []
+  return Effect.gen(function* () {
+    const response = yield* runQuery({
+      query: "test",
+      roots: ["notes", "api", "./notes"],
+      onlyPath: ["*.md"],
+      top: 3,
+      maxCharacters: 90,
+    })
+    expect(requests).toEqual([
+      { query: "test", onlyPath: ["*.md"], top: 3 },
+      { query: "test", onlyPath: ["*.md"], top: 3 },
+    ])
+    expect(response).not.toHaveProperty("root")
+    expect(response.indexRefresh).toEqual({
+      kind: "incremental",
+      processedFiles: 2,
+      reusedFiles: 4,
+      cacheHits: 6,
+      cacheMisses: 8,
+    })
+    expect(response.results[0]).toMatchObject({ rank: 1, root: "/notes", file: "1.md" })
+    expect(response.results).toHaveLength(2)
+    expect(response.results[1]!.text).toContain(" [...]")
+  }).pipe(Effect.provide(projectsLayer(requests, {})))
+})
+
+it.effect("runQuery rejects roots with different Dense models", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip(runQuery({ query: "test", roots: ["notes", "api"] }))
+    expect(error.message).toContain("/notes and /api use different embedding models")
+  }).pipe(Effect.provide(projectsLayer([], { "/api": "other" }))),
 )

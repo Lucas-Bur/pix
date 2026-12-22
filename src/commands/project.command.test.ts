@@ -5,9 +5,9 @@ import { expectJsonEntry, runCommand } from "../../tests/test-utils/command.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { ProjectRegistry } from "../domain/ports.js"
-import { projectCommand } from "./project.js"
+import { makeProjectCommand, projectListCommand, projectNameCommand } from "./project.js"
 
-const run = runCommand(projectCommand)
+const run = runCommand(makeProjectCommand([projectListCommand, projectNameCommand]))
 const app = { root: "/code/app", name: "app", repository: "/code/app/.git", worktree: false }
 
 it.effect("pix project list returns all projects", () => {

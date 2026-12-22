@@ -1,27 +1,48 @@
 import { Effect } from "effect"
 
-import { normalizeQueryRequest, type QueryRequest, type QueryResponse } from "../domain/query.js"
+import { ProjectSearchError } from "../domain/errors.js"
+import { ProjectRegistry, ProjectSearch } from "../domain/ports.js"
+import {
+  normalizeQueryRequest,
+  type ProjectQueryResponse,
+  type QueryRequest,
+  type QueryResponse,
+} from "../domain/query.js"
 import { clampTopK } from "../lib/config/validation.js"
 import { applyCharBudget } from "../lib/formatting/search-output.js"
+import { mergeProjects } from "../lib/retrieval/merge-projects.js"
 import { IndexProject } from "./index-project.js"
 import { QueryProject } from "./query-project.js"
 
 const MIN_TOP_K = 1
 const MAX_TOP_K = 100
 
-/** Refresh the project index and execute a transport-independent query. */
-export const runQuery = (input: QueryRequest) =>
+/** Each project needs a process with its own index in memory. */
+const PARALLEL_PROJECTS = 4
+
+const clampRequest = (request: QueryRequest) => {
+  const requested = normalizeQueryRequest(request).top
+  const { value, clamped } = clampTopK(requested, MIN_TOP_K, MAX_TOP_K)
+  return {
+    top: value,
+    warnings: clamped ? [{ _tag: "TopKClamped" as const, requested, applied: value }] : [],
+  }
+}
+
+/** Refresh the index of the current project and search it. */
+export const queryCurrentProject = (input: QueryRequest) =>
   Effect.gen(function* () {
     const request = normalizeQueryRequest(input)
+    const { top, warnings } = clampRequest(input)
     const indexProject = yield* IndexProject
     const queryProject = yield* QueryProject
     // Server start-up dominates the first query, so it overlaps with the freshness check.
-    const [indexResult] = yield* Effect.all([indexProject.index(), queryProject.prepareModels], {
-      concurrency: 2,
-    })
-    const top = clampTopK(request.top, MIN_TOP_K, MAX_TOP_K)
+    const [indexResult] = yield* Effect.all(
+      [indexProject.index({ onlyPaths: request.onlyPath }), queryProject.prepareModels],
+      { concurrency: 2 },
+    )
     const response = yield* queryProject.queryProject(request.query, {
-      topK: top.value,
+      topK: top,
       ...(request.ignorePath.length > 0 && { ignorePaths: request.ignorePath }),
       ...(request.onlyPath.length > 0 && { onlyPaths: request.onlyPath }),
       contextLines: request.contextLines,
@@ -29,12 +50,10 @@ export const runQuery = (input: QueryRequest) =>
       groupByFile: request.groupByFile,
       profile: request.profile,
     })
-    const results = request.noContent
-      ? response.results
-      : applyCharBudget(response.results, request.maxCharacters).results
 
     return {
       root: process.cwd(),
+      dense: response.dense,
       indexRefresh: {
         kind: indexResult.refresh,
         processedFiles: indexResult.processedFiles,
@@ -42,10 +61,69 @@ export const runQuery = (input: QueryRequest) =>
         cacheHits: indexResult.cacheHits,
         cacheMisses: indexResult.cacheMisses,
       },
-      results,
+      results: response.results,
       validationErrors: response.validationErrors,
-      warnings: top.clamped
-        ? [{ _tag: "TopKClamped" as const, requested: request.top, applied: top.value }]
-        : [],
+      warnings,
+    } satisfies ProjectQueryResponse
+  })
+
+/** Search several projects and rank their results together. */
+const queryProjects = (names: readonly string[], request: QueryRequest) =>
+  Effect.gen(function* () {
+    const registry = yield* ProjectRegistry
+    const search = yield* ProjectSearch
+    const { top, warnings } = clampRequest(request)
+    const roots = new Set(yield* Effect.forEach(names, registry.resolve))
+    const { roots: _, maxCharacters: _budget, ...options } = request
+    const responses = yield* Effect.forEach(
+      roots,
+      (root) => search.search(root, { ...options, top }),
+      { concurrency: PARALLEL_PROJECTS },
+    )
+    const [first] = responses
+    const other = responses.find(({ dense }) => dense.identity !== first?.dense.identity)
+    if (first && other) {
+      return yield* new ProjectSearchError({
+        message: `${first.root} and ${other.root} use different embedding models (${first.dense.model} and ${other.dense.model}), so their results cannot be compared`,
+      })
+    }
+
+    const total = (field: "processedFiles" | "reusedFiles" | "cacheHits" | "cacheMisses") =>
+      responses.reduce((sum, { indexRefresh }) => sum + indexRefresh[field], 0)
+    const kinds = new Set(responses.map(({ indexRefresh }) => indexRefresh.kind))
+    return {
+      indexRefresh: {
+        kind: (["full", "incremental"] as const).find((kind) => kinds.has(kind)) ?? "none",
+        processedFiles: total("processedFiles"),
+        reusedFiles: total("reusedFiles"),
+        cacheHits: total("cacheHits"),
+        cacheMisses: total("cacheMisses"),
+      },
+      results: mergeProjects(request, responses).slice(0, top),
+      validationErrors: responses.flatMap(({ validationErrors }) => validationErrors),
+      warnings,
     } satisfies QueryResponse
+  })
+
+const applyBudget = (request: QueryRequest, response: QueryResponse): QueryResponse =>
+  request.noContent
+    ? response
+    : { ...response, results: applyCharBudget(response.results, request.maxCharacters).results }
+
+/** Search the current project within the character budget of the request. */
+export const searchCurrentProject = (request: QueryRequest) =>
+  Effect.map(queryCurrentProject(request), (response) => applyBudget(request, response))
+
+/** Search the projects named by `roots` within the character budget of the request. */
+export const searchProjects = (request: QueryRequest) =>
+  Effect.map(queryProjects(request.roots ?? [], request), (response) =>
+    applyBudget(request, response),
+  )
+
+/** Search the projects named by `roots`, or the current project without them. */
+export const runQuery = (request: QueryRequest) =>
+  Effect.gen(function* () {
+    return request.roots && request.roots.length > 0
+      ? yield* searchProjects(request)
+      : yield* searchCurrentProject(request)
   })

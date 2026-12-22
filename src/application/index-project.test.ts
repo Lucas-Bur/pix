@@ -240,6 +240,49 @@ it.effect(
   },
 )
 
+it.effect("IndexProject.index with onlyPaths refreshes matching files and keeps the others", () =>
+  Effect.gen(function* () {
+    const index = yield* IndexProject
+    const fs = yield* FileSystem
+    const store = yield* IndexStore
+    const files = Effect.map(store.loadSearchData, ({ entries }) =>
+      [...new Set(entries.map(({ file }) => file))].sort(),
+    )
+    const onlyPaths = ["*.md"]
+
+    yield* index.index({ onlyPaths })
+    expect(yield* files).toEqual(["docs/a.md"])
+    expect((yield* index.index({ onlyPaths })).refresh).toBe("none")
+
+    expect((yield* index.index()).reusedFiles).toBe(1)
+    expect(yield* files).toEqual(["docs/a.md", "src/a.ts"])
+
+    yield* fs.writeFileString("docs/b.md", "# Another long enough heading")
+    yield* fs.writeFileString("src/b.ts", sourceFile)
+    expect(yield* index.index({ onlyPaths })).toMatchObject({ processedFiles: 1, reusedFiles: 2 })
+    expect(yield* files).toEqual(["docs/a.md", "docs/b.md", "src/a.ts"])
+
+    yield* fs.remove("docs/a.md")
+    yield* fs.remove("src/a.ts")
+    yield* index.index({ onlyPaths })
+    expect(yield* files).toEqual(["docs/b.md", "src/a.ts"])
+    yield* index.index()
+    expect(yield* files).toEqual(["docs/b.md", "src/b.ts"])
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfigJson(),
+          "docs/a.md": "# A heading that is long enough",
+          "src/a.ts": sourceFile,
+        },
+        scannerLayer: ScannerLive,
+      }),
+    ),
+    Effect.scoped,
+  ),
+)
+
 it.effect("IndexProject.index leaves files above the size limit out and names them", () =>
   Effect.gen(function* () {
     const index = yield* IndexProject

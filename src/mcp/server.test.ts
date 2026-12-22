@@ -25,7 +25,7 @@ import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { GetStatus } from "../application/get-status.js"
 import { IndexProject } from "../application/index-project.js"
 import { QueryProject } from "../application/query-project.js"
-import { QueryAliasStore } from "../domain/ports.js"
+import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
 import { PixMcpToolsLive, pixMcpStdioLayer } from "./server.js"
 
 const defaultApplicationLayer = testLayer({
@@ -37,7 +37,10 @@ const defaultApplicationLayer = testLayer({
 })
 
 const makeTestClient = <E>(
-  applicationLayer: Layer.Layer<IndexProject | QueryProject | GetStatus | QueryAliasStore, E>,
+  applicationLayer: Layer.Layer<
+    IndexProject | QueryProject | GetStatus | QueryAliasStore | ProjectRegistry | ProjectSearch,
+    E
+  >,
 ) =>
   Effect.gen(function* () {
     const serverLayer = McpServer.layerHttp({
@@ -77,6 +80,7 @@ it.effect("the MCP server exposes the shared query tool through stateless discov
     const client = yield* makeTestClient(defaultApplicationLayer)
     expect(client.tools.map((tool) => tool.name)).toEqual([
       "query",
+      "project_list",
       "status",
       "index",
       "alias_list",
@@ -134,6 +138,56 @@ it.effect("the MCP query tool returns the shared structured response", () =>
     })
   }),
 )
+
+it.effect("the MCP server lists projects and searches several of them", () => {
+  const project = { root: "/notes", name: "notes", repository: null, worktree: false }
+  const applicationLayer = testLayer({
+    projectRegistryLayer: Layer.mock(ProjectRegistry, {
+      list: Effect.succeed([project]),
+      resolve: () => Effect.succeed(project.root),
+    }),
+    projectSearchLayer: Layer.succeed(ProjectSearch, {
+      search: (root) =>
+        Effect.succeed({
+          root,
+          dense: { model: "test", identity: "test" },
+          indexRefresh: {
+            kind: "none",
+            processedFiles: 0,
+            reusedFiles: 0,
+            cacheHits: 0,
+            cacheMisses: 0,
+          },
+          results: [
+            {
+              rank: 1,
+              score: 0.5,
+              channels: { dense: 0.5 },
+              file: "a.md",
+              startLine: 1,
+              endLine: 1,
+              text: null,
+              contextBefore: null,
+              contextAfter: null,
+            },
+          ],
+          validationErrors: [],
+          warnings: [],
+        }),
+    }),
+  })
+  return Effect.gen(function* () {
+    const client = yield* makeTestClient(applicationLayer)
+    const listed = yield* client.callTool({ name: "project_list", arguments: {} })
+    expect(listed.structuredContent).toEqual({ projects: [project] })
+    const { structuredContent } = yield* client.callTool({
+      name: "query",
+      arguments: { query: "test", roots: ["notes"], noContent: true },
+    })
+    expect(structuredContent).toMatchObject({ results: [{ root: "/notes", file: "a.md" }] })
+    expect(JSON.stringify(structuredContent)).not.toContain("channels")
+  })
+})
 
 it.effect("the MCP query tool reports invalid shared request parameters", () =>
   Effect.gen(function* () {
@@ -373,7 +427,12 @@ it.live("the MCP server serializes overlapping query executions", () =>
     })
     const queryLayer = Layer.succeed(QueryProject, {
       prepareModels: Effect.void,
-      queryProject: () => Effect.succeed({ results: [], validationErrors: [] }),
+      queryProject: () =>
+        Effect.succeed({
+          dense: { model: "test", identity: "test" },
+          results: [],
+          validationErrors: [],
+        }),
     })
     const statusLayer = Layer.succeed(GetStatus, {
       getStatus: Effect.succeed({
@@ -395,7 +454,14 @@ it.live("the MCP server serializes overlapping query executions", () =>
       remove: () => Effect.void,
     })
     const client = yield* makeTestClient(
-      Layer.mergeAll(indexLayer, queryLayer, statusLayer, aliasLayer),
+      Layer.mergeAll(
+        indexLayer,
+        queryLayer,
+        statusLayer,
+        aliasLayer,
+        Layer.mock(ProjectRegistry, {}),
+        Layer.mock(ProjectSearch, {}),
+      ),
     )
 
     yield* Effect.all(

@@ -1,5 +1,4 @@
 import { Context, Effect, Layer } from "effect"
-import ignore from "ignore"
 
 import { denseModelIdentity } from "../domain/config.js"
 import type { DtypeMismatchError, VectorDecodeError } from "../domain/dtype.js"
@@ -16,37 +15,34 @@ import type {
   LineRange,
   SearchOptions,
   SearchResponse,
+  ProjectSearchResult,
   SearchResult,
 } from "../domain/ports.js"
 import {
+  CHANNEL_NAMES,
+  type ChannelName,
   type EvidenceRouterConfig,
   resolveRouterConfig,
   type ChannelRankings,
 } from "../domain/retrieval.js"
 import { buildChunkValidationErrors } from "../lib/config/validation.js"
 import { checkDenseSettings } from "../lib/embedder/resolve.js"
+import { pathMatcher } from "../lib/path-filter.js"
 import { rankBm25 } from "../lib/retrieval/bm25.js"
 import { rankCamelCase } from "../lib/retrieval/camelcase.js"
 import {
   buildQueryTermCoverage,
   buildRoutingEvidence,
-  routeWithEvidence,
   type RoutingEvidence,
 } from "../lib/retrieval/evidence-router.js"
-import { fuseRankings } from "../lib/retrieval/fusion.js"
 import { rankIdentity } from "../lib/retrieval/identity.js"
-import { K } from "../lib/retrieval/rrf.js"
+import { routeAndFuse } from "../lib/retrieval/route-and-fuse.js"
 
-type PathFilter = { ignores(path: string): boolean }
-
-interface RankedResult extends Omit<SearchResult, "rank"> {
+interface RankedResult extends Omit<ProjectSearchResult, "rank"> {
   readonly startOffset: number
   readonly endOffset: number
   readonly contentHash: string
 }
-
-const makePathFilter = (patterns: readonly string[] = []): PathFilter | null =>
-  patterns.length > 0 ? ignore().add([...patterns]) : null
 
 /**
  * Apply `--ignore` and `--only` path filters to ranked search results. Both filters are deny/allow
@@ -58,14 +54,9 @@ export const filterResults = <T extends Pick<SearchResult, "file">>(
   results: readonly T[],
   options: SearchOptions | undefined,
 ): T[] => {
-  const ignoreFilter = makePathFilter(options?.ignorePaths)
-  const onlyFilter = makePathFilter(options?.onlyPaths)
-  if (!ignoreFilter && !onlyFilter) return [...results]
-  return results.filter((r) => {
-    if (ignoreFilter && ignoreFilter.ignores(r.file)) return false
-    if (onlyFilter && !onlyFilter.ignores(r.file)) return false
-    return true
-  })
+  const isIgnored = pathMatcher(options?.ignorePaths)
+  const isSelected = pathMatcher(options?.onlyPaths)
+  return results.filter(({ file }) => !isIgnored?.(file) && (isSelected?.(file) ?? true))
 }
 
 /** Further matches listed per file. In a small project every chunk ranks, relevant or not. */
@@ -101,21 +92,19 @@ const fuseResults = (
   config: EvidenceRouterConfig,
   entryMap: Map<number, ChunkMetadata>,
 ): RankedResult[] => {
-  const weights = routeWithEvidence(evidence, config)
-  const sumWeights =
-    (rankings.identity.length > 0 ? weights.identity : 0) +
-    (rankings.camelcase.length > 0 ? weights.camelcase : 0) +
-    (rankings.bm25.length > 0 ? weights.bm25 : 0) +
-    (rankings.dense.length > 0 ? weights.dense : 0) +
-    (rankings.sparse.length > 0 ? weights.sparse : 0)
-  const fused = fuseRankings(config.fusion, rankings, weights, config.candidateDepth)
-  const scoreScale = config.fusion === "rrf" ? K : 1
+  const channels = new Map<number, Partial<Record<ChannelName, number>>>()
+  for (const channel of CHANNEL_NAMES) {
+    for (const { chunkIndex, score } of rankings[channel].slice(0, config.candidateDepth)) {
+      channels.set(chunkIndex, { ...channels.get(chunkIndex), [channel]: score })
+    }
+  }
   const results: RankedResult[] = []
-  for (const { chunkIndex, score } of fused) {
+  for (const { chunkIndex, score } of routeAndFuse(rankings, evidence, config)) {
     const entry = entryMap.get(chunkIndex)
     if (!entry) continue
     results.push({
-      score: sumWeights === 0 ? 0 : (score * scoreScale) / sumWeights,
+      score,
+      channels: channels.get(chunkIndex) ?? {},
       file: entry.file,
       startLine: entry.startLine,
       endLine: entry.endLine,
@@ -210,9 +199,11 @@ const make = Effect.gen(function* () {
           indexModel: status.model,
         })
       }
+      const dense = { model: config.embedder.model, identity: denseModel }
       const { entries, bm25Index, identifierIndex, malformedLines } = yield* store.loadSearchData
       if (entries.length === 0) {
         return {
+          dense,
           results: [],
           validationErrors: buildChunkValidationErrors(malformedLines),
         }
@@ -290,6 +281,7 @@ const make = Effect.gen(function* () {
           )
 
       return {
+        dense,
         results: hydratedResults.map((result, index) => ({ ...result, rank: index + 1 })),
         validationErrors: buildChunkValidationErrors(malformedLines),
       }

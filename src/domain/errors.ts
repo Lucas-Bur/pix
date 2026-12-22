@@ -169,6 +169,13 @@ export type IndexError =
   | StoreError
   | DiskFullError
 
+/** Another project could not be searched. */
+export class ProjectSearchError extends Data.TaggedError("ProjectSearchError")<{
+  readonly message: string
+  readonly path?: string
+  readonly cause?: unknown
+}> {}
+
 // === Display log errors ===
 
 /** Structured file logging failed (write, mkdir, permission). */

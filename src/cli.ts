@@ -21,8 +21,13 @@ import { healCommand, makeConfigCommand } from "./commands/config.js"
 import { indexCommand } from "./commands/index-cmd.js"
 import { initCommand } from "./commands/init.js"
 import { mcpCommand } from "./commands/mcp.js"
-import { projectCommand } from "./commands/project.js"
-import { queryCommand } from "./commands/query.js"
+import {
+  makeProjectCommand,
+  projectListCommand,
+  projectNameCommand,
+  projectQueryCommand,
+} from "./commands/project.js"
+import { makeQueryCommand } from "./commands/query.js"
 import { resetCommand } from "./commands/reset.js"
 import { serverCommand } from "./commands/server.js"
 import { setupCommand, showConfigCommand } from "./commands/settings.js"
@@ -36,6 +41,10 @@ const configHealLayer = loadLayer(() =>
 )
 const projectLayer = loadLayer(() =>
   import("./layers/project-layer.js").then((m) => m.ProjectLayer),
+)
+const queryLayer = loadLayer(() => import("./layers/query-layer.js").then((m) => m.QueryLayer))
+const projectSearchLayer = loadLayer(() =>
+  import("./layers/project-search-layer.js").then((m) => m.ProjectSearchLayer),
 )
 const cacheLayer = loadLayer(() => import("./layers/cache-layer.js").then((m) => m.CacheLayer))
 
@@ -60,9 +69,7 @@ export const pixCommand = rootCommand.pipe(
     indexCommand.pipe(
       Command.provide(loadLayer(() => import("./layers/index-layer.js").then((m) => m.IndexLayer))),
     ),
-    queryCommand.pipe(
-      Command.provide(loadLayer(() => import("./layers/query-layer.js").then((m) => m.QueryLayer))),
-    ),
+    makeQueryCommand(queryLayer).pipe(Command.provide(projectSearchLayer)),
     resetCommand.pipe(
       Command.provide(loadLayer(() => import("./layers/reset-layer.js").then((m) => m.ResetLayer))),
     ),
@@ -81,7 +88,11 @@ export const pixCommand = rootCommand.pipe(
     ]),
     runAliasShortcutCommand.pipe(Command.provide(aliasLayer)),
     makeCacheCommand([clearCacheCommand.pipe(Command.provide(cacheLayer))]),
-    projectCommand.pipe(Command.provide(projectLayer)),
+    makeProjectCommand([
+      projectListCommand.pipe(Command.provide(projectLayer)),
+      projectNameCommand.pipe(Command.provide(projectLayer)),
+      projectQueryCommand.pipe(Command.provide(queryLayer), Command.provide(StayInStartDirectory)),
+    ]),
     mcpCommand,
     serverCommand.pipe(
       Command.provide(

@@ -3,8 +3,9 @@ import { Context, Schema } from "effect"
 import { ChannelDeviceSchema } from "./device.js"
 
 /**
- * CLI script that can host the shared model server. Only the pix executable sets it. Without it,
- * for example in tests and benchmarks, every process starts its own llama-server.
+ * CLI script for starting further pix processes: the shared model server and searches in other
+ * projects. Only the pix executable sets it. Without it, for example in tests and benchmarks, every
+ * process starts its own llama-server.
  */
 export const ModelServerEntry = Context.Reference<string | undefined>("pix/ModelServerEntry", {
   defaultValue: () => undefined,

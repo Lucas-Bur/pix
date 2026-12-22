@@ -3,9 +3,11 @@ import { FileSystem } from "effect/FileSystem"
 
 import { StoreError } from "../domain/errors.js"
 import { ProjectRegistry } from "../domain/ports.js"
-import { RegisteredProjectSchema, type RegisteredProject } from "../domain/project.js"
+import { findProjects, RegisteredProjectSchema, type RegisteredProject } from "../domain/project.js"
+import { StartDirectory } from "../domain/start-directory.js"
 import { contentHash } from "../lib/content-hash.js"
 import { projectRegistryDirectory } from "../lib/model-directory.js"
+import { findSearchRoot } from "./git-ignore.js"
 import { findRepository } from "./worktree.js"
 
 const ProjectFile = Schema.fromJsonString(RegisteredProjectSchema)
@@ -84,7 +86,32 @@ const make = (directory: string) =>
         return renamed
       })
 
-    return { register, list, rename } as const
+    const resolve = (directoryOrName: string) =>
+      Effect.gen(function* () {
+        const directory = path.resolve(yield* StartDirectory, directoryOrName)
+        const info = yield* Effect.option(fs.stat(directory))
+        if (Option.isSome(info) && info.value.type === "Directory") {
+          return yield* findSearchRoot(yield* fs.realPath(directory))
+        }
+        const matches = findProjects(yield* list, directoryOrName)
+        if (matches.length === 1) return matches[0]!.root
+        return yield* new StoreError({
+          message:
+            matches.length === 0
+              ? `"${directoryOrName}" is neither a directory nor a name from pix project list`
+              : `Several projects are called "${directoryOrName}". Use the path of one of them: ${matches.map(({ root }) => root).join(", ")}`,
+        })
+      }).pipe(
+        Effect.mapError((error) =>
+          error._tag === "StoreError"
+            ? error
+            : new StoreError({ message: `Could not open ${directoryOrName}`, cause: error }),
+        ),
+        Effect.provideService(FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+      )
+
+    return { register, list, resolve, rename } as const
   })
 
 /** Registry adapter that keeps its files in `directory`. */
