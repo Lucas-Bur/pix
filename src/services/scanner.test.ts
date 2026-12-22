@@ -22,7 +22,7 @@ it.effect("Scanner finds all files in project", () =>
     const scanner = yield* Scanner
     const scanResult = yield* scanner.scanFiles([])
     expect(scanResult.files.length).toBeGreaterThan(0)
-    expect(scanResult.files.some((f) => f.path.includes("init.ts"))).toBe(true)
+    expect(scanResult.files.map((f) => f.path)).toContain("src/commands/init.ts")
   }).pipe(Effect.provide(testLayer)),
 )
 
