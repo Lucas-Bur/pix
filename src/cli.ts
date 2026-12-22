@@ -1,5 +1,6 @@
 import { CliError, Command } from "effect/cli"
 
+import { WorkingDirectory, WorkingDirectoryLive } from "./cli-cwd.js"
 import { CliDisplayLive, JsonOutput } from "./cli-output.js"
 import {
   aliasAddCommand,
@@ -71,7 +72,9 @@ export const pixCommand = rootCommand.pipe(
     mcpCommand,
   ]),
   Command.provide(CliDisplayLive),
-  Command.withGlobalFlags([JsonOutput]),
+  // Outermost, so the directory changes before any other layer reads it.
+  Command.provide(WorkingDirectoryLive),
+  Command.withGlobalFlags([JsonOutput, WorkingDirectory]),
 )
 
 /** Runnable pix CLI using arguments from the platform Stdio service. */

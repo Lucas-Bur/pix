@@ -52,6 +52,7 @@ not run the document transformer.
 
 All one-shot commands support the global `--json` flag before or after a subcommand for structured
 output on stdout — ideal for piping to AI agents.
+Use the global `-C DIRECTORY` (`--cwd`) flag to run any command, including `pix mcp`, in another project.
 Run `pix --help` or `pix <command> --help` for descriptions, accepted formats, defaults, and examples.
 Repeat `pix index --ignore-path PATTERN` to add multiple one-shot indexing exclusions.
 Repeat `--skip-extension EXTENSION`, `pix bench --device DEVICE`, `--batch-size COUNT`, or
@@ -69,7 +70,7 @@ a global `.pix/config.json` setting.
 The installed `pix` executable includes a local MCP server. An MCP host starts `pix mcp` as a child
 process, communicates over stdio, and stops it by closing stdin. The server uses the host's working
 directory, refreshes that project's index before each query, and does not run as a detached daemon.
-Set the MCP process working directory to the project root so both entry points read its
+Set the MCP process working directory to the project root, or start `pix mcp -C <project>`, so both entry points read its
 `.pix/config.json`. Use `pix config` to change those project settings and `pix config --json`
 to inspect them. Restart the MCP process after Dense settings change. Reranker settings take
 effect on the next search, with the current index.
