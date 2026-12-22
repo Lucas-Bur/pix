@@ -15,6 +15,7 @@ import { Effect, Redacted } from "effect"
 import type { ChannelDevice } from "../domain/device.js"
 import { ModelLoadError } from "../domain/errors.js"
 import { LLAMA_SPARSE_DOCUMENT_MODEL, LLAMA_SPARSE_DOCUMENT_REVISION } from "../domain/sparse.js"
+import { modelDirectory } from "../lib/model-directory.js"
 
 const release = "b13559"
 const archiveHashes = {
@@ -211,7 +212,7 @@ export const startManagedLlama = (model: string, useCpu = false) =>
 
     const { binary, file, source, port } = yield* Effect.tryPromise({
       try: async (signal) => {
-        const root = resolve(".pix")
+        const root = modelDirectory()
         await mkdir(root, { recursive: true })
         const binary = await findBinary(root, signal)
         const { file, source } = await ensureModel(root, artifact, signal)

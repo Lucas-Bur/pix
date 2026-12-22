@@ -7,6 +7,7 @@ import { Effect, Redacted } from "effect"
 import { afterEach, vi } from "vitest"
 
 import { LLAMA_SPARSE_DOCUMENT_MODEL } from "../domain/sparse.js"
+import { modelDirectory } from "../lib/model-directory.js"
 import { startManagedLlama } from "./managed-llama.js"
 
 const fake = vi.hoisted(() => ({
@@ -181,7 +182,7 @@ it.effect("uses a system server and reports its startup failure while releasing 
     vi.stubEnv("PATH", directory)
     const executable = process.platform === "win32" ? "llama-server.exe" : "llama-server"
     fake.files.add(join(directory, executable))
-    fake.files.add(resolve(".pix", "f2llm-v2-80m-mrad-q8_0.gguf"))
+    fake.files.add(join(modelDirectory(), "f2llm-v2-80m-mrad-q8_0.gguf"))
     fake.exitCode = 1
     const fetch = vi.fn()
     vi.stubGlobal("fetch", fetch)
@@ -225,7 +226,7 @@ it.effect("converts the Sparse checkpoint once and serves per-token output in pa
     vi.stubGlobal("fetch", fetch)
     const start = Effect.scoped(startManagedLlama(LLAMA_SPARSE_DOCUMENT_MODEL))
     const { source } = yield* start
-    expect(source).toBe(resolve(".pix", "opensearch-sparse-doc-v2-mini.safetensors"))
+    expect(source).toBe(join(modelDirectory(), "opensearch-sparse-doc-v2-mini.safetensors"))
     expect(fake.args.join(" ")).toContain("opensearch-sparse-doc-v2-mini-f32.gguf")
     expect(fake.args.join(" ")).toContain("--pooling none --parallel 4")
     expect(fake.args.join(" ")).toMatch(/--threads [1-9]/)

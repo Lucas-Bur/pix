@@ -45,9 +45,8 @@ type and one pipeline `subfolder` cannot point at both module directories.
 
 ## Rationale
 
-Model artifacts normally stay in the project-local `.pix/cache`. Windows projects below OneDrive use
-`%LOCALAPPDATA%\pix\transformers-cache` instead because ONNX Runtime cannot load ONNX files represented
-as OneDrive reparse points, even though Node.js can read the same files.
+Model artifacts live in one model directory per user (see `CONTEXT.md`). Earlier versions kept them in
+the project-local `.pix/cache`.
 
 ## Performance and storage
 
@@ -57,8 +56,7 @@ as OneDrive reparse points, even though Node.js can read the same files.
 - Query inference runs no transformer. It performs cached tokenization followed by indexed SQLite
   joins against the persisted static IDF table.
 - The pinned ONNX repository occupies about 91 MB before runtime allocations. First use includes its
-  download; subsequent processes reuse the resolved Transformers cache (`.pix/cache`, or the local
-  Windows OneDrive-safe cache).
+  download; subsequent processes reuse the model directory.
 - `pix status` accounts for 12 logical payload bytes per Sparse posting or IDF row (integer token ID
   plus REAL weight). SQLite table and B-tree overhead is additional and depends on page utilization.
 - The real adapter test loads the pinned export, encodes a two-document batch, verifies all IDF rows,
