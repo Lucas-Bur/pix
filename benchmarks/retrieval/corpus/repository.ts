@@ -5,7 +5,13 @@ import { promisify } from "node:util"
 
 import { Effect, Schema } from "effect"
 
-import { CorpusManifestSchema, type CorpusManifest } from "./manifest.js"
+import {
+  type BenchmarkManifest,
+  CorpusManifestSchema,
+  type CorpusManifest,
+  type QuestionTypeManifest,
+  QuestionTypeManifestSchema,
+} from "./manifest.js"
 
 const execFilePromise = promisify(execFile)
 const CACHE_ROOT = path.resolve("benchmarks/.cache/repos")
@@ -25,12 +31,15 @@ const fetchRevision = (destination: string, revision: string): Effect.Effect<str
     ),
   )
 
-/** Load and validate every authored corpus manifest in deterministic filename order. */
-export const loadCorpusManifests = (): Effect.Effect<readonly CorpusManifest[], Error> =>
+/** Load and validate every manifest of a directory in deterministic filename order. */
+const loadManifests = <A>(
+  directory: string,
+  schema: Schema.ConstraintDecoder<A>,
+): Effect.Effect<readonly A[], Error> =>
   Effect.gen(function* () {
     const names = yield* Effect.tryPromise({
       try: () =>
-        readdir(path.resolve("benchmarks/corpus"), { withFileTypes: true }).then((entries) =>
+        readdir(path.resolve(directory), { withFileTypes: true }).then((entries) =>
           entries
             .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
             .map((entry) => entry.name)
@@ -40,12 +49,12 @@ export const loadCorpusManifests = (): Effect.Effect<readonly CorpusManifest[], 
     })
     return yield* Effect.forEach(names, (name) =>
       Effect.tryPromise({
-        try: () => readFile(path.resolve("benchmarks/corpus", name), "utf8"),
+        try: () => readFile(path.resolve(directory, name), "utf8"),
         catch: (cause) => new Error(`Could not read corpus manifest ${name}`, { cause }),
       }).pipe(
         Effect.flatMap((text) =>
           Effect.try({
-            try: () => Schema.decodeUnknownSync(Schema.fromJsonString(CorpusManifestSchema))(text),
+            try: () => Schema.decodeUnknownSync(Schema.fromJsonString(schema))(text),
             catch: (cause) => new Error(`Invalid corpus manifest ${name}`, { cause }),
           }),
         ),
@@ -53,8 +62,18 @@ export const loadCorpusManifests = (): Effect.Effect<readonly CorpusManifest[], 
     )
   })
 
+/** Load the manifests whose questions fit and validate the router. */
+export const loadCorpusManifests = (): Effect.Effect<readonly CorpusManifest[], Error> =>
+  loadManifests("benchmarks/corpus", CorpusManifestSchema)
+
+/** Load the manifests that are only measured by question type. */
+export const loadQuestionTypeManifests = (): Effect.Effect<
+  readonly QuestionTypeManifest[],
+  Error
+> => loadManifests("benchmarks/corpus/question-types", QuestionTypeManifestSchema)
+
 /** Clone or refresh one benchmark repository and check out its pinned revision. */
-export const prepareRepository = (manifest: CorpusManifest): Effect.Effect<string, Error> =>
+export const prepareRepository = (manifest: BenchmarkManifest): Effect.Effect<string, Error> =>
   Effect.gen(function* () {
     yield* Effect.tryPromise({
       try: () => mkdir(CACHE_ROOT, { recursive: true }),
@@ -82,7 +101,7 @@ export const prepareRepository = (manifest: CorpusManifest): Effect.Effect<strin
 /** List source files selected by a corpus manifest from the pinned Git checkout. */
 export const listCorpusFiles = (
   repositoryPath: string,
-  manifest: CorpusManifest,
+  manifest: BenchmarkManifest,
 ): Effect.Effect<readonly string[], Error> =>
   runGit(["-C", repositoryPath, "ls-files", "-z"]).pipe(
     Effect.map((output) =>

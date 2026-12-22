@@ -1,7 +1,7 @@
 import type { Chunk } from "../../../src/domain/chunk.js"
 import type { RankedChunk } from "../../../src/domain/ports.js"
 import { groupByFile } from "../../../src/lib/retrieval/group-by-file.js"
-import type { GoldLocation } from "../corpus/manifest.js"
+import type { GoldTarget } from "../corpus/manifest.js"
 import { binaryNdcgAt } from "./metrics-core.mjs"
 
 /** Indexed identifiers retained per chunk so gold symbols can be matched exactly. */
@@ -16,14 +16,24 @@ const declarationPattern = (symbol: string): RegExp => {
   )
 }
 
-/** Resolve each file-qualified gold symbol to all chunks containing that exact identifier. */
+/** File and symbol or quote of a gold target for messages. */
+export const describeGoldTarget = (target: GoldTarget): string =>
+  `${target.file}::${"text" in target ? target.text : target.symbol}`
+
+/** Resolve each gold target to all chunks of its file with that exact identifier or quote. */
 export const resolveGoldTargets = (
-  gold: readonly GoldLocation[],
+  gold: readonly GoldTarget[],
   chunks: readonly Chunk[],
   identifiers: ChunkIdentifiers,
 ): readonly ReadonlySet<number>[] =>
   gold.map((target) => {
     const indexes = new Set<number>()
+    if ("text" in target) {
+      for (const [index, chunk] of chunks.entries()) {
+        if (chunk.file === target.file && chunk.text.includes(target.text)) indexes.add(index)
+      }
+      return indexes
+    }
     const declaration = declarationPattern(target.symbol)
     const lowerSymbol = target.symbol.toLowerCase()
     for (let index = 0; index < chunks.length; index++) {
@@ -102,7 +112,7 @@ export const groupedFiles = (
 /** Fraction of distinct gold files among the first K grouped files. */
 export const fileRecallAt = (
   files: readonly string[],
-  gold: readonly GoldLocation[],
+  gold: readonly GoldTarget[],
   k: number,
 ): number => {
   const returned = new Set(files.slice(0, k))

@@ -47,10 +47,11 @@ export const RETRIEVAL_VARIANTS: readonly RetrievalVariant[] = [
   "rrf-no-bm25",
   "rrf-no-dense",
   "production",
+  "grep",
 ]
 
-/** Variants fused with RRF by the benchmark itself, as opposed to the product query pipeline. */
-type DiagnosticVariant = Exclude<RetrievalVariant, "production">
+/** Single channels and the RRF combinations that the benchmark fuses itself. */
+type DiagnosticVariant = Exclude<RetrievalVariant, "production" | "grep">
 
 const channelsForVariant = (variant: DiagnosticVariant): readonly ChannelName[] => {
   switch (variant) {

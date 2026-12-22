@@ -2,10 +2,14 @@ import { expect, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 
 import type { ChunkingOptions } from "../../src/domain/ports.js"
-import { CorpusManifestSchema } from "../retrieval/corpus/manifest.js"
+import { CorpusManifestSchema, QUESTION_TYPES } from "../retrieval/corpus/manifest.js"
 import { prepareCorpus } from "../retrieval/corpus/prepare.js"
-import { loadCorpusManifests, prepareRepository } from "../retrieval/corpus/repository.js"
-import { resolveGoldTargets } from "../retrieval/evaluation/metrics.js"
+import {
+  loadCorpusManifests,
+  loadQuestionTypeManifests,
+  prepareRepository,
+} from "../retrieval/corpus/repository.js"
+import { describeGoldTarget, resolveGoldTargets } from "../retrieval/evaluation/metrics.js"
 
 const validationChunkingOptions: ChunkingOptions = {
   maxTokens: Number.MAX_SAFE_INTEGER,
@@ -65,6 +69,33 @@ it.effect("resolves every authored gold symbol in each pinned corpus", () =>
         ),
       )
       expect(unresolved, `${manifest.id} unresolved gold targets`).toEqual([])
+    }
+  }),
+)
+
+it.effect("has several questions of every type", () =>
+  Effect.gen(function* () {
+    const manifests = yield* loadQuestionTypeManifests()
+    const questions = manifests.flatMap((manifest) => manifest.questions)
+    for (const type of QUESTION_TYPES) {
+      expect(questions.filter(({ category }) => category === type).length, type).toBeGreaterThan(3)
+    }
+  }),
+)
+
+it.effect("resolves the gold of every question type and finds quotes only once", () =>
+  Effect.gen(function* () {
+    for (const manifest of yield* loadQuestionTypeManifests()) {
+      const repositoryPath = yield* prepareRepository(manifest)
+      const corpus = yield* prepareCorpus(repositoryPath, manifest, validationChunkingOptions)
+      const targets = manifest.questions.flatMap(({ groundTruth }) => groundTruth)
+      for (const target of targets) {
+        const [chunks] = resolveGoldTargets([target], corpus.chunks, corpus.identifiersByChunk)
+        expect(chunks?.size, describeGoldTarget(target)).toBeGreaterThan(0)
+      }
+      const text = corpus.chunks.map((chunk) => chunk.text).join("\n")
+      const quotes = targets.flatMap((target) => ("text" in target ? target.text : []))
+      expect(quotes.filter((quote) => text.split(quote).length !== 2)).toEqual([])
     }
   }),
 )

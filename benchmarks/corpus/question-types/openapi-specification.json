@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 2,
+  "id": "openapi-specification",
+  "repository": "https://github.com/OAI/OpenAPI-Specification.git",
+  "revision": "4f86429f134f7e48b6351563549b4502fc69de52",
+  "language": "markdown",
+  "size": "medium",
+  "includeRoots": [
+    "versions/2.0.md",
+    "versions/3.0.3.md",
+    "versions/3.0.4.md",
+    "versions/3.1.0.md",
+    "versions/3.2.0.md"
+  ],
+  "excludePaths": [],
+  "extensions": [".md"],
+  "questions": [
+    {
+      "id": "openapi-specification-document-version-1",
+      "queries": {
+        "naturalQuestion": "Where can an API list the transfer protocols it supports, such as https and wss?"
+      },
+      "category": "document-version",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "versions/2.0.md",
+          "text": "The transfer protocol of the API. Values MUST be from the list:"
+        }
+      ]
+    },
+    {
+      "id": "openapi-specification-document-version-2",
+      "queries": {
+        "naturalQuestion": "Does a 3.0.2 document stay valid when only its version field changes to 3.1.0?"
+      },
+      "category": "document-version",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "versions/3.0.3.md",
+          "text": "SHALL be a valid OpenAPI 3.1.0 document, semantically equivalent to the original OpenAPI 3.0.2 document"
+        }
+      ]
+    },
+    {
+      "id": "openapi-specification-document-version-3",
+      "queries": {
+        "naturalQuestion": "Which media type is recommended for header and cookie parameters when the schema strategy does not fit?"
+      },
+      "category": "document-version",
+      "difficulty": "hard",
+      "groundTruth": [
+        {
+          "file": "versions/3.0.4.md",
+          "text": "Using `content` with a `text/plain` media type is RECOMMENDED for `in: \"header\"`"
+        }
+      ]
+    },
+    {
+      "id": "openapi-specification-document-version-4",
+      "queries": {
+        "naturalQuestion": "In OpenAPI 3.1.0, may a document contain webhooks but no paths?"
+      },
+      "category": "document-version",
+      "difficulty": "hard",
+      "groundTruth": [
+        {
+          "file": "versions/3.1.0.md",
+          "text": "The OpenAPI document MUST contain at least one [paths](#paths-object) field"
+        }
+      ]
+    },
+    {
+      "id": "openapi-specification-document-version-5",
+      "queries": {
+        "naturalQuestion": "How can one parameter describe the whole query string of a URL?"
+      },
+      "category": "document-version",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "versions/3.2.0.md",
+          "text": "A parameter that treats the entire URL query string as a value"
+        }
+      ]
+    }
+  ]
+}

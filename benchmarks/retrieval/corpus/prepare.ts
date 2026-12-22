@@ -19,7 +19,7 @@ import {
 import { chunkTextWithRegistry } from "../../../src/services/chunker.js"
 import { IdentifierExtractorLive } from "../../../src/services/identifier-extractor.js"
 import type { ChunkIdentifiers } from "../evaluation/metrics.js"
-import type { CorpusManifest } from "./manifest.js"
+import type { BenchmarkManifest } from "./manifest.js"
 import { listCorpusFiles } from "./repository.js"
 
 /** Query-independent indexes and source chunks prepared once per repository. */
@@ -34,7 +34,7 @@ export interface PreparedCorpus {
 /** Prepare real pix chunks and lexical indexes from one pinned repository checkout. */
 export const prepareCorpus = (
   repositoryPath: string,
-  manifest: CorpusManifest,
+  manifest: BenchmarkManifest,
   chunkingOptions: ChunkingOptions,
 ): Effect.Effect<PreparedCorpus, Error> =>
   Effect.gen(function* () {

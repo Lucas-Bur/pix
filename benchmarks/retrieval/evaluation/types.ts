@@ -110,6 +110,7 @@ export type RetrievalVariant =
   | "rrf-no-bm25"
   | "rrf-no-dense"
   | "production"
+  | "grep"
 
 /** One query-level metric row in a benchmark artifact. */
 export interface QueryMeasurement {
