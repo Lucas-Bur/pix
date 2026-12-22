@@ -1,12 +1,16 @@
 import { Effect, Option, Path } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
-/** Location of a project inside a linked Git worktree. */
-export interface LinkedWorktree {
+/** Location of a project inside a Git repository. */
+export interface RepositoryLocation {
   /** Git directory shared by all checkouts of the repository. */
   readonly commonDirectory: string
-  /** The project inside its worktree with `/` separators. Empty for the worktree root. */
+  /** The project inside its checkout with `/` separators. Empty for the checkout root. */
   readonly projectPath: string
+}
+
+/** Location of a project inside a linked Git worktree. */
+export interface LinkedWorktree extends RepositoryLocation {
   /** The same project in the main checkout. Missing for bare repositories. */
   readonly mainProject: string | undefined
 }
@@ -53,6 +57,20 @@ export const findLinkedWorktree = (
           ? path.join(path.dirname(commonDirectory), projectPath)
           : undefined,
     })
+  }).pipe(Effect.orElseSucceed(() => Option.none()))
+
+/** Find the main checkout that contains `directory`. Worktrees and submodules return `None`. */
+export const findMainCheckout = (
+  directory: string,
+): Effect.Effect<Option.Option<RepositoryLocation>, never, FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem
+    const path = yield* Path.Path
+    const root = yield* Effect.flatMap(findCheckoutRoot(directory), Effect.fromOption)
+    const commonDirectory = path.join(root, ".git")
+    if ((yield* fs.stat(commonDirectory)).type !== "Directory") return Option.none()
+    const projectPath = path.relative(root, directory).replaceAll("\\", "/")
+    return Option.some({ commonDirectory, projectPath })
   }).pipe(Effect.orElseSucceed(() => Option.none()))
 
 /** Git directory shared by all checkouts of the repository, and whether this is a worktree. */

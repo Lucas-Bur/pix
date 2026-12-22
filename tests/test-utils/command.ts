@@ -172,7 +172,7 @@ export const makeFailingIndexStore = (
     searchSparse: () => Effect.succeed([]),
     loadSource: () => Effect.succeed({ text: "", contextBefore: null, contextAfter: null }),
     getFreshStatus: () => Effect.succeed(Option.none()),
-    loadIndexSnapshot: Effect.succeed(Option.none()),
+    loadIndexSnapshot: () => Effect.succeed(Option.none()),
     getStatus:
       failingMethod === "getStatus"
         ? failEffect

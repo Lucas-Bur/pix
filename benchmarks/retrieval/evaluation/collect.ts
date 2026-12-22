@@ -1,4 +1,4 @@
-import { Effect, Stream } from "effect"
+import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
 import type { Embedding } from "../../../src/domain/chunk.js"
@@ -143,6 +143,7 @@ export const persistBenchmarkCorpus = (
   corpus: Pick<PreparedCorpus, "chunks" | "identifierIndex" | "bm25Index">,
   vectors: readonly Float32Array[],
   sparseVectors: readonly SparseVector[],
+  model: string,
   dims: number,
   dtype: EmbeddingDtype,
   chunkTokens: number,
@@ -155,10 +156,9 @@ export const persistBenchmarkCorpus = (
       { vector: vectors[index]!, dims, dtype },
     ])
     yield* store.persistIndex({
-      chunks: Stream.succeed(
-        pairs.map(
-          ([chunk, embedding], index) => [chunk, embedding, sparseVectors[index]!] as const,
-        ),
+      model,
+      chunks: pairs.map(
+        ([chunk, embedding], index) => [chunk, embedding, sparseVectors[index]!] as const,
       ),
       identifierIndex: corpus.identifierIndex,
       bm25Index: corpus.bm25Index,
@@ -367,6 +367,7 @@ const collectModelMeasurements = (
             corpus,
             chunkVectors,
             sparseVectors,
+            model,
             info.dims,
             info.defaultDtype,
             chunkTokens,

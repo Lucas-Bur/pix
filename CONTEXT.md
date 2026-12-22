@@ -166,7 +166,7 @@ for a `.git` directory and returns them as `excludedRepositories`. Linked worktr
 
 ### IndexStore
 
-Owns `.pix/index.db`, which contains active chunks and Float32 Dense embedding BLOBs, learned Sparse metadata/IDF/postings, file observations, BM25, identifier postings, the resolved chunk-token contract, and Effect SQL migration history. Complete streamed replacements run in one SQLite transaction. Editable config and aliases remain files. Changing the resolved chunk-token contract forces all source files through chunking again. File paths are stored and printed relative to the project root, so a copied `.pix` stays reusable in another checkout.
+Owns `.pix/index.db`, which contains active chunks and Float32 Dense embedding BLOBs, learned Sparse metadata/IDF/postings, file observations, BM25, identifier postings, the resolved chunk-token contract, and Effect SQL migration history. All vectors are computed before one short SQLite transaction replaces the index, so inference never holds the write lock. Dense and Sparse inference run at the same time. Editable config and aliases remain files. Changing the resolved chunk-token contract forces all source files through chunking again. File paths are stored and printed relative to the project root, so a copied `.pix` stays reusable in another checkout.
 
 ### Core Scope
 
@@ -553,7 +553,7 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
 - `pix project list|name` — List indexed projects, or name the current one for `--project` and `--root`. `pix project query` is internal, see Search Across Projects
 - `pix status` — Show index statistics and diagnostics. Like `pix reset`, it leaves a directory without an index unchanged
-- `pix reset` — Delete the active SQLite index snapshot. The shared embedding cache stays
+- `pix reset` — Delete the active SQLite index snapshot, in the main checkout also the base for new worktrees. The shared embedding cache stays
 - `pix cache clear` — Delete the embeddings shared by all projects.
 - `pix config heal` — Validate and repair `.pix/config.json`. Structural heal (fill missing fields from defaults) + coupled validation (model registry check). Prompts for each conflict in human mode; `--json` mode auto-applies defaults for healed conflicts, fails with `ConfigHealError` for unhealed conflicts.
 - `pix bench` — Benchmark repeated `--device`, `--batch-size`, and `--sparse-batch-size` candidates. `--profile` selects the optimization objective and boolean `--apply` persists that profile's recommendation.

@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted. [ADR 0018](0018-sqlite-index-and-vector-search.md) replaces Phase 2: `persistIndex()` takes complete chunks
+instead of a stream, and all vectors are computed and held in memory before the write transaction starts.
 
 The index pipeline is split into two phases: Phase 1 (extract + chunk) runs fast and collects all chunks, Phase 2 (embed + store) streams batches with a progress bar. This gives a known total for progress display while keeping embedding batched and memory-efficient.
 

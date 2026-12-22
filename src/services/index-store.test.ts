@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Layer } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
 
@@ -9,11 +9,10 @@ import {
   makeEmbedding,
   makeStoredChunk,
 } from "../../tests/test-utils/fixtures.js"
-import { TEST_SPARSE_CONTRACT } from "../../tests/test-utils/fixtures.js"
+import { TEST_INDEX_CONTRACT, TEST_SPARSE_CONTRACT } from "../../tests/test-utils/fixtures.js"
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { GetStatus } from "../application/get-status.js"
-import { StoreError } from "../domain/errors.js"
 import { IndexStore } from "../domain/ports.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
 import { rrfFuse } from "../lib/retrieval/rrf.js"
@@ -57,17 +56,13 @@ const storeFixture = (
   Effect.gen(function* () {
     const store = yield* IndexStore
     yield* store.persistIndex({
-      chunks: Stream.fromIterable(chunks).pipe(
-        Stream.map((chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, { terms: [] }] as const),
-        Stream.map((pair) => [pair] as const),
+      chunks: chunks.map(
+        (chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, { terms: [] }] as const,
       ),
       identifierIndex: { exact: {}, split: {} },
       bm25Index: buildBm25Index(chunks.map((chunk, index) => ({ index, text: chunk.text }))),
       files: [],
-      dims: 384,
-      dtype: "fp32",
-      chunkTokens: 512,
-      sparseContract: TEST_SPARSE_CONTRACT,
+      ...TEST_INDEX_CONTRACT,
       sparseIdf: [],
       diagnostics,
     })
@@ -118,7 +113,7 @@ it.effect("IndexStore round-trips index diagnostics and chunking metadata", () =
     const store = yield* storeFixture([makeChunk()], [makeEmbedding()], diagnostics)
 
     expect((yield* store.getStatus).diagnostics).toEqual(diagnostics)
-    const snapshot = yield* store.loadIndexSnapshot
+    const snapshot = yield* store.loadIndexSnapshot(TEST_INDEX_CONTRACT)
     expect(snapshot._tag).toBe("Some")
     if (snapshot._tag === "Some") {
       expect(snapshot.value.meta.diagnostics).toEqual(diagnostics)
@@ -292,21 +287,18 @@ it.effect("IndexStore.searchSparse executes exact IDF-weighted inner product in 
   Effect.gen(function* () {
     const store = yield* IndexStore
     yield* store.persistIndex({
-      chunks: Stream.succeed([
+      chunks: [
         [makeStoredChunk({ id: "first" }), makeEmbedding(), { terms: [{ tokenId: 7, weight: 2 }] }],
         [
           makeStoredChunk({ id: "second", idx: 1 }),
           makeEmbedding(),
           { terms: [{ tokenId: 7, weight: 1 }] },
         ],
-      ]),
+      ],
       identifierIndex: { exact: {}, split: {} },
       bm25Index: { avgChunkLength: 0, chunkLengths: [], docFreqs: {}, chunkTfs: {} },
       files: [],
-      dims: 384,
-      dtype: "fp32",
-      chunkTokens: 512,
-      sparseContract: TEST_SPARSE_CONTRACT,
+      ...TEST_INDEX_CONTRACT,
       sparseIdf: [{ tokenId: 7, weight: 3 }],
     })
 
@@ -326,16 +318,11 @@ it.effect("IndexStore.persistIndex replaces sparse postings without stale terms"
     const store = yield* IndexStore
     const persist = (tokenId: number) =>
       store.persistIndex({
-        chunks: Stream.succeed([
-          [makeStoredChunk(), makeEmbedding(), { terms: [{ tokenId, weight: 1 }] }],
-        ]),
+        chunks: [[makeStoredChunk(), makeEmbedding(), { terms: [{ tokenId, weight: 1 }] }]],
         identifierIndex: { exact: {}, split: {} },
         bm25Index: { avgChunkLength: 0, chunkLengths: [], docFreqs: {}, chunkTfs: {} },
         files: [],
-        dims: 384,
-        dtype: "fp32" as const,
-        chunkTokens: 512,
-        sparseContract: TEST_SPARSE_CONTRACT,
+        ...TEST_INDEX_CONTRACT,
         sparseIdf: [
           { tokenId: 7, weight: 1 },
           { tokenId: 8, weight: 1 },
@@ -465,34 +452,27 @@ it.effect("IndexStore.loadSearchData fails when retrieval indexes are missing", 
   }).pipe(Effect.provide(isLayer), Effect.scoped),
 )
 
-it.effect("IndexStore.persistIndex rolls back when the stream fails mid-write", () =>
+it.effect("IndexStore.persistIndex rolls back when a chunk is invalid", () =>
   Effect.gen(function* () {
     const store = yield* storeFixture(
       [makeChunk({ id: "committed", text: "committed" })],
       [makeEmbedding()],
     )
 
-    const okBatch = [
-      [makeStoredChunk({ id: "replacement", text: "replacement" }), makeEmbedding(), { terms: [] }],
-    ] as const
-    const failingStream: Stream.Stream<typeof okBatch, StoreError> = Stream.fromEffect(
-      Effect.succeed(okBatch),
-    ).pipe(
-      Stream.concat(
-        Stream.fromEffect(Effect.fail(new StoreError({ message: "embedder crashed mid-batch" }))),
-      ),
-    )
-
     const result = yield* Effect.result(
       store.persistIndex({
-        chunks: failingStream,
+        chunks: [
+          [makeStoredChunk({ id: "replacement" }), makeEmbedding(), { terms: [] }],
+          [
+            makeStoredChunk({ id: "invalid", idx: 1 }),
+            { ...makeEmbedding(), vector: new Float32Array(3) },
+            { terms: [] },
+          ],
+        ],
         identifierIndex: { exact: {}, split: {} },
         bm25Index: { avgChunkLength: 0, chunkLengths: [], docFreqs: {}, chunkTfs: {} },
         files: [],
-        dims: 384,
-        dtype: "fp32",
-        chunkTokens: 512,
-        sparseContract: TEST_SPARSE_CONTRACT,
+        ...TEST_INDEX_CONTRACT,
         sparseIdf: [],
       }),
     )

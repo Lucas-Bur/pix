@@ -1,16 +1,15 @@
 import { NodePath } from "@effect/platform-node"
-import { Clock, Effect, Layer, Option, Schema, Stream } from "effect"
+import { Clock, Effect, Layer, Option, Schema } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
-import { isSqlError } from "effect/sql/SqlError"
 import * as SqlSchema from "effect/sql/SqlSchema"
 
 import type { Embedding } from "../domain/chunk.ts"
-import { denseModelIdentity, type Config } from "../domain/config.js"
+import type { Config } from "../domain/config.js"
 import type { EmbeddingDtype, IndexMeta } from "../domain/dtype.js"
 import { DtypeMismatchError, VectorDecodeError } from "../domain/dtype.js"
 import { NoIndexError, StoreError } from "../domain/errors.js"
-import type { StoredChunk } from "../domain/index-data.js"
+import { fitsContract, type IndexContract, type StoredChunk } from "../domain/index-data.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
 import type {
   ChunkEntry,
@@ -118,13 +117,6 @@ const isSameChunk = (known: ChunkMetadataRow, chunk: StoredChunk): boolean =>
   known.startLine === chunk.startLine &&
   known.endLine === chunk.endLine &&
   known.idx === chunk.idx
-
-const matchesBase = (base: BaseIndex, input: PersistIndexInput<unknown>, model: string): boolean =>
-  base.meta.model === model &&
-  base.meta.dims === input.dims &&
-  base.meta.dtype === input.dtype &&
-  base.meta.chunkTokens === input.chunkTokens &&
-  sparseContractsEqual(base.sparseContract, input.sparseContract)
 
 const make = (directory: string | null) =>
   Effect.gen(function* () {
@@ -442,19 +434,65 @@ const make = (directory: string | null) =>
         }),
       )
 
-    const persistIndex = <E>(
-      input: PersistIndexInput<E>,
-    ): Effect.Effect<IndexStats, StoreError | E> =>
+    const deleteRows = Effect.gen(function* () {
+      yield* sql`DELETE FROM sparse_terms`
+      yield* sql`DELETE FROM sparse_idf`
+      yield* sql`DELETE FROM sparse_index_meta`
+      yield* sql`DELETE FROM index_meta`
+      yield* sql`DELETE FROM retrieval_indexes`
+      yield* sql`DELETE FROM files`
+      yield* sql`DELETE FROM chunks`
+      yield* sql`DELETE FROM base_ref`
+      yield* sql`DELETE FROM base_chunks`
+    })
+
+    /** Store the chunks, or only their place in the base when it already has them. */
+    const insertChunks = (
+      input: PersistIndexInput,
+      baseChunks: ReadonlyMap<string, ChunkMetadataRow>,
+    ) =>
+      Effect.gen(function* () {
+        let ordinal = 0
+        let totalLines = 0
+        let byteSize = 0
+        const seenFiles = new Set<string>()
+        for (const [chunk, embedding, sparseVector] of input.chunks) {
+          yield* validateVector(
+            embedding.vector,
+            embedding.dims,
+            embedding.dtype,
+            input.dims,
+            input.dtype,
+          )
+          const known = baseChunks.get(chunk.id)
+          if (known && isSameChunk(known, chunk)) {
+            yield* sql`INSERT INTO base_chunks (ordinal, base_ordinal)
+            VALUES (${ordinal}, ${known.ordinal})`
+          } else {
+            yield* insertChunk({ ordinal, ...chunk, embedding: copyVector(embedding.vector) })
+            yield* insertSparseTerms(ordinal, sparseVector)
+          }
+          ordinal++
+          totalLines += chunk.endLine - chunk.startLine + 1
+          byteSize += embedding.vector.byteLength + sparseVector.terms.length * 12
+          seenFiles.add(chunk.file)
+        }
+        return { chunks: ordinal, files: seenFiles.size, totalLines, byteSize }
+      })
+
+    const persistIndex = (input: PersistIndexInput): Effect.Effect<IndexStats, StoreError> =>
       Effect.gen(function* () {
         const config = yield* configStore.readConfig.pipe(
           Effect.mapError(asStoreError("read config for index commit")),
         )
-        const model = input.model ?? config.embedder.model
-        const previous = yield* readMeta()
         const base =
-          currentBase && !isQuantizedOnly(config) && matchesBase(currentBase, input, model)
+          currentBase && !isQuantizedOnly(config) && fitsContract(currentBase, input)
             ? currentBase
             : undefined
+        // Only a new index may become the base. Refreshes would otherwise replace it again and again.
+        // Reading the previous index can close `currentBase`, so a run that uses it skips this.
+        const isNewBase =
+          !base && !Option.exists(yield* readManifest, (index) => fitsContract(index, input))
         const baseChunks = new Map(
           base
             ? (yield* base.reader
@@ -465,48 +503,9 @@ const make = (directory: string | null) =>
               ])
             : [],
         )
-        let ordinal = 0
-        let totalLines = 0
-        let byteSize = 0
-        const seenFiles = new Set<string>()
-
         const transaction = Effect.gen(function* () {
-          yield* sql`DELETE FROM sparse_terms`
-          yield* sql`DELETE FROM sparse_idf`
-          yield* sql`DELETE FROM sparse_index_meta`
-          yield* sql`DELETE FROM index_meta`
-          yield* sql`DELETE FROM retrieval_indexes`
-          yield* sql`DELETE FROM files`
-          yield* sql`DELETE FROM chunks`
-          yield* sql`DELETE FROM base_ref`
-          yield* sql`DELETE FROM base_chunks`
-
-          yield* Stream.runForEach(input.chunks, (batch) =>
-            Effect.forEach(batch, ([chunk, embedding, sparseVector]) =>
-              Effect.gen(function* () {
-                yield* validateVector(
-                  embedding.vector,
-                  embedding.dims,
-                  embedding.dtype,
-                  input.dims,
-                  input.dtype,
-                )
-                const known = baseChunks.get(chunk.id)
-                if (known && isSameChunk(known, chunk)) {
-                  yield* sql`INSERT INTO base_chunks (ordinal, base_ordinal)
-                  VALUES (${ordinal}, ${known.ordinal})`
-                } else {
-                  yield* insertChunk({ ordinal, ...chunk, embedding: copyVector(embedding.vector) })
-                  yield* insertSparseTerms(ordinal, sparseVector)
-                }
-                ordinal++
-                totalLines += chunk.endLine - chunk.startLine + 1
-                byteSize += embedding.vector.byteLength + sparseVector.terms.length * 12
-                seenFiles.add(chunk.file)
-              }),
-            ),
-          )
-
+          yield* deleteRows
+          const stats = yield* insertChunks(input, baseChunks)
           yield* Effect.forEach(input.files, insertFile)
           yield* insertRetrievalIndexes({
             id: 1,
@@ -518,50 +517,46 @@ const make = (directory: string | null) =>
             yield* insertBaseRef({
               id: 1,
               baseId: base.id,
-              chunks: ordinal,
-              files: seenFiles.size,
-              totalLines,
+              ...stats,
               // Same total as an index without a base, whose status counts 12 bytes per weight.
-              byteSize: byteSize + input.sparseIdf.length * 12,
+              byteSize: stats.byteSize + input.sparseIdf.length * 12,
             })
           } else {
             yield* insertSparseIdf(input.sparseIdf)
           }
           yield* insertMeta({
             id: 1,
-            model,
+            model: input.model,
             dims: input.dims,
             dtype: input.dtype,
             lastIndex: yield* Clock.currentTimeMillis,
             chunkTokens: input.chunkTokens,
             quantized: 0,
             diagnostics: input.diagnostics ?? [],
-            devices: input.devices ? yield* input.devices : {},
+            devices: input.devices ?? {},
           })
           const shouldQuantize =
             config.vectorSearch.mode === "turboquant" ||
             (config.vectorSearch.mode === "auto" &&
-              ordinal >= config.vectorSearch.turboQuantThreshold)
-          if (shouldQuantize && ordinal > 0 && !base) yield* buildQuantization(input.dims)
+              stats.chunks >= config.vectorSearch.turboQuantThreshold)
+          if (shouldQuantize && stats.chunks > 0 && !base) yield* buildQuantization(input.dims)
+          return stats
         })
 
-        yield* sql
+        const stats = yield* sql
           .withTransaction(transaction)
           .pipe(
             Effect.mapError((cause) =>
-              isSqlError(cause) || Schema.isSchemaError(cause)
-                ? asStoreError("persist index transaction")(cause)
-                : cause,
+              cause._tag === "StoreError"
+                ? cause
+                : asStoreError("persist index transaction")(cause),
             ),
           )
         yield* removeLegacyIndexFiles().pipe(
           Effect.mapError(asStoreError("remove obsolete flat index files")),
         )
-        // Only a new index may become the base. Refreshes would otherwise replace it again and again.
-        if (!base && (Option.isNone(previous) || previous.value.model !== model)) {
-          yield* bases.publish(sql, model)
-        }
-        return { chunks: ordinal, files: seenFiles.size, totalLines, byteSize }
+        if (isNewBase) yield* bases.publish(sql, input)
+        return stats
       })
 
     const loadSearchData: Effect.Effect<
@@ -757,44 +752,49 @@ const make = (directory: string | null) =>
       .pipe(Effect.mapError(asStoreError("load index snapshot")))
 
     /** Start the first index of a worktree from the base, so only changed files are processed. */
-    const loadBaseSnapshot: Effect.Effect<Option.Option<IndexSnapshot>> = Effect.gen(function* () {
-      const config = yield* configStore.readConfig
-      const acquired = isQuantizedOnly(config)
-        ? Option.none()
-        : yield* bases.acquire(denseModelIdentity(config.embedder))
-      if (Option.isNone(acquired)) return Option.none()
-      const { reader, meta, sparseContract } = acquired.value
-      const indexes = yield* readRetrievalIndexes(reader)
-      const files = yield* reader.selectFiles(undefined)
-      currentBase = acquired.value
-      return Option.some({
-        meta: toIndexMeta(meta),
-        sparseContract,
-        // Times belong to another checkout. An impossible one makes the refresh compare content.
-        files: files.map(({ file, size, contentHash: hash }) => ({
-          file,
-          size,
-          contentHash: hash,
-          mtimeMs: -1,
-        })),
-        entries: yield* toEntries(
-          yield* reader.selectChunks(undefined),
-          meta.dims,
-          yield* reader.selectSparseTerms(undefined),
-        ),
-        bm25Index: indexes.bm25Index,
-        identifierIndex: indexes.identifierIndex,
-        malformedLines: 0,
-        sparseIdf: yield* reader.selectSparseIdf(undefined),
-      })
-    }).pipe(Effect.orElseSucceed(() => Option.none()))
-
-    const loadIndexSnapshot: Effect.Effect<
-      Option.Option<IndexSnapshot>,
-      StoreError
-    > = Effect.flatMap(loadOwnSnapshot, (own) =>
-      Option.isSome(own) ? Effect.succeed(own) : loadBaseSnapshot,
+    const loadBaseSnapshot = Effect.fnUntraced(
+      function* (contract: IndexContract) {
+        const config = yield* configStore.readConfig
+        const acquired = isQuantizedOnly(config) ? Option.none() : yield* bases.acquire(contract)
+        if (Option.isNone(acquired)) return Option.none()
+        const { reader, meta, sparseContract } = acquired.value
+        const indexes = yield* readRetrievalIndexes(reader)
+        // This worktree can have other secret patterns, so it checks the skipped files itself.
+        const skipped = new Set(
+          meta.diagnostics.flatMap(({ kind, file }) => (kind === "skipped-secret" ? [file] : [])),
+        )
+        const files = (yield* reader.selectFiles(undefined)).filter(
+          ({ file }) => !skipped.has(file),
+        )
+        currentBase = acquired.value
+        return Option.some({
+          meta: toIndexMeta(meta),
+          sparseContract,
+          // Times belong to another checkout. An impossible one makes the refresh compare content.
+          files: files.map(({ file, size, contentHash: hash }) => ({
+            file,
+            size,
+            contentHash: hash,
+            mtimeMs: -1,
+          })),
+          entries: yield* toEntries(
+            yield* reader.selectChunks(undefined),
+            meta.dims,
+            yield* reader.selectSparseTerms(undefined),
+          ),
+          bm25Index: indexes.bm25Index,
+          identifierIndex: indexes.identifierIndex,
+          malformedLines: 0,
+          sparseIdf: yield* reader.selectSparseIdf(undefined),
+        })
+      },
+      Effect.orElseSucceed(() => Option.none<IndexSnapshot>()),
     )
+
+    const loadIndexSnapshot: IndexStore["Service"]["loadIndexSnapshot"] = (contract) =>
+      Effect.flatMap(loadOwnSnapshot, (own) =>
+        Option.isSome(own) ? Effect.succeed(own) : loadBaseSnapshot(contract),
+      )
 
     const loadSource = (request: SourceRequest): Effect.Effect<SourceContent, StoreError> =>
       Effect.gen(function* () {
@@ -834,24 +834,14 @@ const make = (directory: string | null) =>
       { deletedChunks: boolean; deletedVectors: boolean; freedBytes: number },
       StoreError
     > = Effect.gen(function* () {
+      currentBase = undefined
+      yield* bases.clear
       const meta = yield* readMeta()
       if (Option.isNone(meta)) {
         return { deletedChunks: false, deletedVectors: false, freedBytes: 0 }
       }
       const status = yield* readStatusTotals
-      yield* sql.withTransaction(
-        Effect.gen(function* () {
-          yield* sql`DELETE FROM sparse_terms`
-          yield* sql`DELETE FROM sparse_idf`
-          yield* sql`DELETE FROM sparse_index_meta`
-          yield* sql`DELETE FROM index_meta`
-          yield* sql`DELETE FROM retrieval_indexes`
-          yield* sql`DELETE FROM files`
-          yield* sql`DELETE FROM chunks`
-          yield* sql`DELETE FROM base_ref`
-          yield* sql`DELETE FROM base_chunks`
-        }),
-      )
+      yield* sql.withTransaction(deleteRows)
       return {
         deletedChunks: status.chunks > 0,
         deletedVectors: status.chunks > 0,

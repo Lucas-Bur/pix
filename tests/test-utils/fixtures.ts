@@ -4,7 +4,7 @@ import type { Chunk, Embedding } from "../../src/domain/chunk.js"
 import { ConfigSchema } from "../../src/domain/config.js"
 import type { Config } from "../../src/domain/config.js"
 import { ONNX_CONFIG } from "../../src/domain/config.js"
-import type { StoredChunk } from "../../src/domain/index-data.js"
+import type { IndexContract, StoredChunk } from "../../src/domain/index-data.js"
 import {
   SPARSE_DOCUMENT_MODEL,
   SPARSE_DOCUMENT_REVISION,
@@ -35,6 +35,15 @@ export const TEST_SPARSE_CONTRACT: SparseContract = {
   tokenizerRevision: SPARSE_QUERY_REVISION,
   idfRevision: SPARSE_QUERY_REVISION,
   idfContentHash: SPARSE_IDF_CONTENT_HASH,
+}
+
+/** Index settings that match the default test configuration. */
+export const TEST_INDEX_CONTRACT: IndexContract = {
+  model: ONNX_CONFIG.embedder.model,
+  dims: 384,
+  dtype: "fp32",
+  chunkTokens: 512,
+  sparseContract: TEST_SPARSE_CONTRACT,
 }
 
 export const makeChunk = (overrides?: Partial<Chunk>): Chunk => {

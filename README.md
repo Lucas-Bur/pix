@@ -65,7 +65,7 @@ not run the document transformer.
 | `pix server status\|stop`    | Show or stop the background process that keeps models loaded                                                                                                                                             | `--json`  |
 | `pix project list\|name`     | List indexed projects, or name the current one for `--project` and `--root`                                                                                                                              | `--json`  |
 | `pix status`                 | Show index statistics                                                                                                                                                                                    | `--json`  |
-| `pix reset`                  | Delete index files (chunks + vectors)                                                                                                                                                                    | `--json`  |
+| `pix reset`                  | Delete the index, in the main checkout also the copy that new worktrees start from                                                                                                                       | `--json`  |
 
 All one-shot commands support the global `--json` flag before or after a subcommand for structured
 output on stdout — ideal for piping to AI agents.

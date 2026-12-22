@@ -15,7 +15,8 @@ Every worktree stored a complete index, although most of its files are the same 
   `VACUUM INTO` to the `pix` folder of the shared Git directory. Files with the same content are taken over,
   the others are processed as in every refresh.
 - The base never changes. A new worktree creates a new one when more than 10 % of the files in the main
-  checkout differ from it, or when the model or schema version changed.
+  checkout differ from it, or when its schema version or the index contract changed: Dense and Sparse model,
+  dimensions, dtype, and chunk size.
 - Each worktree has its own hard link to its base. The file system frees a base with its last link, so pix needs
   no registry and no cleanup. If a hard link is not possible, the base is copied.
 - `.pix/index.db` of the worktree maps its chunks to the base and stores the rest. BM25 and identifier indexes
@@ -47,7 +48,9 @@ same chunks and scores as a separate complete index. A query takes 0.6 s as in t
 ## Consequences
 
 - Worktrees that already have an index keep it. `pix reset` followed by `pix index` moves them to a base.
-- `pix reset` keeps `.pix/base.db`. The next index selects a base again.
+- `pix reset` in the main checkout also deletes the shared base, so new worktrees do not start from content
+  that was removed. Worktrees that already use it keep their link until `pix reset` runs there. In a bare
+  repository nothing deletes it. Remove `pix/base-*.db` in the Git directory by hand.
 - A worktree keeps its base while it is used. Its own part grows with the distance to that base.
 - Quantized search needs all vectors in one table. With `vectorSearch.mode: turboquant` there is no overlay,
   and with `auto` a worktree with a base uses exact search.
