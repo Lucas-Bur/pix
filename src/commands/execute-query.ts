@@ -1,7 +1,8 @@
 import { Effect } from "effect"
 
+import type { QueryPlan } from "../application/run-query.js"
 import { Clipboard, Display } from "../domain/ports.js"
-import { normalizeQueryRequest, type QueryRequest, type QueryResponse } from "../domain/query.js"
+import { normalizeQueryRequest, type QueryResponse } from "../domain/query.js"
 import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
 import { formatResult, toJsonOutput } from "../lib/formatting/search-output.js"
 
@@ -35,16 +36,16 @@ const renderResults = (
 const formatClipboardResults = (results: QueryResponse["results"], noContent: boolean): string =>
   results.map((result) => formatResult(result, noContent)).join("\n\n")
 
-/** Execute a shared query request with `search` and present it through the CLI adapter. */
+/** Execute a planned query with `search` and present it through the CLI adapter. */
 export const executeQuery = <E, R>(
-  request: QueryRequest,
+  plan: QueryPlan,
   copy: boolean,
-  search: (request: QueryRequest) => Effect.Effect<QueryResponse, E, R>,
+  search: (plan: QueryPlan) => Effect.Effect<QueryResponse, E, R>,
 ) =>
   Effect.gen(function* () {
     const d = yield* Display
-    const normalized = normalizeQueryRequest(request)
-    const response = yield* d.spinner("Searching...", search(request))
+    const normalized = normalizeQueryRequest(plan.request)
+    const response = yield* d.spinner("Searching...", search(plan))
 
     yield* Effect.forEach(response.warnings, (warning) =>
       d.log(`topK clamped from ${warning.requested} to ${warning.applied}`, "warn"),

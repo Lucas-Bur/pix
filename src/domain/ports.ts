@@ -786,9 +786,13 @@ export class ProjectRegistry extends Context.Service<
     readonly list: Effect.Effect<readonly RegisteredProject[]>
     /**
      * Find a project by its directory or name. A directory that the Git rules of its project
-     * exclude is a project of its own.
+     * exclude is a project of its own. `DIRECTORY/*` finds all Git repositories in a directory,
+     * which can be none. Paths are relative to `base`, by default the start directory.
      */
-    readonly resolve: (directoryOrName: string) => Effect.Effect<ResolvedProject, StoreError>
+    readonly resolve: (
+      directoryOrName: string,
+      base?: string,
+    ) => Effect.Effect<readonly ResolvedProject[], StoreError>
     /** Give the current project another name. */
     readonly rename: (name: string) => Effect.Effect<RegisteredProject, StoreError>
   }

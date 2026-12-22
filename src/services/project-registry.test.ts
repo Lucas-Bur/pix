@@ -98,8 +98,8 @@ it.effect("ProjectRegistry.resolve finds projects by directory and name", () =>
       inProject(work, (registry) => registry.resolve(value)).pipe(
         Effect.provideService(StartDirectory, join(work, "src")),
       )
-    const whole = (project: string) => ({ root: project, directory: "" })
-    expect(yield* resolve("lib")).toEqual({ root: work, directory: "src/lib" })
+    const whole = (project: string) => [{ root: project, directory: "" }]
+    expect(yield* resolve("lib")).toEqual([{ root: work, directory: "src/lib" }])
     expect(yield* resolve("generated")).toEqual(whole(join(work, "src", "generated")))
     expect(yield* resolve("../notes")).toEqual(whole(join(work, "notes")))
     expect(yield* resolve("../notes/deep")).toEqual(whole(join(work, "notes", "deep")))
@@ -109,4 +109,25 @@ it.effect("ProjectRegistry.resolve finds projects by directory and name", () =>
       '"missing" is neither a directory nor a name',
     )
   }),
+)
+
+it.effect("finds all Git repositories in a directory, relative to a given base", () =>
+  Effect.gen(function* () {
+    const { root, addProject, inProject } = yield* workspace
+    const work = addProject("work")
+    writeFileSync(join(work, ".gitignore"), "repos/\n")
+    mkdirSync(join(work, ".git"))
+    for (const name of ["ui/.git", "api/.git", "notes"]) {
+      mkdirSync(join(work, "repos", name), { recursive: true })
+    }
+    const resolve = (value: string) =>
+      inProject(work, (registry) => registry.resolve(value, work)).pipe(
+        Effect.provideService(StartDirectory, root),
+      )
+    expect(yield* resolve("repos/*")).toEqual(
+      ["api", "ui"].map((name) => ({ root: join(work, "repos", name), directory: "" })),
+    )
+    expect(yield* resolve(".")).toEqual([{ root: work, directory: "" }])
+    expect(yield* resolve("missing/*")).toEqual([])
+  }).pipe(Effect.scoped),
 )

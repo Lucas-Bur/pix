@@ -82,6 +82,23 @@ export const QueryOptionsSchema = Schema.Struct({
   ),
 })
 
+/** Projects to search, saved with other options. */
+const savedRoots = Schema.Array(Schema.String).pipe(
+  Schema.annotate({
+    description:
+      "Projects to search: directories relative to the project, names of indexed projects, or DIRECTORY/* for all Git repositories in a directory. Include . to search the project itself as well.",
+  }),
+)
+
+/** Query options that may be saved in an alias or as defaults of a project. */
+export const SavedQueryOptionsSchema = Schema.Struct({
+  roots: Schema.optional(savedRoots),
+  ...QueryOptionsSchema.fields,
+})
+
+/** Query options saved in an alias or as defaults of a project. */
+export type SavedQueryOptions = typeof SavedQueryOptionsSchema.Type
+
 /** Query request accepted by application and protocol adapters. */
 export const QueryRequestSchema = Schema.Struct({
   query: Schema.String.pipe(
@@ -94,7 +111,7 @@ export const QueryRequestSchema = Schema.Struct({
     Schema.Array(Schema.String).pipe(
       Schema.annotate({
         description:
-          "Projects to search together instead of the current one: directories, relative to the start directory of the server, or names of indexed projects. A directory inside a project limits the search to it. A new project is indexed first.",
+          "Projects to search together: directories, relative to the start directory of the server, DIRECTORY/* for all Git repositories in a directory, or names of indexed projects. Without roots, pix searches the default projects of the current one, or only the current one if it has no defaults. Pass . to search only the current one. A directory inside a project limits the search to it. A new project is indexed first.",
       }),
     ),
   ),
@@ -229,6 +246,3 @@ export const normalizeQueryRequest = (request: QueryRequest): NormalizedQueryReq
   noContent: request.noContent ?? QUERY_DEFAULTS.noContent,
   profile: request.profile ?? QUERY_DEFAULTS.profile,
 })
-
-/** Query options that may be saved in an alias. */
-export const SavedQueryOptionsSchema = QueryOptionsSchema

@@ -66,10 +66,17 @@ its worktrees. See ADR-0029.
 ### Search Across Projects
 
 `pix query --root` and the MCP `roots` parameter search several projects together. `ProjectRegistry.resolve` finds
-each project by directory or name; a directory excluded by the Git rules around it is a project of its own.
+each project by directory or name, and all Git repositories in a directory for `DIRECTORY/*`; a directory excluded by the Git rules around it is a project of its own.
 `ProjectSearch` runs `pix project query` once per root in its own process. `mergeProjects` fuses the raw channel
 scores of all results again, because fused scores only compare chunks of one project. `StartDirectory` is the
 directory that relative arguments refer to. See ADR-0030.
+
+### Query Defaults
+
+`queryDefaults` in `.pix/config.json`, written by `pix config query`: roots and query options for every query of the
+project. `planQuery` applies them to CLI, alias and MCP requests. Order: request, alias, project defaults, built-in
+defaults. Saved roots are relative to the project, roots of a request to `StartDirectory`. The process that
+`ProjectSearch` starts for each root ignores the defaults of that project.
 
 ### Base Index and Overlay
 
@@ -209,7 +216,7 @@ CLI-only.
 
 ### Query Alias
 
-Named query-only preset stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, `noContent`, and `profile`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name>` executes a saved preset with optional request-scoped overrides.
+Named query-only preset stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`roots`, `top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, `noContent`, and `profile`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name>` executes a saved preset with optional request-scoped overrides.
 
 ### Clipboard Copy
 

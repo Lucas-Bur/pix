@@ -1,10 +1,15 @@
-import { Effect, Option, type Layer } from "effect"
+import { Effect, type Layer } from "effect"
 import { Command } from "effect/cli"
 
-import { searchCurrentProject, searchProjects } from "../application/run-query.js"
+import {
+  planQuery,
+  searchCurrentProject,
+  searchesProjects,
+  searchProjects,
+} from "../application/run-query.js"
 import { reportError } from "../lib/errors/error-format.js"
 import { executeQuery } from "./execute-query.js"
-import { queryCommandConfig } from "./query-options.js"
+import { flagsToOptions, queryCommandConfig } from "./query-options.js"
 
 /**
  * CLI command: pix query "<text>" [--root PROJECT] [--top N] [--json] [--context-lines N]
@@ -12,28 +17,17 @@ import { queryCommandConfig } from "./query-options.js"
  * NAME] [--copy]
  *
  * `projectLayer` is only built to search the current project, because it opens its index. A search
- * with `--root` leaves the current directory unchanged.
+ * with `--root` or default projects leaves the current directory unchanged.
  */
 export const makeQueryCommand = <ROut, E, RIn>(projectLayer: Layer.Layer<ROut, E, RIn>) =>
-  Command.make("query", queryCommandConfig, (input) => {
-    const request = {
-      query: input.query,
-      roots: input.root,
-      top: input.top,
-      contextLines: input.contextLines,
-      ignorePath: input.ignorePath,
-      onlyPath: input.onlyPath,
-      maxCharacters: Option.getOrUndefined(input.maxCharacters),
-      groupByFile: input.groupByFile,
-      noContent: input.noContent,
-      profile: Option.getOrUndefined(input.profile),
-    }
-    return Effect.gen(function* () {
-      if (input.root.length > 0) return yield* executeQuery(request, input.copy, searchProjects)
-      const search = executeQuery(request, input.copy, searchCurrentProject)
+  Command.make("query", queryCommandConfig, ({ query, copy, ...flags }) =>
+    Effect.gen(function* () {
+      const plan = yield* planQuery({ query, ...flagsToOptions(flags) })
+      if (searchesProjects(plan)) return yield* executeQuery(plan, copy, searchProjects)
+      const search = executeQuery(plan, copy, searchCurrentProject)
       yield* search.pipe(Effect.provide(projectLayer))
-    }).pipe(Effect.catch(reportError))
-  }).pipe(
+    }).pipe(Effect.catch(reportError)),
+  ).pipe(
     Command.withAlias("q"),
     Command.withDescription(
       "Refresh the index when needed and search source code with hybrid lexical and semantic retrieval",

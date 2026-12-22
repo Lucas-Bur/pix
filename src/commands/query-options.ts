@@ -2,12 +2,9 @@ import { Option } from "effect"
 import { Argument, Flag } from "effect/cli"
 
 import { NonNegativeIntSchema, PositiveIntSchema } from "../domain/numeric.js"
-import { QUERY_DEFAULTS, QueryOptionsSchema } from "../domain/query.js"
-import { PRODUCTION_PROFILE_NAMES } from "../domain/retrieval.js"
+import { QUERY_DEFAULTS, type QueryOptionsSchema, type SavedQueryOptions } from "../domain/query.js"
+import { PRODUCTION_PROFILE_NAMES, type ProductionProfileName } from "../domain/retrieval.js"
 import { NonEmptyTextSchema } from "../domain/text.js"
-
-const DEFAULT_TOP_K = QUERY_DEFAULTS.top
-const DEFAULT_CONTEXT_LINES = QUERY_DEFAULTS.contextLines
 
 type QueryOptionName = keyof typeof QueryOptionsSchema.Type
 
@@ -20,8 +17,20 @@ export const onlyPathFlag = (description: string) =>
     Flag.atLeast(0),
   )
 
-/** Query flags that may be saved in an alias. */
+/** Projects to search. */
+const rootFlag = (description: string) =>
+  Flag.String("root").pipe(
+    Flag.withAlias("r"),
+    Flag.withMetavar("PROJECT"),
+    Flag.withDescription(description),
+    Flag.atLeast(0),
+  )
+
+/** Query flags that may be saved in an alias or as defaults. */
 export const queryAliasFlags = {
+  root: rootFlag(
+    "Save this project to search: a directory relative to the project, a name, or 'DIRECTORY/*' for all Git repositories in it; may be repeated",
+  ),
   top: Flag.Int("top").pipe(
     Flag.withAlias("n"),
     Flag.withMetavar("COUNT"),
@@ -67,11 +76,14 @@ export const queryAliasFlags = {
     Flag.withDescription("Retrieval profile (runtime default: compatibility)"),
     Flag.optional,
   ),
-} satisfies Record<QueryOptionName, unknown>
+} satisfies Record<QueryOptionName | "root", unknown>
 
 /** CLI flags accepted by `pix run`. */
 export const queryAliasRunFlags = {
   ...queryAliasFlags,
+  root: rootFlag(
+    "Search this directory or named project instead of the saved ones; quote 'DIRECTORY/*' for all Git repositories in it; repeat it to search several together",
+  ),
   groupByFile: Flag.Boolean("group").pipe(
     Flag.optional,
     Flag.withDescription("Override whether each file is returned once; disable with --no-group"),
@@ -88,28 +100,6 @@ export const queryAliasRunFlags = {
   ),
 }
 
-/** CLI flags accepted by `pix query`. */
-const queryCommandRetrievalFlags = {
-  top: Flag.Int("top").pipe(
-    Flag.withAlias("n"),
-    Flag.withMetavar("COUNT"),
-    Flag.withDescription("Maximum result count; values are clamped to 1-100 (default: 5)"),
-    Flag.withDefault(DEFAULT_TOP_K),
-  ),
-  contextLines: Flag.Int("context-lines").pipe(
-    Flag.withSchema(NonNegativeIntSchema),
-    Flag.withMetavar("LINES"),
-    Flag.withDescription("Source lines before and after each result (default: 0)"),
-    Flag.withDefault(DEFAULT_CONTEXT_LINES),
-  ),
-  ignorePath: queryAliasFlags.ignorePath,
-  onlyPath: queryAliasFlags.onlyPath,
-  maxCharacters: queryAliasFlags.maxCharacters,
-  groupByFile: queryAliasFlags.groupByFile,
-  noContent: queryAliasFlags.noContent,
-  profile: queryAliasFlags.profile,
-} satisfies Record<QueryOptionName, unknown>
-
 /** CLI config accepted by `pix query`. */
 export const queryCommandConfig = {
   query: Argument.String("query").pipe(
@@ -117,14 +107,54 @@ export const queryCommandConfig = {
     Argument.withMetavar("QUERY"),
     Argument.withDescription("Concept, behavior, file, or symbol to locate"),
   ),
-  root: Flag.String("root").pipe(
-    Flag.withAlias("r"),
-    Flag.withMetavar("PROJECT"),
+  ...queryAliasRunFlags,
+  top: queryAliasRunFlags.top.pipe(
     Flag.withDescription(
-      "Search this directory or named project instead of the current one; repeat it to search several together",
+      `Maximum result count; values are clamped to 1-100 (default: ${QUERY_DEFAULTS.top})`,
     ),
-    Flag.atLeast(0),
   ),
-  ...queryCommandRetrievalFlags,
-  copy: queryAliasRunFlags.copy,
+  contextLines: queryAliasRunFlags.contextLines.pipe(
+    Flag.withDescription(
+      `Source lines before and after each result (default: ${QUERY_DEFAULTS.contextLines})`,
+    ),
+  ),
+  groupByFile: queryAliasRunFlags.groupByFile.pipe(
+    Flag.withDescription(
+      "Return each file once with its best chunk and list further matches as line ranges (default: enabled; disable with --no-group)",
+    ),
+  ),
+  noContent: queryAliasRunFlags.noContent.pipe(
+    Flag.withDescription(
+      "Include source text in results (default: enabled; disable with --no-content)",
+    ),
+  ),
 }
+
+/** Parsed query flags. Only commands that override saved options leave the booleans optional. */
+interface QueryFlagValues {
+  readonly root: readonly string[]
+  readonly top: Option.Option<number>
+  readonly contextLines: Option.Option<number>
+  readonly ignorePath: readonly string[]
+  readonly onlyPath: readonly string[]
+  readonly maxCharacters: Option.Option<number>
+  readonly groupByFile: boolean | Option.Option<boolean>
+  readonly noContent: boolean | Option.Option<boolean>
+  readonly profile: Option.Option<ProductionProfileName>
+}
+
+const booleanValue = (value: boolean | Option.Option<boolean>) =>
+  typeof value === "boolean" ? value : Option.getOrUndefined(value)
+
+/** Map parsed query flags to the options of a request. */
+export const flagsToOptions = (flags: QueryFlagValues): SavedQueryOptions => ({
+  roots: flags.root,
+  top: Option.getOrUndefined(flags.top),
+  contextLines: Option.getOrUndefined(flags.contextLines),
+  ignorePath: flags.ignorePath,
+  onlyPath: flags.onlyPath,
+  maxCharacters: Option.getOrUndefined(flags.maxCharacters),
+  groupByFile: booleanValue(flags.groupByFile),
+  noContent: booleanValue(flags.noContent),
+  profile: Option.getOrUndefined(flags.profile),
+})
