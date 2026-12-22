@@ -1,13 +1,19 @@
 import { expect, it } from "@effect/vitest"
-import { Effect, Exit, Layer, Option } from "effect"
+import { Effect, Exit, Layer, Option, Ref } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
 import { makeFailingIndexStore } from "../../tests/test-utils/command.js"
-import { makeConfigJson, TEST_CONFIG_JSON } from "../../tests/test-utils/fixtures.js"
+import {
+  makeConfigJson,
+  TEST_CONFIG_JSON,
+  TEST_SPARSE_CONTRACT,
+} from "../../tests/test-utils/fixtures.js"
+import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import type { Config } from "../domain/config.js"
+import type { ChannelDevice } from "../domain/device.js"
 import { StoreError } from "../domain/errors.js"
-import { ConfigStore, IndexStore } from "../domain/ports.js"
+import { ConfigStore, IndexStore, SparseEmbedder } from "../domain/ports.js"
 import { ScannerLive } from "../services/scanner.js"
 import { SqliteIndexStoreBase } from "../services/sqlite-index-store.js"
 import { IndexProject } from "./index-project.js"
@@ -67,6 +73,34 @@ const fixtures = {
   "src/b.ts": sourceFile,
 }
 
+/** Sparse embedder that, like the live adapter, only knows its device after the first batch. */
+const lazySparseEmbedder = (device: ChannelDevice) =>
+  Layer.effect(
+    SparseEmbedder,
+    Effect.gen(function* () {
+      const active = yield* Ref.make<ChannelDevice | undefined>(undefined)
+      const limits = {
+        model: TEST_SPARSE_CONTRACT.model,
+        hardTokenLimit: 512,
+        maxInputTokens: 512,
+      }
+      return {
+        contract: TEST_SPARSE_CONTRACT,
+        limits,
+        countTokens: () => Effect.succeed(0),
+        batch: (texts: readonly string[]) =>
+          Effect.as(
+            Ref.set(active, device),
+            texts.map(() => ({ terms: [] })),
+          ),
+        getDevice: Ref.get(active),
+        createForDevice: () => Effect.die("unexpected benchmark"),
+        loadIdf: Effect.succeed([]),
+        tokenizeQuery: () => Effect.succeed({ tokenIds: [], contract: TEST_SPARSE_CONTRACT }),
+      }
+    }),
+  )
+
 it.effect("IndexProject.index scans, chunks, embeds, and stores", () =>
   Effect.gen(function* () {
     const result = yield* (yield* IndexProject).index()
@@ -99,6 +133,40 @@ it.effect("IndexProject.index performs no embedding or commit when all files are
     Effect.scoped,
   ),
 )
+
+it.effect("IndexProject.index records the devices and warns only when a model ran", () => {
+  const { ref, layer: displayLayer } = silentDisplay()
+  const fallbacks = [{ device: "cuda", reason: "libcudnn.so.9 not found" }]
+  const warnings = Effect.map(Ref.get(ref), (entries) =>
+    entries.filter((entry) => entry._tag === "log" && entry.severity === "warn"),
+  )
+  return Effect.gen(function* () {
+    const index = yield* IndexProject
+    const first = yield* index.index()
+    expect(first.devices).toEqual({ sparse: { device: "cpu", fallbacks } })
+    expect(yield* warnings).toEqual([
+      expect.objectContaining({
+        message: "Sparse fell back to cpu. CUDA: libcudnn.so.9 not found",
+      }),
+    ])
+
+    const second = yield* index.index()
+    expect(second.refresh).toBe("none")
+    expect(second.devices).toEqual(first.devices)
+    expect((yield* (yield* IndexStore).getStatus).devices).toEqual(first.devices)
+    expect(yield* warnings).toHaveLength(1)
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: fixtures,
+        scannerLayer: ScannerLive,
+        displayLayer,
+        sparseEmbedderLayer: lazySparseEmbedder({ device: "cpu", fallbacks }),
+      }),
+    ),
+    Effect.scoped,
+  )
+})
 
 it.effect("IndexProject.index rechunks unchanged files when the token contract changes", () =>
   Effect.gen(function* () {

@@ -188,6 +188,7 @@ export const makeFailingIndexStore = (
             byteSize: 0,
             validationErrors: [],
             diagnostics: [],
+            devices: {},
           }),
     reset:
       failingMethod === "reset"
@@ -250,7 +251,7 @@ export const makeFailingEmbedder = (
         : Effect.succeed(
             items.map(() => ({ vector: new Float32Array(384), dims: 384, dtype: "fp32" as const })),
           ),
-    getFallbackInfo: Effect.map(Effect.void, () => undefined),
+    getDevice: Effect.succeed(undefined),
     createForDevice: () =>
       Effect.succeed({
         limits: {

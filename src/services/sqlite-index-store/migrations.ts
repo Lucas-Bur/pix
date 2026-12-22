@@ -7,6 +7,7 @@ import sparseIndex from "./migrations/002_sparse-index.js"
 import sparseEmbeddingCache from "./migrations/003_sparse-embedding-cache.js"
 import indexDiagnostics from "./migrations/004-index-diagnostics.js"
 import indexChunkTokens from "./migrations/005-index-chunk-tokens.js"
+import indexDevices from "./migrations/006-index-devices.js"
 
 const migrations = {
   "001_initial_index": initialIndex,
@@ -14,6 +15,7 @@ const migrations = {
   "003_sparse_embedding_cache": sparseEmbeddingCache,
   "004_index_diagnostics": indexDiagnostics,
   "005_index_chunk_tokens": indexChunkTokens,
+  "006_index_devices": indexDevices,
 } as const
 
 const loader: Migrator.Loader<FileSystem.FileSystem> = SqliteMigrator.fromRecord(migrations)

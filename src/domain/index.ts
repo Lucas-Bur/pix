@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { IndexDevicesSchema } from "./device.js"
 import { IndexDiagnosticSchema } from "./diagnostics.js"
 import { ChunkValidationErrorSchema } from "./errors.js"
 import { PositiveIntSchema } from "./numeric.js"
@@ -71,9 +72,7 @@ export const IndexResponseSchema = Schema.Struct({
   reusedFiles: Schema.Finite,
   processedFiles: Schema.Finite,
   diagnostics: Schema.Array(IndexDiagnosticSchema),
-  embedderFallback: Schema.optional(
-    Schema.Struct({ originalDevice: Schema.String, reason: Schema.String }),
-  ),
+  devices: IndexDevicesSchema,
 })
 
 /** Structured result returned by the shared index application API. */

@@ -1,5 +1,6 @@
 import { Data, Schema } from "effect"
 
+import { IndexDevicesSchema } from "./device.js"
 import { IndexDiagnosticSchema } from "./diagnostics.js"
 
 /** Single source of truth for embedding dtype literals. */
@@ -16,6 +17,7 @@ const IndexMetaSchema = Schema.Struct({
   lastIndex: Schema.Finite,
   chunkTokens: Schema.Finite,
   diagnostics: Schema.Array(IndexDiagnosticSchema),
+  devices: IndexDevicesSchema,
 })
 
 /** Domain type inferred from IndexMetaSchema. */

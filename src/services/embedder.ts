@@ -1,16 +1,14 @@
 import type { FeatureExtractionPipeline, Tensor } from "@huggingface/transformers"
-import { Effect, Layer, Ref, Option, Result } from "effect"
+import { Effect, Layer } from "effect"
 
 import type { Embedding } from "../domain/chunk.js"
-import { DEFAULT_CONFIG, denseSettingsIdentity, type Config } from "../domain/config.js"
+import { DEFAULT_CONFIG, denseSettingsIdentity } from "../domain/config.js"
 import type { DeviceType } from "../domain/device.js"
 import type { EmbeddingDtype } from "../domain/dtype.js"
 import { InferenceError, ModelLoadError, TokenLimitError } from "../domain/errors.js"
 import { MODEL_REGISTRY } from "../domain/models.js"
 import {
   ConfigStore,
-  DeviceDetection,
-  Display,
   Embedder,
   type EmbedderDeviceConfig,
   type BoundEmbedder,
@@ -23,11 +21,6 @@ import { DeviceDetectionLive, loadFirstAvailableDevice } from "./device-detect.j
 const DEFAULT_TOKEN_LIMIT = 512
 const DEFAULT_BATCH_SIZE = 16
 
-interface FallbackInfo {
-  readonly originalDevice: string
-  readonly reason: string
-}
-
 /** Shared model and batch contract passed to embedding helpers. */
 type EmbedBatchOptions = {
   readonly model: string
@@ -36,11 +29,6 @@ type EmbedBatchOptions = {
   readonly hardTokenLimit: number
   readonly maxInputTokens: number
   readonly batchSize: number
-}
-
-/** Embedding contract plus the device used by the GPU fallback workflow. */
-type GpuFallbackOptions = EmbedBatchOptions & {
-  readonly device: DeviceType
 }
 
 /**
@@ -223,7 +211,7 @@ export const createAutoBoundEmbedder = (cfg: {
         model: cfg.model,
       })
     }
-    return yield* loadFirstAvailableDevice(cfg.model, (device) =>
+    return yield* loadFirstAvailableDevice(cfg.model, "auto", (device) =>
       createBoundEmbedder({
         ...cfg,
         device,
@@ -234,122 +222,38 @@ export const createAutoBoundEmbedder = (cfg: {
     )
   }).pipe(Effect.map(({ device, value }) => ({ device, embedder: value })))
 
-const withGpuFallback = (
-  { device, ...options }: GpuFallbackOptions,
-  d: typeof Display.Service,
-  fallbackRef: Ref.Ref<Option.Option<FallbackInfo>>,
-): Effect.Effect<BoundEmbedder, ModelLoadError> =>
-  Effect.gen(function* () {
-    if (device === "cpu") {
-      const extractor = yield* loadExtractor(options.model, device, options.dtype)
-      const getExtractor = yield* Effect.succeed(() => Effect.succeed(extractor))
-      return makeEmbedBatch(getExtractor, options)
-    }
-
-    const gpuResult = yield* loadExtractor(options.model, device, options.dtype).pipe(Effect.result)
-    if (Result.isSuccess(gpuResult)) {
-      const getExtractor = yield* Effect.succeed(() => Effect.succeed(gpuResult.success))
-      return makeEmbedBatch(getExtractor, options)
-    }
-
-    const originalError = gpuResult.failure
-    yield* d.log(`GPU (${device}) failed, falling back to CPU...`, "warn")
-    yield* Ref.set(
-      fallbackRef,
-      Option.some({
-        originalDevice: device,
-        reason: originalError.message,
-      }),
-    )
-
-    const cpuExtractor = yield* loadExtractor(options.model, "cpu", options.dtype)
-    const getCpuExtractor = yield* Effect.succeed(() => Effect.succeed(cpuExtractor))
-    return makeEmbedBatch(getCpuExtractor, options)
-  })
-
-const resolveEmbedderDeviceConfig = (
-  config: Config["embedder"],
-  detection: typeof DeviceDetection.Service,
-): Effect.Effect<EmbedderDeviceConfig, ModelLoadError> =>
-  Effect.gen(function* () {
-    const resolved = yield* resolveEmbedderConfig(config)
-    const supportedDtypes = MODEL_REGISTRY[resolved.model]?.dtypes ?? []
-    if (!supportedDtypes.includes(resolved.dtype)) {
-      return yield* new ModelLoadError({
-        message: `Unsupported dtype "${resolved.dtype}" for model "${resolved.model}". Supported: ${supportedDtypes.join(", ")}`,
-        model: resolved.model,
-      })
-    }
-
-    const deviceConfig = config.device
-    const device =
-      deviceConfig === "auto"
-        ? yield* detection.detect(resolved.model, resolved.dtype)
-        : deviceConfig
-
-    return {
-      model: resolved.model,
-      device,
-      dtype: resolved.dtype,
-      dims: resolved.dims,
-      hardTokenLimit: MODEL_REGISTRY[resolved.model]!.hardTokenLimit,
-      maxInputTokens: MODEL_REGISTRY[resolved.model]!.maxInputTokens,
-      batchSize: config.batchSize,
-    }
-  })
-
 const make = Effect.gen(function* () {
   const configStore = yield* ConfigStore
-  const detection = yield* DeviceDetection
-  const d = yield* Display
   const config = yield* configStore.readConfig.pipe(Effect.orElseSucceed(() => DEFAULT_CONFIG))
-  const cfg = yield* resolveEmbedderDeviceConfig(config.embedder, detection)
-  const fallbackRef = yield* Ref.make<Option.Option<FallbackInfo>>(Option.none())
-  const bound = yield* withGpuFallback(
-    {
-      model: cfg.model,
-      device: cfg.device,
-      dtype: cfg.dtype,
-      dims: cfg.dims,
-      hardTokenLimit: cfg.hardTokenLimit ?? DEFAULT_TOKEN_LIMIT,
-      maxInputTokens: cfg.maxInputTokens ?? DEFAULT_TOKEN_LIMIT,
-      batchSize: cfg.batchSize ?? DEFAULT_BATCH_SIZE,
-    },
-    d,
-    fallbackRef,
+  const resolved = yield* resolveEmbedderConfig(config.embedder)
+  const info = MODEL_REGISTRY[resolved.model]
+  if (!info?.dtypes.includes(resolved.dtype)) {
+    return yield* new ModelLoadError({
+      message: `Unsupported dtype "${resolved.dtype}" for model "${resolved.model}". Supported: ${(info?.dtypes ?? []).join(", ")}`,
+      model: resolved.model,
+    })
+  }
+  const {
+    device,
+    fallbacks,
+    value: extractor,
+  } = yield* loadFirstAvailableDevice(resolved.model, config.embedder.device, (candidate) =>
+    loadExtractor(resolved.model, candidate, resolved.dtype),
   )
-  const getExtractor = yield* Effect.cached(Effect.succeed(bound))
-
-  const embed = (text: string) =>
-    Effect.gen(function* () {
-      const b = yield* getExtractor
-      return yield* b.embed(text)
-    })
-
-  const batchEmbed = (texts: readonly string[], batchLimit?: number) =>
-    Effect.gen(function* () {
-      const b = yield* getExtractor
-      return yield* b.batch(texts, batchLimit)
-    })
-
-  const countTokens = (text: string) =>
-    Effect.gen(function* () {
-      const b = yield* getExtractor
-      return yield* b.countTokens(text)
-    })
-
-  const getFallbackInfo = Ref.get(fallbackRef).pipe(Effect.map(Option.getOrElse(() => undefined)))
-
-  const createForDevice = createBoundEmbedder
+  const bound = makeEmbedBatch(() => Effect.succeed(extractor), {
+    model: resolved.model,
+    dtype: resolved.dtype,
+    dims: resolved.dims,
+    hardTokenLimit: info.hardTokenLimit,
+    maxInputTokens: info.maxInputTokens,
+    batchSize: config.embedder.batchSize,
+  })
 
   return {
+    ...bound,
     settingsIdentity: denseSettingsIdentity(config.embedder),
-    limits: bound.limits,
-    countTokens,
-    embed,
-    batch: batchEmbed,
-    getFallbackInfo,
-    createForDevice,
+    getDevice: Effect.succeed({ device, fallbacks }),
+    createForDevice: createBoundEmbedder,
   } as const
 })
 

@@ -2,11 +2,11 @@ import { createHash, randomUUID } from "node:crypto"
 
 import { NodePath } from "@effect/platform-node"
 import { AutoConfig, AutoModelForMaskedLM, AutoTokenizer, env } from "@huggingface/transformers"
-import { Effect, FileSystem, Layer, Path, Schema } from "effect"
+import { Effect, FileSystem, Layer, Path, Ref, Schema } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 
 import { DEFAULT_CONFIG } from "../domain/config.js"
-import type { DeviceType } from "../domain/device.js"
+import type { ChannelDevice, DeviceType } from "../domain/device.js"
 import { InferenceError, ModelLoadError, TokenLimitError } from "../domain/errors.js"
 import { SPARSE_MODEL_REGISTRY } from "../domain/models.js"
 import {
@@ -196,12 +196,20 @@ const make = Effect.gen(function* () {
       sparse.queryRevision,
       device,
     )
+  const activeDevice = yield* Ref.make<ChannelDevice | undefined>(undefined)
   const getDocumentModel = yield* Effect.cached(
-    sparse.device === "auto"
-      ? loadFirstAvailableDevice(sparse.model, loadConfiguredDocumentModel).pipe(
-          Effect.map(({ value }) => value),
-        )
-      : loadConfiguredDocumentModel(sparse.device),
+    Effect.gen(function* () {
+      const { device, fallbacks, value } =
+        sparse.device === "auto"
+          ? yield* loadFirstAvailableDevice(sparse.model, "auto", loadConfiguredDocumentModel)
+          : {
+              device: sparse.device,
+              fallbacks: [],
+              value: yield* loadConfiguredDocumentModel(sparse.device),
+            }
+      yield* Ref.set(activeDevice, { device, fallbacks })
+      return value
+    }),
   )
 
   const makeBound = (
@@ -342,6 +350,7 @@ const make = Effect.gen(function* () {
     limits,
     countTokens: bound.countTokens,
     batch: bound.batch,
+    getDevice: Ref.get(activeDevice),
     createForDevice,
     loadIdf: loadStaticIdf,
     tokenizeQuery,

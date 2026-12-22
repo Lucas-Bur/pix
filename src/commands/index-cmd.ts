@@ -42,7 +42,7 @@ const emitIndexResult = (d: typeof Display.Service, result: IndexResponse): Effe
       reusedFiles: result.reusedFiles,
       processedFiles: result.processedFiles,
       diagnostics: result.diagnostics,
-      ...(result.embedderFallback && { embedderFallback: result.embedderFallback }),
+      devices: result.devices,
     })
 
     if (result.status.chunks === 0) {

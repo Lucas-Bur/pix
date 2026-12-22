@@ -4,6 +4,7 @@ import { Command } from "effect/cli"
 import { GetStatus } from "../application/get-status.js"
 import { Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
+import { formatDevices, formatDeviceWarnings } from "../lib/formatting/devices.js"
 
 /** CLI command: pix status [--json] */
 export const statusCommand = Command.make("status", {}, () =>
@@ -21,6 +22,8 @@ export const statusCommand = Command.make("status", {}, () =>
     yield* d.log(`Total lines: ${result.totalLines.toLocaleString()}`, "info")
     yield* d.log(`Index size: ${result.byteSize.toLocaleString()} bytes`, "info")
     yield* d.log(`Last indexed: ${lastIndexStr}`, "info")
+    yield* Effect.forEach(formatDevices(result.devices), (line) => d.log(line, "info"))
+    yield* Effect.forEach(formatDeviceWarnings(result.devices), (line) => d.log(line, "warn"))
 
     if (result.validationErrors.length > 0) {
       yield* d.log(`Warnings: ${result.validationErrors[0].message}`, "warn")

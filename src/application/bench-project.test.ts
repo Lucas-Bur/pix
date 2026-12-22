@@ -74,7 +74,6 @@ const defaultBenchOpts = {
 
 const mockDeviceDetection = (devices: readonly DeviceType[]) =>
   Layer.succeed(DeviceDetection, {
-    detect: () => Effect.succeed(devices[0]!),
     detectAll: () => Effect.succeed(devices),
   })
 
@@ -93,7 +92,7 @@ const embedderBase = {
   ...mockBoundBase,
   embed: () => Effect.succeed(mockEmb()),
   batch: (texts: readonly string[]) => Effect.succeed(mockBatch(texts)),
-  getFallbackInfo: Effect.map(Effect.void, () => undefined),
+  getDevice: Effect.succeed(undefined),
 } as const
 
 const createMockEmbedder = () => {

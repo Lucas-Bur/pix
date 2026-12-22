@@ -56,11 +56,12 @@ it.effect("uses a single lazy backend for an externally configured Dense model",
     const embedder = yield* Embedder
     expect(embedder.limits.maxInputTokens).toBe(32)
     expect(probes).toBe(0)
+    expect(yield* embedder.getDevice).toBeUndefined()
     yield* embedder.prepare ?? Effect.void
     expect(yield* embedder.countTokens("sample")).toBe(2)
     expect((yield* embedder.embed("sample")).dims).toBe(2)
     expect(yield* embedder.batch(["sample"], 1)).toHaveLength(1)
-    expect(yield* embedder.getFallbackInfo).toBeUndefined()
+    expect(yield* embedder.getDevice).toEqual({ device: "external", fallbacks: [] })
     const bound = yield* embedder.createForDevice({
       device: "cpu",
       model: "external-model",

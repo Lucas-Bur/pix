@@ -1,7 +1,8 @@
 import { NodeServices } from "@effect/platform-node"
-import { Context, Effect, Layer, Scope } from "effect"
+import { Context, Effect, Layer, Ref, Scope } from "effect"
 
 import { denseSettingsIdentity } from "../domain/config.js"
+import type { ChannelDevice } from "../domain/device.js"
 import { ModelLoadError } from "../domain/errors.js"
 import { managesDense } from "../domain/llama-models.js"
 import { ConfigStore, Embedder } from "../domain/ports.js"
@@ -34,6 +35,7 @@ export const EmbedderLayer = Layer.unwrap(
       Embedder,
       Effect.gen(function* () {
         const scope = yield* Scope.Scope
+        const activeDevice = yield* Ref.make<ChannelDevice | undefined>(undefined)
         const load = yield* Effect.cached(
           Effect.gen(function* () {
             const { llamaEmbedderLayer } = yield* Effect.promise(
@@ -47,9 +49,12 @@ export const EmbedderLayer = Layer.unwrap(
               { ...server, url: runtime?.url ?? server.url },
               true,
               runtime?.apiKey,
+              runtime?.device,
             )
             const context = yield* Layer.buildWithScope(layer, scope)
-            return Context.get(context, Embedder)
+            const loaded = Context.get(context, Embedder)
+            yield* Ref.set(activeDevice, yield* loaded.getDevice)
+            return loaded
           }).pipe(Effect.provideService(Scope.Scope, scope)),
         )
         return {
@@ -65,7 +70,7 @@ export const EmbedderLayer = Layer.unwrap(
           batch: (input, limit) => Effect.flatMap(load, (loaded) => loaded.batch(input, limit)),
           createForDevice: (options) =>
             Effect.flatMap(load, (loaded) => loaded.createForDevice(options)),
-          getFallbackInfo: Effect.succeed(undefined),
+          getDevice: Ref.get(activeDevice),
         }
       }),
     )

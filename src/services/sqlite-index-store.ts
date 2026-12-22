@@ -53,6 +53,7 @@ const emptyStatus: IndexStatus = {
   byteSize: 0,
   validationErrors: [],
   diagnostics: [],
+  devices: {},
 }
 
 const StatusRow = Schema.Struct({
@@ -100,12 +101,22 @@ const make = Effect.gen(function* () {
 
   const insertMeta = SqlSchema.void({
     Request: IndexMetaRow.insert,
-    execute: ({ id, model, dims, dtype, lastIndex, chunkTokens, quantized, diagnostics }) => sql`
+    execute: ({
+      id,
+      model,
+      dims,
+      dtype,
+      lastIndex,
+      chunkTokens,
+      quantized,
+      diagnostics,
+      devices,
+    }) => sql`
       INSERT INTO index_meta (
-        id, model, dims, dtype, last_index, chunk_tokens, quantized, diagnostics
+        id, model, dims, dtype, last_index, chunk_tokens, quantized, diagnostics, devices
       )
       VALUES (
-        ${id}, ${model}, ${dims}, ${dtype}, ${lastIndex}, ${chunkTokens}, ${quantized}, ${diagnostics}
+        ${id}, ${model}, ${dims}, ${dtype}, ${lastIndex}, ${chunkTokens}, ${quantized}, ${diagnostics}, ${devices}
       )
     `,
   })
@@ -228,7 +239,7 @@ const make = Effect.gen(function* () {
     Request: Schema.Void,
     Result: IndexMetaRow,
     execute: () => sql`
-      SELECT id, model, dims, dtype, last_index, chunk_tokens, quantized, diagnostics
+      SELECT id, model, dims, dtype, last_index, chunk_tokens, quantized, diagnostics, devices
       FROM index_meta WHERE id = 1
     `,
   })
@@ -569,6 +580,7 @@ const make = Effect.gen(function* () {
           chunkTokens: input.chunkTokens,
           quantized: 0,
           diagnostics: input.diagnostics ?? [],
+          devices: input.devices ? yield* input.devices : {},
         })
         const shouldQuantize =
           config.vectorSearch.mode === "turboquant" ||
@@ -750,6 +762,7 @@ const make = Effect.gen(function* () {
       lastIndex: meta.value.lastIndex,
       chunkTokens: meta.value.chunkTokens,
       diagnostics: meta.value.diagnostics,
+      devices: meta.value.devices,
     }
     const { id: _id, ...sparseContract } = sparseMeta.value
     return Option.some({ meta: indexMeta, files, sparseContract })
@@ -766,6 +779,7 @@ const make = Effect.gen(function* () {
         lastIndex: meta.lastIndex,
         validationErrors: [],
         diagnostics: meta.diagnostics,
+        devices: meta.devices,
       }
     })
 

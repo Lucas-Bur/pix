@@ -11,6 +11,7 @@ import { promisify } from "node:util"
 
 import { Effect, Redacted } from "effect"
 
+import type { ChannelDevice } from "../domain/device.js"
 import { ModelLoadError } from "../domain/errors.js"
 
 const release = "b13559"
@@ -200,17 +201,35 @@ export const startManagedLlama = (model: string, useCpu = false) =>
             useCpu ? "0" : "99",
             "--api-key",
             Redacted.value(apiKey),
+            // The device lines read below are only printed from this level on.
+            "--verbosity",
+            "4",
           ],
           { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] },
         )
         let error = ""
+        let backend: string | undefined
+        let offloaded = false
         process.on("error", (cause) => {
           error = cause.message
         })
         process.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
-          error = (error + chunk).slice(-1600)
+          error += chunk
+          backend ??= /using device ([A-Za-z]+)/.exec(error)?.[1]
+          offloaded ||= /offloaded [1-9]\d*\/\d+ layers to GPU/.test(error)
+          error = error.slice(-1600)
         })
-        return { process, detail: () => error.trim() }
+        return {
+          process,
+          detail: () => error.trim(),
+          device: (): ChannelDevice => {
+            if (backend && offloaded) return { device: backend.toLowerCase(), fallbacks: [] }
+            const reason = backend
+              ? `llama-server kept all layers off ${backend}`
+              : "llama-server found no GPU device"
+            return { device: "cpu", fallbacks: useCpu ? [] : [{ device: "gpu", reason }] }
+          },
+        }
       }),
       ({ process }) =>
         Effect.sync(() => {
@@ -238,5 +257,5 @@ export const startManagedLlama = (model: string, useCpu = false) =>
       },
       catch: fail,
     })
-    return { url: baseUrl, apiKey }
+    return { url: baseUrl, apiKey, device: server.device() }
   })
