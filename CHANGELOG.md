@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.0.0](https://github.com/Lucas-Bur/pix/compare/pix-v0.29.1...pix-v1.0.0) (2026-12-22)
+
+### Breaking changes
+
+- All models run on llama.cpp, and ONNX Runtime is gone. A new installation takes 132 MB instead of 604 MB and downloads nothing from nuget.org. The Dense models MiniLM and BGE Small are no longer available. Intel Macs need their own `llama-server` on PATH. [#243](https://github.com/Lucas-Bur/pix/pull/243)
+- Removed with ONNX Runtime: the settings `embedder.dtype` and `sparseEmbedder.model`, the commands `pix config heal` and `pix config setup`, and the flags `pix init --model`, `pix bench --device`, and `pix bench --profile`. [#243](https://github.com/Lucas-Bur/pix/pull/243)
+- `pix run NAME` is now `pix query --alias NAME`. The options of the alias `default` apply to every query of a project. [#242](https://github.com/Lucas-Bur/pix/pull/242)
+- The MCP server has only the tools `query` and `project_list`, and returns file locations unless `includeText` is set. The search text is called `query` instead of `queryText`. [#212](https://github.com/Lucas-Bur/pix/pull/212), [#241](https://github.com/Lucas-Bur/pix/pull/241)
+- Results are grouped by file. `--top` counts files, and `--no-group` returns single chunks. [#222](https://github.com/Lucas-Bur/pix/pull/222)
+- In JSON results, `rank` gives the order, `score` is the fused value from 0 to 1, `rerankScore` is the value of the reranker, and paths are relative to the project. `pix query --profile` is gone. [#213](https://github.com/Lucas-Bur/pix/pull/213), [#215](https://github.com/Lucas-Bur/pix/pull/215), [#239](https://github.com/Lucas-Bur/pix/pull/239)
+
+### Features
+
+- Install llama.cpp automatically on Linux, Windows, and Macs with Apple silicon, with CUDA libraries for NVIDIA GPUs on Linux. [#220](https://github.com/Lucas-Bur/pix/pull/220), [#221](https://github.com/Lucas-Bur/pix/pull/221)
+- Encode the learned Sparse channel on llama.cpp and fit the channel weights to F2LLM and Qwen3 Embedding. [#216](https://github.com/Lucas-Bur/pix/pull/216), [#223](https://github.com/Lucas-Bur/pix/pull/223)
+- Keep models loaded in a shared background process, which cut a query from 2.0 s to 0.5 s. [#217](https://github.com/Lucas-Bur/pix/pull/217), [#224](https://github.com/Lucas-Bur/pix/pull/224)
+- Share models and computed embeddings between all projects of a user. [#218](https://github.com/Lucas-Bur/pix/pull/218), [#225](https://github.com/Lucas-Bur/pix/pull/225), [#226](https://github.com/Lucas-Bur/pix/pull/226)
+- Store only the changed chunks of a linked Git worktree. [#227](https://github.com/Lucas-Bur/pix/pull/227)
+- Find projects from any subdirectory, by name, or with `-C`, and search several projects together with `--root`. [#214](https://github.com/Lucas-Bur/pix/pull/214), [#228](https://github.com/Lucas-Bur/pix/pull/228), [#231](https://github.com/Lucas-Bur/pix/pull/231)
+- Keep files with recognizable secrets out of the index. [#219](https://github.com/Lucas-Bur/pix/pull/219)
+- Index scripts without a file extension, and name repositories that Git ignores. [#234](https://github.com/Lucas-Bur/pix/pull/234)
+- Report the device in use and why a preferred one failed. [#211](https://github.com/Lucas-Bur/pix/pull/211)
+- Report progress during long MCP calls and support MCP versions from 2024-11-05. [#229](https://github.com/Lucas-Bur/pix/pull/229), [#233](https://github.com/Lucas-Bur/pix/pull/233)
+
+### Bug fixes
+
+- Keep the index usable while new vectors are computed. [#238](https://github.com/Lucas-Bur/pix/pull/238)
+- Recover from stopped model servers and interrupted downloads. [#232](https://github.com/Lucas-Bur/pix/pull/232), [#237](https://github.com/Lucas-Bur/pix/pull/237), [#243](https://github.com/Lucas-Bur/pix/pull/243)
+- Index projects with very long lines. [#230](https://github.com/Lucas-Bur/pix/pull/230)
+- Search the current worktree when a project name belongs to the same repository. [#240](https://github.com/Lucas-Bur/pix/pull/240)
+
 ## [0.29.1](https://github.com/Lucas-Bur/pix/compare/pix-v0.29.0...pix-v0.29.1) (2026-12-21)
 
 - Build the CLI before npm reads the package manifest so the published package registers the `pix` executable.
