@@ -25,6 +25,7 @@ export const LlamaRerankerLive = Layer.effect(
       startManagedLlama("bge-reranker-v2-m3").pipe(Effect.provideService(Scope.Scope, scope)),
     )
     return {
+      prepare: (settings) => (managesReranker(settings) ? Effect.asVoid(managedUrl) : Effect.void),
       rank: (settings, query, documents) =>
         Effect.gen(function* () {
           const runtime = managesReranker(settings) ? yield* managedUrl : undefined

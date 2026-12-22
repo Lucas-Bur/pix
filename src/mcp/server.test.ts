@@ -334,6 +334,7 @@ it.live("the MCP server serializes overlapping query executions", () =>
         }),
     })
     const queryLayer = Layer.succeed(QueryProject, {
+      prepareModels: Effect.void,
       queryProject: () => Effect.succeed({ results: [], validationErrors: [] }),
     })
     const statusLayer = Layer.succeed(GetStatus, {

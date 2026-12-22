@@ -296,6 +296,10 @@ interface RerankedCandidate {
 export class Reranker extends Context.Service<
   Reranker,
   {
+    /** Start a pix-owned model ahead of the first ranking. Does nothing for an external server. */
+    readonly prepare: (
+      settings: NonNullable<Config["reranker"]>,
+    ) => Effect.Effect<void, ModelLoadError>
     readonly rank: (
       settings: NonNullable<Config["reranker"]>,
       query: string,

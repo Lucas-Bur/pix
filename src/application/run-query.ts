@@ -15,7 +15,10 @@ export const runQuery = (input: QueryRequest) =>
     const request = normalizeQueryRequest(input)
     const indexProject = yield* IndexProject
     const queryProject = yield* QueryProject
-    const indexResult = yield* indexProject.index()
+    // Server start-up dominates the first query, so it overlaps with the freshness check.
+    const [indexResult] = yield* Effect.all([indexProject.index(), queryProject.prepareModels], {
+      concurrency: 2,
+    })
     const top = clampTopK(request.top, MIN_TOP_K, MAX_TOP_K)
     const response = yield* queryProject.queryProject(request.query, {
       topK: top.value,
