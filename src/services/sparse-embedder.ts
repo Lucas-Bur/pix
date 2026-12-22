@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto"
 
 import { NodePath } from "@effect/platform-node"
 import { AutoConfig, AutoModelForMaskedLM, AutoTokenizer, env } from "@huggingface/transformers"
-import { Effect, FileSystem, Layer, Path, Ref, Schema, Scope } from "effect"
+import { Cause, Effect, FileSystem, Layer, Path, Ref, Schema, Scope } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 
 import { DEFAULT_CONFIG } from "../domain/config.js"
@@ -23,6 +23,7 @@ import {
   type SparseVector,
 } from "../domain/sparse.js"
 import { modelDirectory } from "../lib/model-directory.js"
+import { openDownload } from "../lib/pinned-file.js"
 import { buildSparseQueryTokenIds, poolSparseLogits } from "../lib/sparse/encoding.js"
 import { ConfigStoreLive } from "./config-store.js"
 import { loadFirstAvailableDevice } from "./device-detect.js"
@@ -49,8 +50,15 @@ interface QueryRuntime {
   readonly specialTokenIds: ReadonlySet<number>
 }
 
-const asModelLoadError = (model: string, message: string) => (cause: unknown) =>
-  new ModelLoadError({ message, model, cause })
+const asModelLoadError = (model: string, message: string) => (cause: unknown) => {
+  // Effect.tryPromise wraps what was thrown.
+  const thrown = Cause.isUnknownError(cause) ? cause.cause : cause
+  return new ModelLoadError({
+    message: thrown instanceof Error ? `${message}: ${thrown.message}` : message,
+    model,
+    cause: thrown,
+  })
+}
 
 const encodeModelPath = (model: string): string =>
   model
@@ -83,12 +91,11 @@ const loadIdf = (
     const bytes = hasCachedIdf
       ? cached
       : yield* Effect.tryPromise(async (signal) => {
-          const response = await fetch(
+          const response = await openDownload(
             `https://huggingface.co/${encodeModelPath(model)}/resolve/${encodeURIComponent(revision)}/idf.json`,
-            { signal: AbortSignal.any([signal, AbortSignal.timeout(IDF_DOWNLOAD_TIMEOUT_MS)]) },
+            AbortSignal.any([signal, AbortSignal.timeout(IDF_DOWNLOAD_TIMEOUT_MS)]),
+            fetch,
           )
-          if (!response.ok)
-            throw new Error(`Sparse IDF download failed with HTTP ${response.status}`)
           return new Uint8Array(await response.arrayBuffer())
         })
     if (!hasCachedIdf && !validHash(bytes)) {

@@ -18,6 +18,29 @@ export const verifyFile = async (path: string, expected: string, signal: AbortSi
   if (hash.digest("hex") !== expected) throw new Error(`Unexpected SHA-256 for ${path}`)
 }
 
+/** A file could not be downloaded, with advice for the usual reasons. */
+export class DownloadError extends Error {
+  constructor(url: string, cause: unknown) {
+    const root = cause instanceof Error && cause.cause instanceof Error ? cause.cause : cause
+    const reason = root instanceof Error ? root.message || root.name : String(root)
+    super(
+      `Could not download ${url}: ${reason}\nCheck the network connection. For a company proxy or its certificate, see https://github.com/Lucas-Bur/pix/blob/main/docs/llama-cpp.md#proxies-and-certificates`,
+      { cause },
+    )
+  }
+}
+
+/** Open a download and fail with the address and the actual reason. */
+export const openDownload = async (url: string, signal: AbortSignal, fetchUrl = fetch) => {
+  try {
+    const response = await fetchUrl(url, { signal })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return response
+  } catch (cause) {
+    throw signal.aborted ? cause : new DownloadError(url, cause)
+  }
+}
+
 /** Fetch a pinned file once. It only reaches `path` after its hash matched. */
 export const ensurePinnedFile = async (
   path: string,
@@ -28,10 +51,9 @@ export const ensurePinnedFile = async (
   if (await pathExists(path)) return
   const temporary = `${path}.${randomUUID()}.part`
   try {
-    const response = await fetch(url, { signal })
-    if (!response.ok || !response.body)
-      throw new Error(`Download failed (${response.status}): ${url}`)
-    await pipeline(Readable.fromWeb(response.body), createWriteStream(temporary), { signal })
+    const { body } = await openDownload(url, signal)
+    if (!body) throw new DownloadError(url, "The response is empty")
+    await pipeline(Readable.fromWeb(body), createWriteStream(temporary), { signal })
     await verifyFile(temporary, hash, signal)
     await rename(temporary, path)
   } finally {
