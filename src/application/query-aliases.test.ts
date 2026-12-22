@@ -34,7 +34,7 @@ it.effect("removeAlias deletes an existing alias", () =>
 
 it.effect("getAliasQuery resolves stored options and runtime overrides", () =>
   Effect.gen(function* () {
-    yield* addAlias({ name: "docs", query: "find docs", top: 3 })
+    yield* addAlias({ name: "docs", query: "find docs", top: 3, groupByFile: false })
 
     expect(yield* getAliasQuery({ aliasName: "docs", noContent: true })).toEqual({
       query: "find docs",
@@ -43,7 +43,9 @@ it.effect("getAliasQuery resolves stored options and runtime overrides", () =>
       ignorePath: undefined,
       onlyPath: undefined,
       maxCharacters: undefined,
+      groupByFile: false,
       noContent: true,
     })
+    expect((yield* getAliasQuery({ aliasName: "docs", groupByFile: true })).groupByFile).toBe(true)
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures }))),
 )

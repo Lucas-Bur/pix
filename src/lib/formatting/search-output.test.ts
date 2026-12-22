@@ -136,3 +136,24 @@ test("a reranked result shows its reranker score next to the fused score", () =>
     { rank: 1, score: 0.42, rerankScore: 2.5, file: "a.ts", startLine: 1, endLine: 3 },
   ])
 })
+
+test("grouped results list further matches of the file in text and JSON", () => {
+  const result: SearchResult = {
+    rank: 1,
+    score: 0.5,
+    file: "config.yaml",
+    startLine: 139,
+    endLine: 167,
+    otherRanges: [
+      { startLine: 12, endLine: 30 },
+      { startLine: 80, endLine: 95 },
+    ],
+    text: null,
+    contextBefore: null,
+    contextAfter: null,
+  }
+  expect(formatResult(result, true)).toBe(
+    "#1  config.yaml:139-167, also 12-30, 80-95 (score: 0.500)",
+  )
+  expect(toJsonOutput([result], 0, true)[0]).toMatchObject({ otherRanges: result.otherRanges })
+})

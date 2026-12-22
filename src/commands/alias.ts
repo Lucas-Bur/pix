@@ -40,7 +40,18 @@ export const aliasAddCommand = Command.make(
     ),
     ...queryAliasFlags,
   },
-  ({ name, query, top, contextLines, ignorePath, onlyPath, maxCharacters, noContent, profile }) =>
+  ({
+    name,
+    query,
+    top,
+    contextLines,
+    ignorePath,
+    onlyPath,
+    maxCharacters,
+    groupByFile,
+    noContent,
+    profile,
+  }) =>
     Effect.gen(function* () {
       const d = yield* Display
       const alias = yield* addAlias({
@@ -51,6 +62,7 @@ export const aliasAddCommand = Command.make(
         ignorePath,
         onlyPath,
         maxCharacters: Option.getOrUndefined(maxCharacters),
+        groupByFile,
         noContent,
         profile: Option.getOrUndefined(profile),
       })
@@ -115,6 +127,7 @@ const runAliasHandler = ({
       ignorePath: flags.ignorePath,
       onlyPath: flags.onlyPath,
       maxCharacters: Option.getOrUndefined(flags.maxCharacters),
+      groupByFile: Option.getOrUndefined(flags.groupByFile),
       noContent: Option.getOrUndefined(flags.noContent),
       profile: Option.getOrUndefined(flags.profile),
     })

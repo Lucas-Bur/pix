@@ -12,6 +12,7 @@ export const QUERY_DEFAULTS = {
   contextLines: 0,
   ignorePath: [] as readonly string[],
   onlyPath: [] as readonly string[],
+  groupByFile: true,
   noContent: false,
   profile: "compatibility" as const,
 } as const
@@ -20,7 +21,10 @@ export const QUERY_DEFAULTS = {
 export const QueryOptionsSchema = Schema.Struct({
   top: Schema.optional(
     Int.pipe(
-      Schema.annotate({ description: "Maximum number of matching source chunks to return." }),
+      Schema.annotate({
+        description:
+          "Maximum number of results to return: files, or source chunks when groupByFile is false.",
+      }),
     ),
   ),
   contextLines: Schema.optional(
@@ -45,6 +49,14 @@ export const QueryOptionsSchema = Schema.Struct({
   maxCharacters: Schema.optional(
     PositiveIntSchema.pipe(
       Schema.annotate({ description: "Maximum number of characters in the complete response." }),
+    ),
+  ),
+  groupByFile: Schema.optional(
+    Schema.Boolean.pipe(
+      Schema.annotate({
+        description:
+          "Return each file once with its best chunk and list further matches as line ranges (default: true).",
+      }),
     ),
   ),
   noContent: Schema.optional(
@@ -101,6 +113,13 @@ const QueryResultSchema = Schema.Struct({
   file: Schema.String,
   startLine: Schema.Finite,
   endLine: Schema.Finite,
+  otherRanges: Schema.optional(
+    Schema.Array(Schema.Struct({ startLine: Schema.Finite, endLine: Schema.Finite })).pipe(
+      Schema.annotate({
+        description: "Further matches in the same file, best first. Their text is not included.",
+      }),
+    ),
+  ),
   text: Schema.Union([Schema.String, Schema.Null]),
   contextBefore: Schema.Union([Schema.String, Schema.Null]),
   contextAfter: Schema.Union([Schema.String, Schema.Null]),
@@ -138,6 +157,7 @@ export interface NormalizedQueryRequest {
   readonly ignorePath: readonly string[]
   readonly onlyPath: readonly string[]
   readonly maxCharacters: number | undefined
+  readonly groupByFile: boolean
   readonly noContent: boolean
   readonly profile: ProductionProfileName
 }
@@ -150,6 +170,7 @@ export const normalizeQueryRequest = (request: QueryRequest): NormalizedQueryReq
   ignorePath: request.ignorePath ?? QUERY_DEFAULTS.ignorePath,
   onlyPath: request.onlyPath ?? QUERY_DEFAULTS.onlyPath,
   maxCharacters: request.maxCharacters,
+  groupByFile: request.groupByFile ?? QUERY_DEFAULTS.groupByFile,
   noContent: request.noContent ?? QUERY_DEFAULTS.noContent,
   profile: request.profile ?? QUERY_DEFAULTS.profile,
 })

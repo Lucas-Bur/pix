@@ -93,7 +93,7 @@ pix query --json --top 5 --no-content "<semantic description>"
 ```
 
 - `--json` — structured output, parseable by agents
-- `--top 5` — enough candidates without flooding
+- `--top 5` — five files, each with its best line range and up to three further ranges
 - `--no-content` — file:line only, saves tokens; then `read` the file
 
 ### Anti-Patterns
