@@ -17,7 +17,11 @@ const MAX_CACHE_BYTES = 1024 ** 3
 
 const DAY_MS = 86_400_000
 
-const EntryRow = Schema.Struct({ key: Schema.String, vector: Schema.Uint8Array })
+const EntryRow = Schema.Struct({
+  key: Schema.String,
+  vector: Schema.Uint8Array,
+  usedDay: Schema.Finite,
+})
 const CountRow = Schema.Struct({ count: Schema.Finite })
 
 /** Location and size limit of one cache database. */
@@ -80,14 +84,16 @@ const make = ({ filename, maxBytes = MAX_CACHE_BYTES }: EmbeddingCacheOptions) =
         const rows = yield* SqlSchema.findAll({
           Request: Schema.Void,
           Result: EntryRow,
-          execute: () => sql`SELECT key, vector FROM embeddings
+          execute: () => sql`SELECT key, vector, used_day AS usedDay FROM embeddings
             WHERE key IN (SELECT value FROM json_each(${hashes}))`,
         })(undefined)
         const day = yield* today
-        yield* sql`UPDATE embeddings SET used_day = ${day}
-          WHERE used_day < ${day} AND key IN (SELECT value FROM json_each(${hashes}))`.pipe(
-          Effect.ignore,
-        )
+        if (rows.some((row) => row.usedDay < day)) {
+          yield* sql`UPDATE embeddings SET used_day = ${day}
+            WHERE used_day < ${day} AND key IN (SELECT value FROM json_each(${hashes}))`.pipe(
+            Effect.ignore,
+          )
+        }
         return new Map(rows.map((row) => [keyByHash.get(row.key)!, row.vector]))
       }).pipe(Effect.orElseSucceed(() => new Map<string, Uint8Array>()))
 

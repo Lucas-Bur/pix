@@ -550,15 +550,16 @@ export interface SourceContent {
 }
 
 /**
- * Port for the embeddings shared by all projects of a user. The cache only saves time: `load` and
- * `save` never fail, and a missing or locked cache behaves like an empty one.
+ * Port for the embeddings and chunk boundaries shared by all projects of a user. The cache only
+ * saves time: `load` and `save` never fail, and a missing or locked cache behaves like an empty
+ * one.
  */
 export class EmbeddingCache extends Context.Service<
   EmbeddingCache,
   {
-    /** Find encoded vectors by the keys from `lib/embedding-cache.ts`. Unknown keys are left out. */
+    /** Find encoded entries by the keys from `src/lib/*-cache.ts`. Unknown keys are left out. */
     readonly load: (keys: readonly string[]) => Effect.Effect<ReadonlyMap<string, Uint8Array>>
-    /** Add encoded vectors. Existing keys keep their vector. */
+    /** Add encoded entries. Existing keys keep their value. */
     readonly save: (entries: readonly (readonly [string, Uint8Array])[]) => Effect.Effect<void>
     /** Remove all entries of all projects. Returns whether there was anything to remove. */
     readonly clear: Effect.Effect<boolean, StoreError>

@@ -1,5 +1,3 @@
-import crypto from "node:crypto"
-
 import { Data, Effect, Layer } from "effect"
 import type Parser from "tree-sitter"
 
@@ -8,6 +6,7 @@ import { DEFAULT_CONFIG } from "../domain/config.js"
 import type { InferenceError, ModelLoadError, TokenLimitError } from "../domain/errors.js"
 import { OversizedChunkError } from "../domain/errors.js"
 import { ConfigStore, Chunker, type ChunkingOptions } from "../domain/ports.js"
+import { chunkId } from "../lib/chunk-id.js"
 import { getExtension } from "../lib/config/extension.js"
 import { parseTreeSitterSource } from "../lib/parsing/tree-sitter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
@@ -27,9 +26,6 @@ interface Range {
 }
 
 type ChunkingError = ModelLoadError | InferenceError | TokenLimitError
-
-const chunkId = (file: string, location: string): string =>
-  crypto.createHash("sha1").update(`${file}:${location}`).digest("hex").slice(0, 12)
 
 const lineStartOffsets = (content: string): readonly number[] => {
   const offsets = [0]
