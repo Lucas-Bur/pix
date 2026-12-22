@@ -30,6 +30,7 @@ import type {
 import type { IdentifierIndexMaps } from "./identifier-index.js"
 import type { Identifier } from "./identifier.js"
 import type { FileManifestEntry, StoredChunk } from "./index-data.js"
+import type { ModelServerStatus } from "./model-server.js"
 import type { ModelInfo, ModelTokenLimits } from "./models.js"
 import type { QueryAlias, QueryAliasOptions } from "./query-alias.js"
 import type { ProductionProfileName } from "./retrieval.js"
@@ -730,3 +731,16 @@ export interface DisplayService {
 
 /** Port for all CLI output — human interactive, JSON, and file audit trail. */
 export class Display extends Context.Service<Display, DisplayService>()("Display") {}
+
+/** Background process that keeps llama.cpp models loaded for all pix processes of the user. */
+export class ModelServer extends Context.Service<
+  ModelServer,
+  {
+    /** Loaded models, or null when no server runs. */
+    readonly status: Effect.Effect<ModelServerStatus | null>
+    /** Stop the server and return its last state, or null when no server ran. */
+    readonly stop: Effect.Effect<ModelServerStatus | null>
+    /** Host the models in this process until none is in use. */
+    readonly run: Effect.Effect<void>
+  }
+>()("ModelServer") {}

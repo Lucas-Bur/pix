@@ -21,7 +21,7 @@ export type DeviceFallback = typeof DeviceFallbackSchema.Type
  * Device that ran one embedding channel. `device` is an ONNX device name, the lowercase llama.cpp
  * backend name such as `cuda`, or `external` for a server that pix does not manage.
  */
-const ChannelDeviceSchema = Schema.Struct({
+export const ChannelDeviceSchema = Schema.Struct({
   device: Schema.String,
   fallbacks: Schema.Array(DeviceFallbackSchema),
 })

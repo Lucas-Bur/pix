@@ -6,7 +6,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { InferenceError, ModelLoadError } from "../domain/errors.js"
 import { ownTokenWeights } from "../lib/sparse/encoding.js"
 import { readSafetensors } from "../lib/sparse/masked-lm-gguf.js"
-import { startManagedLlama } from "./managed-llama.js"
+import { acquireLlama } from "./model-server.js"
 
 /** Tokenization that the document model shares with the query side. */
 export interface SparseTokenizerInput {
@@ -29,7 +29,7 @@ export const startLlamaSparseEncoder = (
   useCpu: boolean,
 ) =>
   Effect.gen(function* () {
-    const { url, apiKey, device, source } = yield* startManagedLlama(model, useCpu)
+    const { url, apiKey, device, source } = yield* acquireLlama(model, useCpu)
     const head = yield* Effect.tryPromise({
       try: async () => {
         const checkpoint = readSafetensors(await readFile(source))

@@ -151,6 +151,14 @@ the same structured response through a read-only `query` tool. `rank` is the onl
 the result order. `score` is the fused score on a rough 0-1 scale. `rerankScore` is present only on
 results a reranker scored; it then decides the order, and its scale depends on the reranker model.
 
+### Model Server
+
+Background process (`pix server run`, `src/services/model-server.ts`) that owns the managed llama-server
+processes of a user. `acquireLlama` leases a model over an open loopback connection. The connection is
+the lease, so a crashed client releases its model. The server hosts models only; indexing and search
+run in the calling process. `ModelServerEntry` enables it in the pix executable. Tests and benchmarks
+start their own llama-server. See ADR-0026.
+
 ### MCP Server
 
 `pix mcp` runs an Effect v4 MCP server over stdio using stateless MCP `2026-07-28`. Each request

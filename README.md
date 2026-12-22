@@ -26,6 +26,11 @@ New projects run both embedding models on llama.cpp. Pix starts and stops the se
 including CUDA libraries for NVIDIA GPUs on Linux. See the
 [local model presets and manual server commands](./docs/llama-cpp.md#use-a-local-llama-server).
 
+The first command that needs a model also starts a background process. It keeps the models loaded for all pix
+processes of the user, so later commands skip the model start. A model is unloaded after ten minutes without
+use, and the process ends with the last one. See
+[background model server](./docs/llama-cpp.md#background-model-server).
+
 The first index downloads both the Dense model and the pinned OpenSearch learned Sparse document model
 into `~/.cache/pix/models` (`%LOCALAPPDATA%\pix\models` on Windows), where all projects share them. Set
 `PIX_MODEL_DIR` to use another directory. Model files that older versions left in `.pix/` can be deleted.
@@ -46,6 +51,7 @@ not run the document transformer.
 | `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                                    | `--json`  |
 | `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--profile`) | `--json`  |
 | `pix mcp`                    | Run the host-managed MCP stdio server with the same retrieval options as `pix query`                                                                                                           | —         |
+| `pix server status\|stop`    | Show or stop the background process that keeps models loaded                                                                                                                                   | `--json`  |
 | `pix status`                 | Show index statistics                                                                                                                                                                          | `--json`  |
 | `pix reset`                  | Delete index files (chunks + vectors)                                                                                                                                                          | `--json`  |
 
@@ -76,7 +82,8 @@ a global `.pix/config.json` setting.
 
 The installed `pix` executable includes a local MCP server. An MCP host starts `pix mcp` as a child
 process, communicates over stdio, and stops it by closing stdin. The server uses the host's working
-directory, refreshes that project's index before each query, and does not run as a detached daemon.
+directory, refreshes that project's index before each query, and ends with its host. The models run in the
+background model server that all pix processes share.
 Set the MCP process working directory to the project root, or start `pix mcp -C <project>`, so both entry points read its
 `.pix/config.json`. Use `pix config` to change those project settings and `pix config --json`
 to inspect them. Restart the MCP process after Dense settings change. Reranker settings take

@@ -17,6 +17,7 @@ import { initCommand } from "./commands/init.js"
 import { mcpCommand } from "./commands/mcp.js"
 import { queryCommand } from "./commands/query.js"
 import { resetCommand } from "./commands/reset.js"
+import { serverCommand } from "./commands/server.js"
 import { setupCommand, showConfigCommand } from "./commands/settings.js"
 import { statusCommand } from "./commands/status.js"
 import { loadLayer } from "./layers/load-layer.js"
@@ -70,6 +71,11 @@ export const pixCommand = rootCommand.pipe(
     runAliasShortcutCommand.pipe(Command.provide(aliasLayer)),
     makeCacheCommand([clearCacheCommand.pipe(Command.provide(cacheLayer))]),
     mcpCommand,
+    serverCommand.pipe(
+      Command.provide(
+        loadLayer(() => import("./layers/server-layer.js").then((m) => m.ServerLayer)),
+      ),
+    ),
   ]),
   Command.provide(CliDisplayLive),
   // Outermost, so the directory changes before any other layer reads it.
