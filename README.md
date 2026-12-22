@@ -37,7 +37,7 @@ into `~/.cache/pix/models` (`%LOCALAPPDATA%\pix\models` on Windows), where all p
 
 Computed embeddings are stored in `~/.cache/pix/embeddings-1.db` (`%LOCALAPPDATA%\pix\embeddings-1.db` on
 Windows), up to about 1 GiB. All projects share them, so a new worktree only computes chunks that no other
-checkout has. The file contains hashes and vectors, no source text. `PIX_EMBEDDING_CACHE` selects another file,
+checkout has. The file contains hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE` selects another file,
 `PIX_EMBEDDING_CACHE=off` turns the cache off, and `pix cache clear` empties it.
 Projects from before this default keep the models in their `.pix/config.json`. To switch one, run
 `pix config --backend llama.cpp --model f2llm-v2-80m --sparse llama.cpp` and `pix index`. On machines

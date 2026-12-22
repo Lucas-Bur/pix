@@ -50,7 +50,8 @@ Dense and learned Sparse vectors shared by all projects of a user, in `embedding
 directory. Port `EmbeddingCache`, adapter `src/services/embedding-cache.ts`. Keys combine the exact
 embedded-text hash with the full Dense or Sparse contract. `pix index` looks up changed chunks and saves new
 vectors after every batch. Cache failures never fail a command. The least recently used entries are removed
-above 1 GiB. `PIX_EMBEDDING_CACHE` selects another file or, with `off`, disables the cache.
+above 1 GiB. The same file keeps chunk boundaries per source content (`src/lib/chunk-cache.ts`), so a new
+worktree skips token counting for known files. `PIX_EMBEDDING_CACHE` selects another file or, with `off`, disables the cache.
 `pix cache clear` empties it for all projects. Tests use `:memory:`. See ADR-0027.
 
 ### Sparse Embedder

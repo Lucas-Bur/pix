@@ -369,13 +369,16 @@ it.effect("IndexProject.index handles changed, deleted, and renamed files", () =
 const recordingEmbedders = (failAfter = Number.POSITIVE_INFINITY) => {
   const dense: string[] = []
   const sparse: string[] = []
+  const counted: string[] = []
   return {
     dense,
     sparse,
+    counted,
     embedderLayer: Layer.effect(
       Embedder,
       Effect.map(Embedder, (base) => ({
         ...base,
+        countTokens: (text: string) => Effect.sync(() => counted.push(text)).pipe(Effect.as(1)),
         batch: (texts: readonly string[]) =>
           Effect.suspend(() => {
             if (dense.length + texts.length > failAfter) return Effect.die("interrupted")
@@ -420,11 +423,11 @@ it.effect("IndexProject reuses embeddings of another project with the same conte
   Effect.gen(function* () {
     const embeddingCache = yield* temporaryCache
     const indexCopy = (contents: Record<string, string>) => {
-      const { dense, sparse, ...layers } = recordingEmbedders()
+      const { dense, sparse, counted, ...layers } = recordingEmbedders()
       return Effect.gen(function* () {
         const result = yield* (yield* IndexProject).index()
         const snapshot = yield* (yield* IndexStore).loadIndexSnapshot
-        return { result, dense, sparse, entries: Option.getOrThrow(snapshot).entries }
+        return { result, dense, sparse, counted, entries: Option.getOrThrow(snapshot).entries }
       }).pipe(
         Effect.provide(
           testLayer({
@@ -443,6 +446,7 @@ it.effect("IndexProject reuses embeddings of another project with the same conte
     const copy = yield* indexCopy(manyFiles)
     expect(copy.dense).toEqual([])
     expect(copy.sparse).toEqual([])
+    expect(copy.counted).toEqual([])
     expect(copy.result.cacheHits).toBe(40)
     expect(copy.entries).toEqual(first.entries)
 

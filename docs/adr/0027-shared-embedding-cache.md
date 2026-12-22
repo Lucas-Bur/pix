@@ -23,24 +23,34 @@ again, although nearly all chunks were the same.
 - Above 1 GiB, the fifth of the entries that was not used for the longest time is removed.
 - Migration 008 drops the tables in `.pix/index.db`. Active vectors stay in the project index.
 
+## Chunk boundaries
+
+Chunking counts tokens and took most of the remaining time, so the same file also keeps the chunk
+boundaries and parser diagnostics of each source file. Their key contains the file content hash, extension,
+both model contracts, chunk settings, and the pix version, because a release can change the chunker. Files
+with a skipped chunk are always split again, because that diagnostic names the file.
+
 ## Evidence
 
-WSL2 with an NVIDIA GPU, the pix repository with 1738 chunks, models already loaded:
+WSL2 with an NVIDIA GPU, the pix repository with 1738 chunks, models already loaded. The first column is the
+state before this decision, and before the chunker counted fewer tokens:
 
-| Full index of a new checkout            | Time | Embedding and writing |
-| --------------------------------------- | ---: | --------------------: |
-| Without the cache                       | 73 s |                  48 s |
-| Same commit as an indexed checkout      | 26 s |                 0.8 s |
-| Two commits older, 52 chunks to compute | 30 s |                 4.3 s |
+| Full index of a new checkout            | Before | With the cache |
+| --------------------------------------- | -----: | -------------: |
+| Nothing cached                          |   73 s |        63-70 s |
+| Same commit as an indexed checkout      |   73 s |          2.2 s |
+| Two commits older, 52 chunks to compute |   73 s |          6.3 s |
 
-The remaining time is almost entirely chunking. The cache file took 5.3 MB, and a query returned the same
-results and scores with and without cached vectors.
+The cache file took 5.5 MB. The index with cached entries has the same chunks and diagnostics, and a query
+returned the same results and scores.
 
 ## Consequences
 
-- The file contains hashes and vectors, no source text or paths. Vectors still allow conclusions about the
+- The file contains hashes, vectors, and chunk positions, no source text or paths. Vectors still allow conclusions about the
   text, so the file is readable only by its owner.
 - `pix cache clear` affects all projects. Existing indexes keep their vectors.
+- While working on the chunker itself, use `PIX_EMBEDDING_CACHE=off` or clear the cache. The version does not
+  change between local builds.
 - Vectors from indexes built before this change are not copied into the cache.
 - With an own llama.cpp server, the configured `artifact` identifies the model. Two projects that use the
   same value for different models would share wrong vectors.

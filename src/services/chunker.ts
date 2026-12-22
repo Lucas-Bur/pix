@@ -1,5 +1,3 @@
-import crypto from "node:crypto"
-
 import { Data, Effect, Layer } from "effect"
 import type Parser from "tree-sitter"
 
@@ -8,6 +6,7 @@ import { DEFAULT_CONFIG } from "../domain/config.js"
 import type { InferenceError, ModelLoadError, TokenLimitError } from "../domain/errors.js"
 import { OversizedChunkError } from "../domain/errors.js"
 import { ConfigStore, Chunker, type ChunkingOptions } from "../domain/ports.js"
+import { chunkId } from "../lib/chunk-id.js"
 import { getExtension } from "../lib/config/extension.js"
 import { parseTreeSitterSource } from "../lib/parsing/tree-sitter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
@@ -27,9 +26,6 @@ interface Range {
 }
 
 type ChunkingError = ModelLoadError | InferenceError | TokenLimitError
-
-const chunkId = (file: string, location: string): string =>
-  crypto.createHash("sha1").update(`${file}:${location}`).digest("hex").slice(0, 12)
 
 const lineStartOffsets = (content: string): readonly number[] => {
   const offsets = [0]
@@ -174,6 +170,48 @@ const codePointOffsets = (text: string): readonly number[] => {
   }
   return offsets
 }
+
+/**
+ * Largest number up to `limit` that fits, when `known` is already accepted. Takes growing steps and
+ * then narrows down, so long runs need few token counts. Longer text never has fewer tokens.
+ */
+const largestFitting = <E>(
+  known: number,
+  limit: number,
+  fits: (count: number) => Effect.Effect<boolean, E>,
+): Effect.Effect<number, E> =>
+  Effect.gen(function* () {
+    let low = known
+    let high = limit + 1
+    for (let step = 1; low + 1 < high;) {
+      const growing = low + step < high
+      const next = growing ? low + step : Math.floor((low + high) / 2)
+      if (yield* fits(next)) {
+        low = next
+        step = growing ? step * 2 : step
+      } else {
+        high = next
+      }
+    }
+    return low
+  })
+
+/** Join neighbours while the joined text fits. A single item forms its own group in any case. */
+const packGreedy = <T, E>(
+  items: readonly T[],
+  fits: (group: readonly T[]) => Effect.Effect<boolean, E>,
+): Effect.Effect<readonly (readonly T[])[], E> =>
+  Effect.gen(function* () {
+    const groups: (readonly T[])[] = []
+    for (let start = 0; start < items.length;) {
+      const size = yield* largestFitting(1, items.length - start, (count) =>
+        fits(items.slice(start, start + count)),
+      )
+      groups.push(items.slice(start, start + size))
+      start += size
+    }
+    return groups
+  })
 
 const countRange = (source: string, range: Range, options: ChunkingOptions) =>
   options.countTokens(source.slice(range.start, range.end))
@@ -349,34 +387,43 @@ const astSegments = (root: Parser.SyntaxNode, length: number): readonly Range[] 
     : segments
 }
 
+const joinRanges = (ranges: readonly Range[]): Range => ({
+  start: ranges[0]!.start,
+  end: ranges[ranges.length - 1]!.end,
+})
+
 const packRanges = (
   source: string,
   ranges: readonly Range[],
   options: ChunkingOptions,
 ): Effect.Effect<readonly Range[], ChunkingError> =>
+  packGreedy(ranges, (group) =>
+    group.every((range, index) => index === 0 || range.start === group[index - 1]!.end)
+      ? Effect.map(
+          countRange(source, joinRanges(group), options),
+          (count) => count <= options.maxTokens,
+        )
+      : Effect.succeed(false),
+  ).pipe(Effect.map((groups) => groups.map(joinRanges)))
+
+/** Join lines up to the token limit and split lines that exceed it on their own. */
+const packLines = (
+  file: string,
+  source: string,
+  lines: readonly Range[],
+  baseOffset: number,
+  baseLine: number,
+  options: ChunkingOptions,
+  lineStarts: readonly number[],
+): Effect.Effect<readonly Range[], ChunkingError> =>
   Effect.gen(function* () {
-    if (ranges.length === 0) return []
-    const packed: Range[] = []
-    let current = ranges[0]!
-
-    for (const next of ranges.slice(1)) {
-      if (next.start !== current.end) {
-        packed.push(current)
-        current = next
-        continue
-      }
-      const candidate = { start: current.start, end: next.end }
-      const count = yield* countRange(source, candidate, options)
-      if (count > options.maxTokens) {
-        packed.push(current)
-        current = next
-      } else {
-        current = candidate
-      }
+    const result: Range[] = []
+    for (const range of yield* packRanges(source, lines, options)) {
+      result.push(
+        ...(yield* splitLongRange(file, source, range, baseOffset, baseLine, options, lineStarts)),
+      )
     }
-
-    packed.push(current)
-    return packed
+    return result
   })
 
 const splitOversizedRange = (
@@ -431,41 +478,7 @@ const splitOversizedRange = (
       end: range.start + line.end,
     }))
     if (lines.length > 1) {
-      const result: Range[] = []
-      let current: Range | null = null
-      for (const line of lines) {
-        const lineTokens = yield* countRange(source, line, options)
-        if (lineTokens > options.maxTokens) {
-          if (current !== null) {
-            result.push(current)
-            current = null
-          }
-          result.push(
-            ...(yield* splitLongRange(
-              file,
-              source,
-              line,
-              baseOffset,
-              baseLine,
-              options,
-              lineStarts,
-            )),
-          )
-        } else if (current === null) {
-          current = line
-        } else {
-          const candidate: Range = { start: current.start, end: line.end }
-          const candidateTokens = yield* countRange(source, candidate, options)
-          if (candidateTokens > options.maxTokens) {
-            result.push(current)
-            current = line
-          } else {
-            current = candidate
-          }
-        }
-      }
-      if (current !== null) result.push(current)
-      return result
+      return yield* packLines(file, source, lines, baseOffset, baseLine, options, lineStarts)
     }
 
     return yield* splitLongRange(file, source, range, baseOffset, baseLine, options, lineStarts)
@@ -521,15 +534,16 @@ const applyLineOverlap = (
         continue
       }
       const startLine = lineStarts.findIndex((offset) => offset >= range.start)
-      let candidate = range.start
-      for (let line = Math.max(0, startLine - overlapLines); line < startLine; line++) {
-        const possible = lineStarts[line]!
-        if (possible >= range.start) continue
-        const count = yield* countRange(source, { start: possible, end: range.end }, options)
-        if (count > options.maxTokens) continue
-        candidate = possible
-        break
-      }
+      const overlap = yield* largestFitting(
+        0,
+        Math.min(overlapLines, Math.max(0, startLine)),
+        (count) =>
+          Effect.map(
+            countRange(source, { start: lineStarts[startLine - count]!, end: range.end }, options),
+            (tokens) => tokens <= options.maxTokens,
+          ),
+      )
+      const candidate = overlap === 0 ? range.start : lineStarts[startLine - overlap]!
       result.push({ start: candidate, end: range.end })
     }
     return result
@@ -542,30 +556,15 @@ const buildTokenLineChunks = (
 ): Effect.Effect<readonly Chunk[], ChunkingError> =>
   Effect.gen(function* () {
     const lineStarts = lineStartOffsets(content)
-    const lines = buildLineRanges(content)
-    const ranges: Range[] = []
-    let index = 0
-
-    while (index < lines.length) {
-      const first = lines[index]!
-      const firstTokens = yield* countRange(content, first, options)
-      if (firstTokens > options.maxTokens) {
-        ranges.push(...(yield* splitLongRange(file, content, first, 0, 1, options, lineStarts)))
-        index++
-        continue
-      }
-
-      let current = first
-      index++
-      while (index < lines.length) {
-        const candidate = { start: current.start, end: lines[index]!.end }
-        const tokens = yield* countRange(content, candidate, options)
-        if (tokens > options.maxTokens) break
-        current = candidate
-        index++
-      }
-      ranges.push(current)
-    }
+    const ranges = yield* packLines(
+      file,
+      content,
+      buildLineRanges(content),
+      0,
+      1,
+      options,
+      lineStarts,
+    )
 
     const overlapped = yield* applyLineOverlap(
       content,
@@ -638,34 +637,17 @@ const buildAstChunks = (
       return yield* buildTokenLineChunks(file, content, options)
     }
 
-    const units = collectAstUnits(tree.rootNode)
+    const groups = yield* packGreedy(collectAstUnits(tree.rootNode), (units) =>
+      Effect.map(
+        options.countTokens(makeAstChunk(units.flat(), 0, file, content).text),
+        (tokens) => tokens <= options.maxTokens,
+      ),
+    )
     const chunks: Chunk[] = []
-    let current: Parser.SyntaxNode[] = []
-
-    const flush = Effect.gen(function* () {
-      if (current.length === 0) return
-      const chunk = makeAstChunk(current, chunks.length, file, content)
-      const tokens = yield* options.countTokens(chunk.text)
-      if (tokens <= options.maxTokens) {
-        chunks.push(chunk)
-      } else {
-        chunks.push(...(yield* splitAstChunk(parser, chunk, options)))
-      }
-      current = []
-    })
-
-    for (const unit of units) {
-      const candidate = [...current, ...unit]
-      const candidateChunk = makeAstChunk(candidate, chunks.length, file, content)
-      const candidateTokens = yield* options.countTokens(candidateChunk.text)
-      if (current.length > 0 && candidateTokens > options.maxTokens) {
-        yield* flush
-        current = [...unit]
-      } else {
-        current = candidate
-      }
+    for (const group of groups) {
+      const chunk = makeAstChunk(group.flat(), chunks.length, file, content)
+      chunks.push(...(yield* splitAstChunk(parser, chunk, options)))
     }
-    yield* flush
 
     return chunks
   })

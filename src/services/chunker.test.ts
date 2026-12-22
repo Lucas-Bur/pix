@@ -447,3 +447,28 @@ it.effect("Chunker reports parserless fallback and skips unsplittable leaves", (
     ])
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
+
+it.effect("Chunker fills line chunks and their overlap to the limit with few token counts", () =>
+  Effect.gen(function* () {
+    const chunker = yield* Chunker
+    const source = Array.from({ length: 1000 }, (_, index) => `line ${index}\n`).join("")
+    let counts = 0
+
+    const chunks = yield* chunker.chunkText(source, "docs/long.md", {
+      maxTokens: 200,
+      overlapLines: 10,
+      countTokens: (text) =>
+        Effect.sync(() => {
+          counts++
+          return text.trim().split(/\s+/u).length
+        }),
+      onDiagnostic: () => Effect.void,
+    })
+
+    expect(chunks).toHaveLength(10)
+    expect(chunks.map(({ startLine }) => startLine)).toEqual([
+      1, 101, 201, 301, 401, 501, 601, 701, 801, 901,
+    ])
+    expect(counts).toBeLessThan(250)
+  }).pipe(Effect.provide(testLayer), Effect.scoped),
+)

@@ -32,6 +32,7 @@ import {
 } from "../domain/ports.js"
 import { sparseContractsEqual } from "../domain/sparse.js"
 import type { SparseVector } from "../domain/sparse.js"
+import { chunkCacheKey, decodeChunks, encodeChunks } from "../lib/chunk-cache.js"
 import { getExtension } from "../lib/config/extension.js"
 import { mergeConfig } from "../lib/config/validation.js"
 import { contentHash } from "../lib/content-hash.js"
@@ -171,11 +172,17 @@ interface PrepareFileInput {
   readonly contractMatches: boolean
   readonly retainedDtype: EmbeddingDtype
   readonly extractor: typeof ContentExtractor.Service
-  readonly chunker: typeof Chunker.Service
+  readonly chunkFile: ChunkFile
   readonly diagnostics: Ref.Ref<readonly IndexDiagnostic[]>
-  readonly chunkingOptions: ChunkingOptions
   readonly secretPatterns: readonly RegExp[]
 }
+
+/** Split one file whose text and content hash are already known. */
+type ChunkFile = (
+  text: string,
+  file: string,
+  fileHash: string,
+) => Effect.Effect<readonly DomainChunk[], AllProcessorErrors | AllEmbedderErrors>
 
 const retainedFile = (
   file: ScannedFile,
@@ -210,9 +217,8 @@ const prepareFile = ({
   contractMatches,
   retainedDtype,
   extractor,
-  chunker,
+  chunkFile,
   diagnostics,
-  chunkingOptions,
   secretPatterns,
 }: PrepareFileInput): Effect.Effect<PreparedFileResult, AllProcessorErrors | AllEmbedderErrors> =>
   Effect.gen(function* () {
@@ -263,7 +269,7 @@ const prepareFile = ({
       // The manifest keeps the file known, so later runs do not read it again until it changes.
       return { manifest, reused: false, chunks: [] }
     }
-    const chunks = yield* chunker.chunkText(result.value, file.path, chunkingOptions)
+    const chunks = yield* chunkFile(result.value, file.path, fileHash)
     return {
       manifest,
       reused: false,
@@ -280,9 +286,8 @@ const prepareFile = ({
 const classifyAndCollectChunks = (
   knownFiles: ScannedFile[],
   extractor: typeof ContentExtractor.Service,
-  chunker: typeof Chunker.Service,
+  chunkFile: ChunkFile,
   diagnostics: Ref.Ref<readonly IndexDiagnostic[]>,
-  chunkingOptions: ChunkingOptions,
   snapshot: Option.Option<IndexSnapshot>,
   contractMatches: boolean,
   retainedDtype: EmbeddingDtype,
@@ -318,9 +323,8 @@ const classifyAndCollectChunks = (
           contractMatches,
           retainedDtype,
           extractor,
-          chunker,
+          chunkFile,
           diagnostics,
-          chunkingOptions,
           secretPatterns,
         }),
       { concurrency },
@@ -498,6 +502,34 @@ const make = Effect.gen(function* () {
       }
     })
 
+  /** Split a file, or reuse the boundaries when any project already split the same content. */
+  const chunkFileWith = ({ chunkingOptions, denseModel, diagnostics }: IndexContext): ChunkFile => {
+    const { maxTokens, overlapLines } = chunkingOptions
+    const contract = JSON.stringify([denseModel, sparseEmbedder.contract, maxTokens, overlapLines])
+    return (text, file, fileHash) =>
+      Effect.gen(function* () {
+        const key = chunkCacheKey(contract, file, fileHash)
+        const bytes = (yield* embeddingCache.load([key])).get(key)
+        const cached = bytes ? decodeChunks(bytes, file, text) : null
+        if (cached) {
+          yield* Ref.update(diagnostics, (entries) => [...entries, ...cached.diagnostics])
+          return cached.chunks
+        }
+        const reported: IndexDiagnostic[] = []
+        const chunks = yield* chunker.chunkText(text, file, {
+          ...chunkingOptions,
+          onDiagnostic: (diagnostic) =>
+            Effect.andThen(
+              Effect.sync(() => reported.push(diagnostic)),
+              chunkingOptions.onDiagnostic(diagnostic),
+            ),
+        })
+        const encoded = encodeChunks({ chunks, diagnostics: reported })
+        if (encoded) yield* embeddingCache.save([[key, encoded]])
+        return chunks
+      })
+  }
+
   const scanAndChunkFiles = (ctx: IndexContext): Effect.Effect<Phase1Result, IndexError> =>
     Effect.gen(function* () {
       if (ctx.knownFiles.length === 0) {
@@ -514,9 +546,8 @@ const make = Effect.gen(function* () {
       const phase1 = yield* classifyAndCollectChunks(
         ctx.knownFiles,
         extractor,
-        chunker,
+        chunkFileWith(ctx),
         ctx.diagnostics,
-        ctx.chunkingOptions,
         ctx.snapshot,
         ctx.contractMatches,
         ctx.config.embedder.dtype,
