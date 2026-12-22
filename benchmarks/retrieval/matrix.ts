@@ -27,7 +27,7 @@ const RouterObjectiveSchema = Schema.Literals([
 ])
 
 /** One expected result coordinate in a mergeable retrieval benchmark matrix. */
-export const BenchmarkMatrixCoordinateSchema = Schema.Struct({
+const BenchmarkMatrixCoordinateSchema = Schema.Struct({
   benchmarkProfile: BenchmarkProfileSchema,
   optimizationProfile: Schema.String,
   model: Schema.String,
@@ -123,7 +123,7 @@ export interface MergedBenchmarkMatrix<
 }
 
 /** Return the stable identity used for duplicate, missing, and unexpected-coordinate checks. */
-export const benchmarkMatrixCoordinateKey = (coordinate: BenchmarkMatrixCoordinate): string =>
+const benchmarkMatrixCoordinateKey = (coordinate: BenchmarkMatrixCoordinate): string =>
   JSON.stringify([
     coordinate.benchmarkProfile,
     coordinate.optimizationProfile,

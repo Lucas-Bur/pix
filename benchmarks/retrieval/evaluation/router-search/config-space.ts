@@ -18,15 +18,14 @@ import {
 export const CHANNELS: readonly ChannelName[] = CHANNEL_NAMES
 export const WEIGHT_LEVELS = [0, 0.5, 1, 2] as const
 export const STATIC_FINE_WEIGHT_LEVELS = Array.from({ length: 11 }, (_, index) => index / 10)
-export const DYNAMIC_BASE_LEVELS = Array.from({ length: 10 }, (_, index) => (index + 1) / 10)
-export const INFLUENCE_LEVELS = Array.from({ length: 11 }, (_, index) => index / 10)
-export const SIGNED_FINE_LEVELS = Array.from({ length: 21 }, (_, index) => (index - 10) / 10)
+const DYNAMIC_BASE_LEVELS = Array.from({ length: 10 }, (_, index) => (index + 1) / 10)
+const INFLUENCE_LEVELS = Array.from({ length: 11 }, (_, index) => index / 10)
+const SIGNED_FINE_LEVELS = Array.from({ length: 21 }, (_, index) => (index - 10) / 10)
 export const SEARCH_CANDIDATE_DEPTH = DEFAULT_ROUTER_SEARCH_STRATEGY_PARAMETERS.candidateDepth
 /** Static weight-search beam width used inside the funnel's base weight search. */
 export const SEARCH_BEAM_WIDTH = 6
 /** Static weight-search coordinate passes used inside the funnel's base weight search. */
 export const SEARCH_PASSES = 2
-export const SEARCH_GLOBAL_SCOUTS = DEFAULT_ROUTER_SEARCH_STRATEGY_PARAMETERS.globalScouts
 export const SEARCH_PROXY_SAMPLE_FRACTION =
   DEFAULT_ROUTER_SEARCH_STRATEGY_PARAMETERS.proxySampleFraction
 export const SEARCH_PROXY_MINIMUM_SAMPLES =
@@ -86,7 +85,7 @@ export interface RouterCandidate {
   readonly quality: QualitySummary
 }
 
-export const positiveBaseWeights = (weights: ChannelWeights): ChannelWeights =>
+const positiveBaseWeights = (weights: ChannelWeights): ChannelWeights =>
   normalizeWeights({
     identity: Math.max(DYNAMIC_BASE_LEVELS[0], weights.identity),
     camelcase: Math.max(DYNAMIC_BASE_LEVELS[0], weights.camelcase),
@@ -174,7 +173,7 @@ export const routerParameters = (): readonly RouterParameter[] => {
   return parameters
 }
 
-export const coefficientsKey = (coefficients: ChannelCoefficients): string =>
+const coefficientsKey = (coefficients: ChannelCoefficients): string =>
   CHANNELS.map((channel) => (coefficients[channel] ?? 0).toFixed(2)).join(":")
 
 export const routerKey = (config: EvidenceRouterConfig): string =>

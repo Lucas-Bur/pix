@@ -14,8 +14,7 @@
           "src/lib/deep-merge.ts",
           "src/lib/parsing/**",
           "src/lib/registry.ts",
-          "src/lib/retrieval/**",
-          "src/lib/vectors/**"
+          "src/lib/retrieval/**"
         ]
       },
       { "name": "lib-errors", "patterns": ["src/lib/errors/**"] },

@@ -10,14 +10,6 @@ export default defineConfig({
     minify: true,
     banner: { js: "#!/usr/bin/env node" },
     deps: {
-      neverBundle: [
-        "@huggingface/tokenizers",
-        "@sqliteai/sqlite-vector",
-        "tree-sitter",
-        "tree-sitter-python",
-        "tree-sitter-rust",
-        "tree-sitter-typescript",
-      ],
       onlyBundle: [
         "effect",
         "@effect/ai-openai-compat",
