@@ -65,7 +65,8 @@ profile.
 to three further matches (`config.yaml:139-167, also 12-30`), and `--top` counts files. JSON and MCP list the
 ranges in `otherRanges`. Use `--no-group` to rank chunks individually, for example to get the text of several
 matches in one file.
-Use `--profile compatibility|balanced|code-navigation|natural-language` to select a runtime profile.
+Channel weights are fitted to F2LLM (the default) and Qwen3 Embedding. With other Dense models, use
+`--profile compatibility|balanced|code-navigation|natural-language` to select a runtime profile.
 Compatibility is currently the only matrix-calibrated profile and uses the benchmark-selected DBSF
 fusion; the other named profiles temporarily reuse it until the matrix determines distinct values. Profile
 selection is request-scoped and is also available on `pix run` and the MCP `profile` argument; it is not

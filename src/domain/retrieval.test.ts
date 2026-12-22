@@ -6,6 +6,7 @@ import {
   PROMOTED_SEARCH_PRIORITY_CONFIG,
   decodeEvidenceRouterConfig,
   resolveProductionProfile,
+  resolveRouterConfig,
 } from "./retrieval.js"
 
 it("defines the promoted DBSF compatibility configuration", () => {
@@ -70,4 +71,18 @@ it("registers named runtime profiles while matrix-specific values are pending", 
     ),
   ).toBe(true)
   expect(PRODUCTION_PROFILES["code-navigation"].experimental).toBe(true)
+})
+
+it("fits the router to the Dense model and falls back to the profile", () => {
+  expect(resolveRouterConfig("f2llm-v2-80m").baseWeights).toEqual({
+    identity: 1,
+    camelcase: 0.1,
+    bm25: 0.25,
+    dense: 1,
+    sparse: 0.25,
+  })
+  expect(resolveRouterConfig("qwen3-embedding-0.6b", "balanced").baseWeights.identity).toBe(0.3)
+  expect(resolveRouterConfig("Xenova/all-MiniLM-L6-v2", "balanced")).toBe(
+    PRODUCTION_PROFILES.balanced.config,
+  )
 })

@@ -139,6 +139,35 @@ export const PROMOTED_SEARCH_PRIORITY_CONFIG: EvidenceRouterConfig = decodeEvide
  */
 export const PRODUCTION_COMPATIBILITY_CONFIG = PROMOTED_SEARCH_PRIORITY_CONFIG
 
+const fixedWeights = (baseWeights: ChannelWeights): EvidenceRouterConfig =>
+  decodeEvidenceRouterConfig({
+    ...PRODUCTION_COMPATIBILITY_CONFIG,
+    baseWeights,
+    scoreInfluence: ZERO_CHANNEL_COEFFICIENTS,
+    geometryInfluence: ZERO_CHANNEL_COEFFICIENTS,
+    termCoverageInfluence: ZERO_CHANNEL_COEFFICIENTS,
+    pairwiseAgreementInfluence: ZERO_CHANNEL_COEFFICIENTS,
+    denseConfidenceInfluence: ZERO_CHANNEL_COEFFICIENTS,
+    identifierInfluence: ZERO_CHANNEL_COEFFICIENTS,
+    queryLengthInfluence: ZERO_CHANNEL_COEFFICIENTS,
+  })
+
+/**
+ * Router settings fitted for one Dense model. The search over all evidence signals chose constant
+ * weights for both models. Dense models without an entry use the profile's configuration. See
+ * ADR-0025.
+ */
+const DENSE_MODEL_CONFIGS: Readonly<Record<string, EvidenceRouterConfig>> = {
+  "f2llm-v2-80m": fixedWeights({ identity: 1, camelcase: 0.1, bm25: 0.25, dense: 1, sparse: 0.25 }),
+  "qwen3-embedding-0.6b": fixedWeights({
+    identity: 0.3,
+    camelcase: 0.1,
+    bm25: 0.1,
+    dense: 1,
+    sparse: 0.25,
+  }),
+}
+
 /** Runtime retrieval profile names shared by every transport. */
 export const PRODUCTION_PROFILE_NAMES = [
   "compatibility",
@@ -193,3 +222,10 @@ export const PRODUCTION_PROFILES = {
 export const resolveProductionProfile = (
   name: ProductionProfileName = "compatibility",
 ): ProductionProfile => PRODUCTION_PROFILES[name]
+
+/** Router settings for a query: fitted to the Dense model if possible, else those of the profile. */
+export const resolveRouterConfig = (
+  denseModel: string,
+  profile?: ProductionProfileName,
+): EvidenceRouterConfig =>
+  DENSE_MODEL_CONFIGS[denseModel] ?? resolveProductionProfile(profile).config

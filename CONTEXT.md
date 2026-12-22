@@ -134,7 +134,8 @@ init, incremental index, self-refreshing query, status, reset, and explicit embe
 
 Evidence-based routing adjusts scorer weights before fusion using channel availability, score geometry,
 term coverage, pairwise agreement, dense confidence, identifier shape, and explicit query-length bands.
-Named runtime profiles use the evidence router. Compatibility is currently the only matrix-calibrated
+F2LLM and Qwen3 Embedding use constant weights fitted to the model (`resolveRouterConfig`, ADR-0025). For all other Dense models,
+named runtime profiles use the evidence router. Compatibility is currently the only matrix-calibrated
 profile: short queries (1-2 tokens) boost BM25 and reduce Dense; long queries (8+ tokens) boost Dense and
 reduce BM25. The other runtime names temporarily reuse this configuration until the benchmark matrix
 provides distinct values.
