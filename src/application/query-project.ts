@@ -11,7 +11,7 @@ import {
 } from "../domain/errors.js"
 import { ConfigStore, Embedder, IndexStore, Reranker, SparseEmbedder } from "../domain/ports.js"
 import type { ChunkMetadata, SearchOptions, SearchResponse } from "../domain/ports.js"
-import type { LineRange, ProjectSearchResult } from "../domain/query.js"
+import type { ProjectSearchResult } from "../domain/query.js"
 import {
   CHANNEL_NAMES,
   type ChannelName,
@@ -29,6 +29,7 @@ import {
   buildRoutingEvidence,
   type RoutingEvidence,
 } from "../lib/retrieval/evidence-router.js"
+import { groupByFile } from "../lib/retrieval/group-by-file.js"
 import { rankIdentity } from "../lib/retrieval/identity.js"
 import { routeAndFuse } from "../lib/retrieval/route-and-fuse.js"
 
@@ -51,33 +52,6 @@ export const filterResults = <T extends Pick<ProjectSearchResult, "file">>(
   const isIgnored = pathMatcher(options?.ignorePaths)
   const isSelected = pathMatcher(options?.onlyPaths)
   return results.filter(({ file }) => !isIgnored?.(file) && (isSelected?.(file) ?? true))
-}
-
-/** Further matches listed per file. In a small project every chunk ranks, relevant or not. */
-const MAX_OTHER_RANGES = 3
-
-/**
- * Keep the best chunk of each file and attach the line ranges of its next matches. Stops at the
- * first file beyond `topK`, so only chunks ranked above it are listed.
- */
-const groupByFile = <T extends Pick<ProjectSearchResult, "file"> & LineRange>(
-  ranked: readonly T[],
-  topK: number,
-): (T & Pick<ProjectSearchResult, "otherRanges">)[] => {
-  const files = new Map<string, { readonly best: T; readonly otherRanges: LineRange[] }>()
-  for (const result of ranked) {
-    const { startLine, endLine } = result
-    const known = files.get(result.file)
-    if (!known) {
-      if (files.size >= topK) break
-      files.set(result.file, { best: result, otherRanges: [] })
-    } else if (known.otherRanges.length < MAX_OTHER_RANGES) {
-      known.otherRanges.push({ startLine, endLine })
-    }
-  }
-  return [...files.values()].map(({ best, otherRanges }) =>
-    otherRanges.length > 0 ? { ...best, otherRanges } : best,
-  )
 }
 
 const fuseResults = (
