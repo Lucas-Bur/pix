@@ -7,9 +7,12 @@ import { givenOptions, type SavedQueryOptions } from "../domain/query.js"
 import { reportError } from "../lib/errors/error-format.js"
 import { flagsToOptions, queryAliasFlags } from "./query-options.js"
 
-/** Linked worktrees use the same defaults from another place, so only roots inside may be relative. */
-const portableOptions = (path: Path.Path, options: SavedQueryOptions): SavedQueryOptions => {
-  const isOutside = (root: string) => /^\.\.(?:[\\/]|$)/u.test(path.normalize(root))
+/** Linked worktrees use the same defaults, so only roots inside of the checkout may be relative. */
+const portableOptions = (path: Path.Path, checkout: string, options: SavedQueryOptions) => {
+  const isOutside = (root: string) => {
+    const place = path.relative(checkout, path.resolve(root))
+    return path.isAbsolute(place) || /^\.\.(?:[\\/]|$)/u.test(place)
+  }
   const roots = options.roots?.map((root) => (isOutside(root) ? path.resolve(root) : root))
   return givenOptions({ ...options, roots })
 }
@@ -32,7 +35,8 @@ export const queryDefaultsCommand = Command.make(
         Effect.catchTag("ConfigNotFoundError", () => Effect.succeed(DEFAULT_CONFIG)),
       )
       const path = yield* Path.Path
-      const given = portableOptions(path, flagsToOptions(flags))
+      const registry = yield* ProjectRegistry
+      const given = portableOptions(path, yield* registry.checkout, flagsToOptions(flags))
       const isGiven = Object.keys(given).length > 0
       if (!clear && !isGiven) {
         yield* d.json({ queryDefaults: previous ?? {} })
@@ -40,7 +44,6 @@ export const queryDefaultsCommand = Command.make(
         return
       }
 
-      const registry = yield* ProjectRegistry
       const projects = yield* Effect.forEach(given.roots ?? [], (root) =>
         registry.resolve(root, process.cwd()),
       )

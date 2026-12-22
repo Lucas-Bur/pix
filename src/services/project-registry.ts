@@ -8,7 +8,7 @@ import { StartDirectory } from "../domain/start-directory.js"
 import { contentHash } from "../lib/content-hash.js"
 import { projectRegistryDirectory } from "../lib/model-directory.js"
 import { findSearchRoot } from "./git-ignore.js"
-import { findRepository } from "./worktree.js"
+import { findCheckoutRoot, findRepository } from "./worktree.js"
 
 const ProjectFile = Schema.fromJsonString(RegisteredProjectSchema)
 
@@ -133,7 +133,13 @@ const make = (directory: string) =>
         Effect.provideService(Path.Path, path),
       )
 
-    return { register, list, resolve, rename } as const
+    const checkout = findCheckoutRoot(process.cwd()).pipe(
+      Effect.map(Option.getOrElse(() => process.cwd())),
+      Effect.provideService(FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    )
+
+    return { register, list, resolve, checkout, rename } as const
   })
 
 /** Registry adapter that keeps its files in `directory`. */

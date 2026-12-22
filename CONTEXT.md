@@ -75,8 +75,8 @@ directory that relative arguments refer to. See ADR-0030.
 
 `queryDefaults` in `.pix/config.json`, written by `pix config query`: roots and query options for every query of the
 project. `planQuery` applies them to CLI, alias and MCP requests. Order: request, alias, project defaults, built-in
-defaults. Saved roots are relative to the project, those outside of it absolute, because linked worktrees use
-the same defaults from another place. Roots of a request are relative to `StartDirectory`. The process that
+defaults. Saved roots are relative to the project, those outside of the Git checkout absolute, because linked
+worktrees use the same defaults from another place. Roots of a request are relative to `StartDirectory`. The process that
 `ProjectSearch` starts for each root ignores the defaults of that project.
 
 ### Base Index and Overlay

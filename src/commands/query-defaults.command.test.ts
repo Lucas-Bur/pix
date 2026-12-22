@@ -19,7 +19,7 @@ import { makeQueryCommand } from "./query.js"
 const configure = runCommand(queryDefaultsCommand)
 const query = runCommand(makeQueryCommand(Layer.empty))
 
-const setup = () => {
+const setup = (checkout = process.cwd()) => {
   const { ref, layer: displayLayer } = silentDisplay()
   const searches: { root: string; top: number | undefined }[] = []
   const layer = testLayer({
@@ -28,6 +28,7 @@ const setup = () => {
     displayLayer,
     projectRegistryLayer: Layer.mock(ProjectRegistry, {
       register: Effect.void,
+      checkout: Effect.succeed(checkout),
       resolve: (name) =>
         Effect.succeed(
           (name === "repos/*" ? ["/api", "/ui"] : [`/${name}`]).map((root) => ({
@@ -87,7 +88,7 @@ it.effect("the defaults can be shown and removed", () => {
   }).pipe(Effect.provide(layer))
 })
 
-it.effect("saved roots outside the project work from a linked worktree as well", () => {
+it.effect("saved roots outside the checkout work from a linked worktree as well", () => {
   const { ref, layer } = setup()
   return Effect.gen(function* () {
     yield* configure([
@@ -105,6 +106,17 @@ it.effect("saved roots outside the project work from a linked worktree as well",
       expect(data).toEqual({
         queryDefaults: { roots: [".", resolve("../notes"), "repos/*"], noContent: false },
       }),
+    )
+  }).pipe(Effect.provide(layer))
+})
+
+it.effect("saved roots next to a nested project stay in the checkout that uses them", () => {
+  const { ref, layer } = setup(resolve(".."))
+  return Effect.gen(function* () {
+    yield* configure(["query", "--root", "../b", "--root", "../../notes"])
+    yield* configure(["query", "--json"])
+    yield* expectJsonEntry(ref, (data) =>
+      expect(data).toEqual({ queryDefaults: { roots: ["../b", resolve("../../notes")] } }),
     )
   }).pipe(Effect.provide(layer))
 })
