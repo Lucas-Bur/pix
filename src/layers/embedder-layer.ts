@@ -8,7 +8,7 @@ import { managesDense } from "../domain/llama-models.js"
 import { ConfigStore, Embedder } from "../domain/ports.js"
 import { ConfigStoreLive } from "../services/config-store.js"
 import { OnnxEmbedderLive } from "../services/embedder.js"
-import { startManagedLlama } from "../services/managed-llama.js"
+import { acquireLlama } from "../services/model-server.js"
 
 /**
  * Layer for commands that need the Embedder (query, bench). Provides: Embedder, DeviceDetection,
@@ -42,7 +42,7 @@ export const EmbedderLayer = Layer.unwrap(
               () => import("../services/llama-embedder.js"),
             )
             const runtime = managesDense(embedder.model, server)
-              ? yield* startManagedLlama(embedder.model, embedder.device === "cpu")
+              ? yield* acquireLlama(embedder.model, embedder.device === "cpu")
               : undefined
             const layer = llamaEmbedderLayer(
               embedder,

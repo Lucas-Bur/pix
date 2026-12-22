@@ -4,7 +4,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } fr
 import { InferenceError } from "../domain/errors.js"
 import { managesReranker } from "../domain/llama-models.js"
 import { Reranker } from "../domain/ports.js"
-import { startManagedLlama } from "./managed-llama.js"
+import { acquireLlama } from "./model-server.js"
 
 const RankResponse = Schema.Struct({
   results: Schema.Array(
@@ -22,7 +22,7 @@ export const LlamaRerankerLive = Layer.effect(
     const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
     const scope = yield* Scope.Scope
     const managedUrl = yield* Effect.cached(
-      startManagedLlama("bge-reranker-v2-m3").pipe(Effect.provideService(Scope.Scope, scope)),
+      acquireLlama("bge-reranker-v2-m3").pipe(Effect.provideService(Scope.Scope, scope)),
     )
     return {
       prepare: (settings) => (managesReranker(settings) ? Effect.asVoid(managedUrl) : Effect.void),

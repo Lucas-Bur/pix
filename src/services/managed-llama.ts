@@ -207,6 +207,7 @@ export const startManagedLlama = (model: string, useCpu = false) =>
         })
         return {
           process: child,
+          isRunning: () => child.exitCode === null && child.signalCode === null,
           detail: () => error.trim(),
           device: (): ChannelDevice => {
             if (backend && offloaded) return { device: backend.toLowerCase(), fallbacks: [] }
@@ -225,11 +226,7 @@ export const startManagedLlama = (model: string, useCpu = false) =>
     yield* Effect.tryPromise({
       try: async (signal) => {
         for (let attempt = 0; attempt < 1200; attempt++) {
-          if (
-            server.process.pid === undefined ||
-            server.process.exitCode !== null ||
-            server.process.signalCode !== null
-          )
+          if (server.process.pid === undefined || !server.isRunning())
             throw new Error(server.detail() || "llama-server exited during startup")
           const response = await fetch(`${baseUrl}/health`, {
             signal: AbortSignal.any([signal, AbortSignal.timeout(1000)]),
@@ -243,5 +240,5 @@ export const startManagedLlama = (model: string, useCpu = false) =>
       },
       catch: fail,
     })
-    return { url: baseUrl, apiKey, device: server.device(), source }
+    return { url: baseUrl, apiKey, device: server.device(), source, isRunning: server.isRunning }
   })
