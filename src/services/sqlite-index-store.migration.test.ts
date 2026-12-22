@@ -10,6 +10,7 @@ import { SqlClient } from "effect/sql"
 
 import { sqliteIndexDatabaseLayer } from "./sqlite-index-store/client.js"
 import indexChunkTokens from "./sqlite-index-store/migrations/005-index-chunk-tokens.js"
+import relativePaths from "./sqlite-index-store/migrations/007-relative-paths.js"
 import { Float32ArrayFromBlob } from "./sqlite-index-store/schema.js"
 
 /**
@@ -45,6 +46,32 @@ it.effect("migration 005 backfills chunk tokens for existing index metadata", ()
       SELECT chunk_tokens AS chunkTokens FROM index_meta WHERE id = 1
     `
     expect(rows).toEqual([{ chunkTokens: 512 }])
+  }).pipe(Effect.provide(migrationLayer), Effect.scoped),
+)
+
+it.effect("migration 007 strips the project root and keeps foreign paths", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const root = process.cwd()
+    const diagnostics = (file: string) =>
+      JSON.stringify([{ kind: "skipped-file", file, message: "unknown extension" }])
+    yield* sql`CREATE TABLE files (file TEXT PRIMARY KEY)`
+    yield* sql`CREATE TABLE chunks (file TEXT NOT NULL)`
+    yield* sql`CREATE TABLE index_meta (diagnostics TEXT NOT NULL)`
+    yield* sql`INSERT INTO files (file) VALUES (${`${root}/src/a.ts`}), ('/elsewhere/b.ts')`
+    yield* sql`INSERT INTO chunks (file) VALUES (${`${root}/src/a.ts`})`
+    yield* sql`INSERT INTO index_meta (diagnostics) VALUES (${diagnostics(`${root}/x.bin`)})`
+
+    yield* relativePaths
+
+    expect(yield* sql`SELECT file FROM files ORDER BY file`).toEqual([
+      { file: "/elsewhere/b.ts" },
+      { file: "src/a.ts" },
+    ])
+    expect(yield* sql`SELECT file FROM chunks`).toEqual([{ file: "src/a.ts" }])
+    expect(yield* sql`SELECT diagnostics FROM index_meta`).toEqual([
+      { diagnostics: diagnostics("x.bin") },
+    ])
   }).pipe(Effect.provide(migrationLayer), Effect.scoped),
 )
 

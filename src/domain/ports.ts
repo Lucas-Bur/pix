@@ -63,6 +63,7 @@ export interface ScanResult {
 
 /** Source file discovered with cheap freshness metadata from the same directory walk. */
 export interface ScannedFile {
+  /** Path relative to the project root, with forward slashes. */
   readonly path: string
   readonly mtimeMs: number
   readonly size: number

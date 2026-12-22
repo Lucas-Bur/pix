@@ -257,9 +257,13 @@ const make = Effect.gen(function* () {
         !ignoreGitignore,
       )
 
+      const toProjectPath = <T extends { readonly path: string }>(entry: T): T => ({
+        ...entry,
+        path: computeRelative(entry.path, cwd),
+      })
       return {
-        files,
-        skipped: [...ignoreSkipped, ...walkSkipped],
+        files: files.map(toProjectPath),
+        skipped: [...ignoreSkipped, ...walkSkipped].map(toProjectPath),
       }
     })
 
