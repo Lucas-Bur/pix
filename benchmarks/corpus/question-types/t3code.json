@@ -78,6 +78,118 @@
           "text": "skips stale sessions while background work is still live"
         }
       ]
+    },
+    {
+      "id": "t3code-production-code-2",
+      "queries": {
+        "naturalQuestion": "Which code decides whether models that are missing after a refresh are kept?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/ProviderRegistry.ts",
+          "symbol": "shouldRetainMissingProviderModels"
+        }
+      ]
+    },
+    {
+      "id": "t3code-production-code-3",
+      "queries": {
+        "naturalQuestion": "How does Codex recognize that a thread cannot be resumed and a new one is needed?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/CodexSessionRuntime.ts",
+          "symbol": "isRecoverableThreadResumeError"
+        }
+      ]
+    },
+    {
+      "id": "t3code-production-code-4",
+      "queries": {
+        "naturalQuestion": "Where are old provider log files deleted when they take up too much space?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/EventNdjsonLogger.ts",
+          "symbol": "enforceRetention"
+        }
+      ]
+    },
+    {
+      "id": "t3code-test-code-2",
+      "queries": {
+        "naturalQuestion": "Which test checks that Grok notifications arriving after a cancelled turn are ignored?"
+      },
+      "category": "test-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/GrokAdapter.test.ts",
+          "text": "drops late ACP notifications after a turn is cancelled"
+        }
+      ]
+    },
+    {
+      "id": "t3code-test-code-3",
+      "queries": {
+        "naturalQuestion": "Which test covers a Claude model that an old version of Claude Code does not support?"
+      },
+      "category": "test-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/ProviderRegistry.test.ts",
+          "text": "hides Claude Opus 5 on older Claude Code versions"
+        }
+      ]
+    },
+    {
+      "id": "t3code-test-code-4",
+      "queries": {
+        "naturalQuestion": "Which test checks that OpenCode starts a new session if the saved one no longer exists?"
+      },
+      "category": "test-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/OpenCodeAdapter.test.ts",
+          "text": "falls back to a fresh session when the persisted session is gone"
+        }
+      ]
+    },
+    {
+      "id": "t3code-test-code-5",
+      "queries": {
+        "naturalQuestion": "Which test covers the deletion of old log files on startup?"
+      },
+      "category": "test-code",
+      "difficulty": "easy",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/EventNdjsonLogger.test.ts",
+          "text": "enforces aggregate age and byte retention on startup"
+        }
+      ]
+    },
+    {
+      "id": "t3code-test-code-6",
+      "queries": {
+        "naturalQuestion": "Which class imitates the Codex runtime without starting a process?"
+      },
+      "category": "test-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/CodexAdapter.test.ts",
+          "symbol": "FakeCodexRuntime"
+        }
+      ]
     }
   ]
 }

@@ -224,6 +224,90 @@
           "symbol": "should_stillClearMdc_when_filterChainThrowsException"
         }
       ]
+    },
+    {
+      "id": "wahllokalsystem-production-code-4",
+      "queries": {
+        "naturalQuestion": "Where is the HTTP status of an error response chosen from the category of the exception?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-common/exception/src/main/java/de/muenchen/oss/wahllokalsystem/wls/common/exception/errorhandler/AbstractExceptionHandler.java",
+          "symbol": "createResponse"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-production-code-5",
+      "queries": {
+        "naturalQuestion": "Where is the team id of the user compared with the required team?"
+      },
+      "category": "production-code",
+      "difficulty": "easy",
+      "groundTruth": [
+        {
+          "file": "wls-common/security/src/main/java/de/muenchen/oss/wahllokalsystem/wls/common/security/TeamIDPermissionEvaluatorImpl.java",
+          "symbol": "tokenUserteamIdMatches"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-production-code-6",
+      "queries": {
+        "naturalQuestion": "Where are several rejection reasons joined into one string for the database?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-briefwahl-service/src/main/java/de/muenchen/oss/wahllokalsystem/briefwahlservice/domain/utils/ZurueckweisungsgrundConverter.java",
+          "symbol": "convertToDatabaseColumn"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-test-code-3",
+      "queries": {
+        "naturalQuestion": "Which test checks that a temporary technical error is answered with a conflict status?"
+      },
+      "category": "test-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-common/exception/src/test/java/de/muenchen/oss/wahllokalsystem/wls/common/exception/errorhandler/AbstractExceptionHandlerTest.java",
+          "symbol": "should_returnConflict_when_categoryIsTechnischAndCodeIsTransient"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-test-code-4",
+      "queries": {
+        "naturalQuestion": "Which test checks that access is denied and an error is logged when comparing the polling district fails?"
+      },
+      "category": "test-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-common/security/src/test/java/de/muenchen/oss/wahllokalsystem/wls/common/security/BezirkIDPermissionEvaluatorImplTest.java",
+          "symbol": "should_returnFalseAndCreateLogError_when_errorWhileCheckingOccurred"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-test-code-5",
+      "queries": {
+        "naturalQuestion": "Which example class breaks the rule that the domain layer must not depend on the layers above it?"
+      },
+      "category": "test-code",
+      "difficulty": "hard",
+      "groundTruth": [
+        {
+          "file": "wls-common/testing/src/test/java/de/muenchen/oss/wahllokalsystem/wls/common/testing/archunit/utils/incorrectFilenamingAndDependencies/domain/IncorrectDependencies.java",
+          "symbol": "IncorrectDependencies"
+        }
+      ]
     }
   ]
 }
