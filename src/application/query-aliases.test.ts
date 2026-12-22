@@ -9,14 +9,14 @@ it.effect("addAlias persists an alias in an initialized pix project", () =>
   Effect.gen(function* () {
     const added = yield* addAlias({
       name: "architecture",
-      queryText: "hexagonal ports",
+      query: "hexagonal ports",
       top: 3,
     })
     const aliases = yield* listAliases
 
     expect(added).toEqual({
       name: "architecture",
-      queryText: "hexagonal ports",
+      query: "hexagonal ports",
       options: { top: 3 },
     })
     expect(aliases).toEqual([added])
@@ -25,7 +25,7 @@ it.effect("addAlias persists an alias in an initialized pix project", () =>
 
 it.effect("removeAlias deletes an existing alias", () =>
   Effect.gen(function* () {
-    yield* addAlias({ name: "docs", queryText: "find docs" })
+    yield* addAlias({ name: "docs", query: "find docs" })
 
     expect(yield* removeAlias({ name: "docs" })).toEqual({ removed: "docs" })
     expect(yield* listAliases).toEqual([])
@@ -34,10 +34,10 @@ it.effect("removeAlias deletes an existing alias", () =>
 
 it.effect("getAliasQuery resolves stored options and runtime overrides", () =>
   Effect.gen(function* () {
-    yield* addAlias({ name: "docs", queryText: "find docs", top: 3 })
+    yield* addAlias({ name: "docs", query: "find docs", top: 3 })
 
     expect(yield* getAliasQuery({ aliasName: "docs", noContent: true })).toEqual({
-      queryText: "find docs",
+      query: "find docs",
       top: 3,
       contextLines: undefined,
       ignorePath: undefined,

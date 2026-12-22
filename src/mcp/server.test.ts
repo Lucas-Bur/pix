@@ -103,7 +103,7 @@ it.effect("the MCP query tool publishes guidance and parameter descriptions", ()
     })
     expect(queryTool?.inputSchema).toMatchObject({
       properties: {
-        queryText: {
+        query: {
           description: expect.stringContaining("Natural-language description"),
         },
       },
@@ -124,7 +124,7 @@ it.effect("the MCP query tool returns the shared structured response", () =>
     const client = yield* makeTestClient(defaultApplicationLayer)
     const response = yield* client.callTool({
       name: "query",
-      arguments: { queryText: "test", top: 1, noContent: true },
+      arguments: { query: "test", top: 1, noContent: true },
     })
 
     expect(response.isError).not.toBe(true)
@@ -145,7 +145,10 @@ it.effect("the MCP query tool reports invalid shared request parameters", () =>
 
     expect(response.isError).toBe(true)
     expect(response.content).toEqual([
-      expect.objectContaining({ type: "text", text: expect.stringContaining("queryText") }),
+      expect.objectContaining({
+        type: "text",
+        text: expect.stringMatching(/Missing.*query|query.*Missing/s),
+      }),
     ])
   }),
 )
@@ -185,7 +188,7 @@ it.effect("the MCP alias_list tool returns saved aliases", () =>
 
     expect(response.isError).not.toBe(true)
     expect(response.structuredContent).toEqual({
-      aliases: [{ name: "docs", queryText: "test", options: {} }],
+      aliases: [{ name: "docs", query: "test", options: {} }],
     })
   }),
 )
@@ -195,20 +198,20 @@ it.effect("the MCP alias_add tool persists a shared query request", () =>
     const client = yield* makeTestClient(defaultApplicationLayer)
     const added = yield* client.callTool({
       name: "alias_add",
-      arguments: { name: "architecture", queryText: "hexagonal ports", top: 3 },
+      arguments: { name: "architecture", query: "hexagonal ports", top: 3 },
     })
     const listed = yield* client.callTool({ name: "alias_list", arguments: {} })
 
     expect(added.isError).not.toBe(true)
     expect(added.structuredContent).toEqual({
       name: "architecture",
-      queryText: "hexagonal ports",
+      query: "hexagonal ports",
       options: { top: 3 },
     })
     expect(listed.structuredContent).toEqual({
       aliases: [
-        { name: "architecture", queryText: "hexagonal ports", options: { top: 3 } },
-        { name: "docs", queryText: "test", options: {} },
+        { name: "architecture", query: "hexagonal ports", options: { top: 3 } },
+        { name: "docs", query: "test", options: {} },
       ],
     })
   }),
@@ -347,7 +350,7 @@ it.live("the MCP server serializes overlapping query executions", () =>
       }),
     })
     const aliasLayer = Layer.succeed(QueryAliasStore, {
-      save: (name, queryText, options) => Effect.succeed({ name, queryText, options }),
+      save: (name, query, options) => Effect.succeed({ name, query, options }),
       list: Effect.succeed([]),
       get: (name) => Effect.die(new Error(`Unexpected alias read: ${name}`)),
       remove: () => Effect.void,
@@ -358,8 +361,8 @@ it.live("the MCP server serializes overlapping query executions", () =>
 
     yield* Effect.all(
       [
-        client.callTool({ name: "query", arguments: { queryText: "first" } }),
-        client.callTool({ name: "query", arguments: { queryText: "second" } }),
+        client.callTool({ name: "query", arguments: { query: "first" } }),
+        client.callTool({ name: "query", arguments: { query: "second" } }),
       ],
       { concurrency: "unbounded" },
     )

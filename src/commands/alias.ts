@@ -20,7 +20,7 @@ const aliasRunConfig = {
 
 const aliasToRow = (alias: QueryAlias): readonly string[] => [
   alias.name,
-  alias.queryText,
+  alias.query,
   JSON.stringify(alias.options),
 ]
 
@@ -33,29 +33,19 @@ export const aliasAddCommand = Command.make(
       Argument.withMetavar("NAME"),
       Argument.withDescription("Unique alias name"),
     ),
-    queryText: Argument.String("query").pipe(
+    query: Argument.String("query").pipe(
       Argument.withSchema(NonEmptyTextSchema),
       Argument.withMetavar("QUERY"),
       Argument.withDescription("Query text saved with the alias"),
     ),
     ...queryAliasFlags,
   },
-  ({
-    name,
-    queryText,
-    top,
-    contextLines,
-    ignorePath,
-    onlyPath,
-    maxCharacters,
-    noContent,
-    profile,
-  }) =>
+  ({ name, query, top, contextLines, ignorePath, onlyPath, maxCharacters, noContent, profile }) =>
     Effect.gen(function* () {
       const d = yield* Display
       const alias = yield* addAlias({
         name,
-        queryText,
+        query,
         top: Option.getOrUndefined(top),
         contextLines: Option.getOrUndefined(contextLines),
         ignorePath,

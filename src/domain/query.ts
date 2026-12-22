@@ -66,7 +66,7 @@ export const QueryOptionsSchema = Schema.Struct({
 
 /** Query request accepted by application and protocol adapters. */
 export const QueryRequestSchema = Schema.Struct({
-  queryText: Schema.String.pipe(
+  query: Schema.String.pipe(
     Schema.annotate({
       description:
         "Natural-language description of the code or documentation to locate. Use concepts when the exact file or symbol is unknown.",
@@ -115,7 +115,7 @@ export type QueryResponse = typeof QueryResponseSchema.Type
 
 /** Query request after shared defaults have been applied. */
 export interface NormalizedQueryRequest {
-  readonly queryText: string
+  readonly query: string
   readonly top: number
   readonly contextLines: number
   readonly ignorePath: readonly string[]
@@ -127,7 +127,7 @@ export interface NormalizedQueryRequest {
 
 /** Apply defaults shared by CLI, aliases, and MCP. */
 export const normalizeQueryRequest = (request: QueryRequest): NormalizedQueryRequest => ({
-  queryText: request.queryText,
+  query: request.query,
   top: request.top ?? QUERY_DEFAULTS.top,
   contextLines: request.contextLines ?? QUERY_DEFAULTS.contextLines,
   ignorePath: request.ignorePath ?? QUERY_DEFAULTS.ignorePath,
