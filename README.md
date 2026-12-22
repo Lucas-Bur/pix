@@ -32,8 +32,8 @@ download the portable build on Windows x64. The first run downloads the selected
 [local model presets and manual server commands](./docs/llama-cpp.md#use-a-local-llama-server).
 
 The first index downloads both the Dense model and the pinned OpenSearch learned Sparse document model
-into `.pix/cache/`. On Windows projects stored below OneDrive, model files are placed in
-`%LOCALAPPDATA%\pix\transformers-cache` because ONNX Runtime cannot load OneDrive reparse points.
+into `~/.cache/pix/models` (`%LOCALAPPDATA%\pix\models` on Windows), where all projects share them. Set
+`PIX_MODEL_DIR` to use another directory. Model files that older versions left in `.pix/` can be deleted.
 `pix config --sparse llama.cpp` switches the Sparse encoder to a smaller OpenSearch model that indexes
 faster and needs no ONNX model file.
 Later indexing and queries are local; Sparse query weighting is persisted in `.pix/index.db` and does

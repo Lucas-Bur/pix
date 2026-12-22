@@ -3,8 +3,7 @@ import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { promisify } from "node:util"
 
-import { NodePath } from "@effect/platform-node"
-import { Effect, Layer, Path, Predicate, Result } from "effect"
+import { Effect, Layer, Predicate, Result } from "effect"
 
 import {
   DEVICE_PRIORITY,
@@ -15,7 +14,7 @@ import {
 import type { EmbeddingDtype } from "../domain/dtype.js"
 import { ModelLoadError } from "../domain/errors.js"
 import { DeviceDetection } from "../domain/ports.js"
-import { resolveTransformersCacheDir } from "../lib/model-cache.js"
+import { modelDirectory } from "../lib/model-directory.js"
 
 type FeatureExtractionPipelineLoader = (
   task: "feature-extraction",
@@ -118,9 +117,8 @@ const tryDevice = (
   )
 
 const make = Effect.gen(function* () {
-  const path = yield* Path.Path
   const transformers = yield* Effect.tryPromise(() => import("@huggingface/transformers"))
-  transformers.env.cacheDir = yield* resolveTransformersCacheDir({ projectRoot: path.resolve() })
+  transformers.env.cacheDir = modelDirectory()
   const { pipeline } = transformers
 
   const detectAll = (
@@ -144,7 +142,4 @@ const make = Effect.gen(function* () {
 })
 
 /** Live implementation of DeviceDetection that attempts real model loading. */
-export const DeviceDetectionLive = Layer.provideMerge(
-  Layer.effect(DeviceDetection, make),
-  NodePath.layer,
-)
+export const DeviceDetectionLive = Layer.effect(DeviceDetection, make)

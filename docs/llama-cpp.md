@@ -13,17 +13,21 @@ pix bench --batch-size 1 --batch-size 4 --batch-size 16
 
 Pix starts a server on a free loopback port and stops it when the CLI or MCP process exits. Pix
 looks for `llama-server` on PATH first. On Windows x64 it can use or fetch the portable b13559
-build in `.pix`. Other platforms use a system installation. Use `Get-Command llama-server` in
+build in the model directory. Other platforms use a system installation. Use `Get-Command llama-server` in
 PowerShell to check PATH. The downloaded build is local to pix and has its DLLs alongside the
 executable.
 
-For manual operation with the benchmark files on Windows, run one of these commands. Keep
+The model directory is `~/.cache/pix/models`, or `%LOCALAPPDATA%\pix\models` on Windows. All projects of a
+user share it. `PIX_MODEL_DIR` selects another one.
+
+For manual operation with the downloaded files on Windows, run one of these commands. Keep
 the chosen server running and pass its origin explicitly:
 
 ```powershell
-.\.pix\llama-b13559\llama-server.exe -m .\.pix\f2llm-v2-80m-mrad-q8_0.gguf --alias f2llm-v2-80m --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
-.\.pix\llama-b13559\llama-server.exe -m .\.pix\bekko-embedding-v1-a25m-Q8_0.gguf --alias bekko-a25m --host 127.0.0.1 --port 8080 --embeddings --pooling mean --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
-.\.pix\llama-b13559\llama-server.exe -m .\.pix\qwen3-embedding-0.6b-q8_0.gguf --alias qwen3-embedding-0.6b --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
+$models = "$env:LOCALAPPDATA\pix\models"
+& $models\llama-b13559\llama-server.exe -m $models\f2llm-v2-80m-mrad-q8_0.gguf --alias f2llm-v2-80m --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
+& $models\llama-b13559\llama-server.exe -m $models\bekko-embedding-v1-a25m-Q8_0.gguf --alias bekko-a25m --host 127.0.0.1 --port 8080 --embeddings --pooling mean --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
+& $models\llama-b13559\llama-server.exe -m $models\qwen3-embedding-0.6b-q8_0.gguf --alias qwen3-embedding-0.6b --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
 pix config --backend llama.cpp --model f2llm-v2-80m --server-url http://127.0.0.1:8080
 ```
 
@@ -41,7 +45,7 @@ F2LLM is the first choice when switching to llama.cpp. It uses Q8_0, 320 dimensi
 batch size of four. Other choices are Bekko a25m, Qwen3 Embedding 0.6B, and Jina v2 Code.
 `pix config --json` reports whether each server is managed by pix or external.
 
-| Alias                  | Benchmark file in `.pix/`           | Server pooling |
+| Alias                  | File in the model directory         | Server pooling |
 | ---------------------- | ----------------------------------- | -------------- |
 | `f2llm-v2-80m`         | `f2llm-v2-80m-mrad-q8_0.gguf`       | `last`         |
 | `bekko-a25m`           | `bekko-embedding-v1-a25m-Q8_0.gguf` | `mean`         |
@@ -96,7 +100,7 @@ embedding plus persistence.
 llama-server. It works with either Dense backend. The next `pix index` downloads the 91 MB checkpoint of
 [OpenSearch v2 Mini](https://huggingface.co/opensearch-project/opensearch-neural-sparse-encoding-doc-v2-mini)
 (Apache-2.0), converts it to GGUF in under a second, and encodes all chunks again. Both files stay in
-`.pix/`. `pix config --sparse onnx` switches back. Set `sparseEmbedder.device` to `cpu` to keep the
+the model directory. `pix config --sparse onnx` switches back. Set `sparseEmbedder.device` to `cpu` to keep the
 model off the GPU.
 
 Indexing the fd repository (329 chunks) with F2LLM on an NVIDIA GPU spent 7 to 10 seconds in the Sparse
@@ -116,7 +120,8 @@ reranks up to 20 candidates by default, then applies the requested result limit.
 with either Dense backend. To use your own rank-pooling server instead:
 
 ```powershell
-.\.pix\llama-b13559\llama-server.exe -m .\.pix\bge-reranker-v2-m3-Q4_K_M.gguf --host 127.0.0.1 --port 8091 --reranking --pooling rank --parallel 1 -c 2048 -b 2048 -ub 2048
+$models = "$env:LOCALAPPDATA\pix\models"
+& $models\llama-b13559\llama-server.exe -m $models\bge-reranker-v2-m3-Q4_K_M.gguf --host 127.0.0.1 --port 8091 --reranking --pooling rank --parallel 1 -c 2048 -b 2048 -ub 2048
 pix config --reranker llama.cpp --reranker-url http://127.0.0.1:8091
 ```
 

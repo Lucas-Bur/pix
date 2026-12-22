@@ -22,7 +22,7 @@ import {
   type SparseTerm,
   type SparseVector,
 } from "../domain/sparse.js"
-import { resolveTransformersCacheDir } from "../lib/model-cache.js"
+import { modelDirectory } from "../lib/model-directory.js"
 import { buildSparseQueryTokenIds, poolSparseLogits } from "../lib/sparse/encoding.js"
 import { ConfigStoreLive } from "./config-store.js"
 import { loadFirstAvailableDevice } from "./device-detect.js"
@@ -180,7 +180,7 @@ const make = Effect.gen(function* () {
   const scope = yield* Scope.Scope
   const path = yield* Path.Path
   const fs = yield* FileSystem.FileSystem
-  const directory = yield* resolveTransformersCacheDir({ projectRoot: path.resolve() })
+  const directory = modelDirectory()
   env.cacheDir = directory
   const config = yield* (yield* ConfigStore).readConfig.pipe(
     Effect.catchTag("ConfigNotFoundError", () => Effect.succeed(DEFAULT_CONFIG)),

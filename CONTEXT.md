@@ -34,7 +34,7 @@ Structurally healed on read: missing fields are filled from `DEFAULT_CONFIG` via
 ### Embedder
 
 Component that turns text into vectors. Uses ONNX runtime with configurable dtype (`fp32` | `fp16` | `q8` | `q4`). Default model: `Xenova/all-MiniLM-L6-v2` (384 dims).
-Model cache lives in `.pix/cache/` (or `%LOCALAPPDATA%\pix\transformers-cache` for Windows projects below OneDrive). Batch size default: 16 (configurable). Produces `Embedding` values with `dtype` field matching the configured quantization.
+Model files live in the model directory. Batch size default: 16 (configurable). Produces `Embedding` values with `dtype` field matching the configured quantization.
 
 An optional `embedder.llamaServer` config selects the system llama-server through the same Dense port.
 The server provides pooled vectors and token counts. The deployment config supplies the GGUF
@@ -53,7 +53,7 @@ Content-addressed reuse for Dense and learned Sparse embeddings displaced from t
 The learned lexical-semantic encoder is required. `SPARSE_MODEL_REGISTRY` names the runtime of each
 pinned document model. The default is the OpenSearch v3 Distill ONNX export. Its documents produce variable `(token_id, weight)` vectors through attended max pooling and
 `log1p(log1p(relu(value)))`. Queries run only the paired tokenizer; SQLite applies the persisted static
-IDF table. Model artifacts live in `.pix/cache/` (or the Windows OneDrive-safe local cache). Default document batch size is 2 because logits scale
+IDF table. Model artifacts live in the model directory. Default document batch size is 2 because logits scale
 with batch size × sequence length × the 30,522-token vocabulary. See ADR-0020.
 
 `pix config --sparse llama.cpp` selects OpenSearch v2 Mini instead. Pix downloads its safetensors
@@ -560,9 +560,11 @@ Generated index state lives in `.pix/index.db` and evolves through Effect SQL mi
 
 ### Model cache
 
-Model artifacts are self-contained in `.pix/cache/` and offline after first download. On Windows, projects
-below a detected OneDrive root use `%LOCALAPPDATA%\pix\transformers-cache` instead because
-`onnxruntime-node` cannot load ONNX files represented as OneDrive reparse points.
+The model directory holds ONNX and GGUF weights, tokenizers, and the portable llama.cpp build once per
+user: `~/.cache/pix/models`, `$XDG_CACHE_HOME/pix/models`, or `%LOCALAPPDATA%\pix\models`. `PIX_MODEL_DIR`
+overrides it. `modelDirectory()` in `src/lib/model-directory.ts` resolves it. Models work offline after the
+first download. The Windows location also keeps ONNX files out of OneDrive, where `onnxruntime-node` cannot
+load reparse points.
 
 ### Raw source code for embedding
 
