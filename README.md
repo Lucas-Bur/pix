@@ -76,6 +76,53 @@ names, then read the returned line ranges. Use text search for known identifiers
 
 The [guide](./docs/guide.md) explains searching several projects, aliases, which files pix indexes, and where it stores data.
 
+## How it works
+
+Every query first refreshes the index. Pix splits new and changed files into chunks along functions and
+classes, or along lines if it has no parser for the language. It then stores one set of data per search
+method:
+
+```mermaid
+flowchart LR
+  files["New and changed files"] --> chunks["Chunks"]
+  chunks --> ids["Identifiers<br/>from the syntax tree"]
+  chunks --> terms["Word counts"]
+  chunks --> dense["Dense vectors<br/>llama.cpp"]
+  chunks --> sparse["Sparse term weights<br/>llama.cpp"]
+  ids --> db[(".pix/index.db")]
+  terms --> db
+  dense --> db
+  sparse --> db
+```
+
+Five rankings then run on the same chunks. Each one finds something else, so pix weights their scores and
+adds them up:
+
+```mermaid
+flowchart LR
+  query["Query"]
+  query --> identity["Identity<br/>exact identifier"]
+  query --> camelcase["CamelCase<br/>parts of identifiers"]
+  query --> bm25["BM25<br/>words in the text"]
+  query --> dense["Dense<br/>meaning"]
+  query --> sparse["Sparse<br/>related terms"]
+  identity --> fusion
+  camelcase --> fusion
+  bm25 --> fusion
+  dense --> fusion
+  sparse --> fusion
+  fusion["Fusion (DBSF)<br/>normalize the scores of each ranking,<br/>multiply by its weight, add up"]
+  fusion --> filter["Path filters"]
+  filter --> rerank["Reranker, optional<br/>reorders the best 20"]
+  rerank --> group["Best chunk per file,<br/>first 5 files"]
+  group --> source["Load the source text<br/>of these results"]
+```
+
+The weights depend on the Dense model. For the default model, Identity and Dense count most
+([ADR 0025](./docs/adr/0025-router-weights-per-dense-model.md)). When a query covers several projects,
+each project runs these steps on its own. Pix then fuses the scores of all results once more, so that
+they are comparable.
+
 ## Development
 
 `vp check`, `vp test`, and `vp run build` check a change. [CONTEXT.md](./CONTEXT.md) describes the architecture, [docs/adr](./docs/adr/) the decisions behind it.
