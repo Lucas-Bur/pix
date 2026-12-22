@@ -45,4 +45,3 @@ Of the remaining 0.5 s, Node.js and the pix modules take most of the time.
 - A model stays in GPU memory for up to ten minutes after the last command.
 - If the background process is killed with SIGKILL, its llama-server processes stay behind. The same
   happened before to a killed CLI or MCP process, and MCP hosts killing pix no longer cause it.
-- An MCP process does not reconnect after `pix server stop`. It has to be restarted.

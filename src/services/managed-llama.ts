@@ -185,13 +185,16 @@ export const startManagedLlama = (model: string, useCpu = false) =>
             ...(process.env.LLAMA_ARG_THREADS
               ? []
               : ["--threads", String(Math.ceil(availableParallelism() / 2))]),
-            "--api-key",
-            Redacted.value(apiKey),
             // The device lines read below are only printed from this level on.
             "--verbosity",
             "4",
           ],
-          { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] },
+          {
+            // Other users of the machine can read the arguments of a process.
+            env: { ...process.env, LLAMA_API_KEY: Redacted.value(apiKey) },
+            windowsHide: true,
+            stdio: ["ignore", "ignore", "pipe"],
+          },
         )
         let error = ""
         let backend: string | undefined

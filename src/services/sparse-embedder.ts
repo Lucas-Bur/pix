@@ -1,9 +1,9 @@
-import { createHash, randomUUID } from "node:crypto"
+import { createHash } from "node:crypto"
+import { mkdir, readFile, rm } from "node:fs/promises"
+import { join } from "node:path"
 
-import { NodePath } from "@effect/platform-node"
 import { AutoConfig, AutoModelForMaskedLM, AutoTokenizer, env } from "@huggingface/transformers"
-import { Cause, Effect, FileSystem, Layer, Path, Ref, Schema, Scope } from "effect"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import { Cause, Effect, Layer, Ref, Schema } from "effect"
 
 import { DEFAULT_CONFIG } from "../domain/config.js"
 import type { ChannelDevice, DeviceType } from "../domain/device.js"
@@ -23,7 +23,7 @@ import {
   type SparseVector,
 } from "../domain/sparse.js"
 import { modelDirectory } from "../lib/model-directory.js"
-import { openDownload } from "../lib/pinned-file.js"
+import { ensurePinnedFile, verifyFile } from "../lib/pinned-file.js"
 import { makeRestartable } from "../lib/restartable.js"
 import { buildSparseQueryTokenIds, poolSparseLogits } from "../lib/sparse/encoding.js"
 import { ConfigStoreLive } from "./config-store.js"
@@ -67,11 +67,15 @@ const encodeModelPath = (model: string): string =>
     .map((part) => encodeURIComponent(part))
     .join("/")
 
-const loadTokenizer = (
+const loadQueryRuntime = (
   model: string,
   revision: string,
-): Effect.Effect<SparseTokenizer, ModelLoadError> =>
+): Effect.Effect<QueryRuntime, ModelLoadError> =>
   Effect.tryPromise(() => AutoTokenizer.from_pretrained(model, { revision })).pipe(
+    Effect.map((tokenizer) => ({
+      tokenizer,
+      specialTokenIds: new Set(tokenizer.all_special_ids),
+    })),
     Effect.mapError(asModelLoadError(model, `Failed to load sparse tokenizer "${model}"`)),
   )
 
@@ -79,44 +83,25 @@ const loadIdf = (
   model: string,
   revision: string,
   expectedHash: string,
-  tokenizer: SparseTokenizer,
-  cache: { readonly fs: FileSystem.FileSystem; readonly directory: string; readonly file: string },
+  { tokenizer, specialTokenIds }: QueryRuntime,
 ): Effect.Effect<readonly SparseTerm[], ModelLoadError> =>
   Effect.gen(function* () {
-    const fetch = yield* FetchHttpClient.Fetch
-    const { fs, directory, file: cacheFile } = cache
-    const validHash = (bytes: Uint8Array) =>
-      createHash("sha256").update(bytes).digest("hex") === expectedHash
-    const cached = yield* fs.readFile(cacheFile).pipe(Effect.orElseSucceed(() => undefined))
-    const hasCachedIdf = cached !== undefined && validHash(cached)
-    const bytes = hasCachedIdf
-      ? cached
-      : yield* Effect.tryPromise(async (signal) => {
-          const response = await openDownload(
-            `https://huggingface.co/${encodeModelPath(model)}/resolve/${encodeURIComponent(revision)}/idf.json`,
-            AbortSignal.any([signal, AbortSignal.timeout(IDF_DOWNLOAD_TIMEOUT_MS)]),
-            fetch,
-          )
-          return new Uint8Array(await response.arrayBuffer())
-        })
-    if (!hasCachedIdf && !validHash(bytes)) {
-      return yield* new ModelLoadError({
-        model,
-        message: `Sparse IDF did not match SHA-256 ${expectedHash}`,
-      })
-    }
-    const parsed = yield* Schema.decodeUnknownEffect(IdfJsonSchema)(new TextDecoder().decode(bytes))
-    if (!hasCachedIdf) {
-      const temporary = `${cacheFile}.${randomUUID()}.part`
-      yield* fs
-        .makeDirectory(directory, { recursive: true })
-        .pipe(
-          Effect.andThen(fs.writeFile(temporary, bytes)),
-          Effect.andThen(fs.rename(temporary, cacheFile)),
-          Effect.ensuring(fs.remove(temporary, { force: true }).pipe(Effect.ignore)),
-        )
-    }
-    const specialTokenIds = new Set(tokenizer.all_special_ids)
+    const json = yield* Effect.tryPromise(async (signal) => {
+      const directory = modelDirectory()
+      const cacheKey = createHash("sha256").update(expectedHash).digest("hex")
+      const file = join(directory, `idf-${cacheKey}.json`)
+      await mkdir(directory, { recursive: true })
+      // A damaged file would give wrong weights without an error, so it is downloaded again.
+      await verifyFile(file, expectedHash, signal).catch(() => rm(file, { force: true }))
+      await ensurePinnedFile(
+        file,
+        `https://huggingface.co/${encodeModelPath(model)}/resolve/${encodeURIComponent(revision)}/idf.json`,
+        expectedHash,
+        AbortSignal.any([signal, AbortSignal.timeout(IDF_DOWNLOAD_TIMEOUT_MS)]),
+      )
+      return readFile(file, "utf8")
+    })
+    const parsed = yield* Schema.decodeUnknownEffect(IdfJsonSchema)(json)
     const weights: SparseTerm[] = []
     for (const [token, tokenId] of tokenizer.get_vocab()) {
       const weight = Reflect.get(parsed, token)
@@ -185,27 +170,15 @@ const onnxEncoder =
     )
 
 const make = Effect.gen(function* () {
-  const scope = yield* Scope.Scope
-  const path = yield* Path.Path
-  const fs = yield* FileSystem.FileSystem
-  const directory = modelDirectory()
-  env.cacheDir = directory
+  env.cacheDir = modelDirectory()
   const config = yield* (yield* ConfigStore).readConfig.pipe(
     Effect.catchTag("ConfigNotFoundError", () => Effect.succeed(DEFAULT_CONFIG)),
   )
   const sparse = config.sparseEmbedder
-  const cacheKey = createHash("sha256").update(sparse.idfContentHash).digest("hex")
-  const idfCache = { fs, directory, file: path.join(directory, `idf-${cacheKey}.json`) }
   const modelInfo = SPARSE_MODEL_REGISTRY[sparse.model]
   if (modelInfo === undefined) {
     return yield* new ModelLoadError({
       message: `Unknown sparse document model "${sparse.model}"`,
-      model: sparse.model,
-    })
-  }
-  if (modelInfo.maxInputTokens > modelInfo.hardTokenLimit) {
-    return yield* new ModelLoadError({
-      message: `Invalid token limits for "${sparse.model}": maxInputTokens (${modelInfo.maxInputTokens}) exceeds hardTokenLimit (${modelInfo.hardTokenLimit})`,
       model: sparse.model,
     })
   }
@@ -223,15 +196,8 @@ const make = Effect.gen(function* () {
     idfContentHash: sparse.idfContentHash,
   }
 
-  const getTokenizer = yield* Effect.cached(loadTokenizer(sparse.queryModel, sparse.queryRevision))
-  const getQueryRuntime = yield* Effect.cached(
-    Effect.gen(function* () {
-      const tokenizer = yield* getTokenizer
-      return {
-        tokenizer,
-        specialTokenIds: new Set(tokenizer.all_special_ids),
-      } satisfies QueryRuntime
-    }),
+  const { get: getQueryRuntime } = yield* makeRestartable(
+    loadQueryRuntime(sparse.queryModel, sparse.queryRevision),
   )
   const loadOnnxEncoder = (device: DeviceType) =>
     Effect.gen(function* () {
@@ -258,16 +224,12 @@ const make = Effect.gen(function* () {
   const activeDevice = yield* Ref.make<ChannelDevice | undefined>(undefined)
   const loadConfiguredEncoder = Effect.gen(function* () {
     if (modelInfo.runtime === "llama.cpp") return yield* loadLlamaEncoder(sparse.device === "cpu")
-    if (sparse.device === "auto") {
-      const { device, fallbacks, value } = yield* loadFirstAvailableDevice(
-        sparse.model,
-        "auto",
-        loadOnnxEncoder,
-      )
-      return { encode: value, device: { device, fallbacks } }
-    }
-    const encode = yield* loadOnnxEncoder(sparse.device)
-    return { encode, device: { device: sparse.device, fallbacks: [] } }
+    const { value, ...device } = yield* loadFirstAvailableDevice(
+      sparse.model,
+      sparse.device,
+      loadOnnxEncoder,
+    )
+    return { encode: value, device }
   })
   const configured = yield* makeRestartable(
     Effect.gen(function* () {
@@ -276,6 +238,19 @@ const make = Effect.gen(function* () {
       return encode
     }),
   )
+
+  const countTokens = (text: string): Effect.Effect<number, ModelLoadError | InferenceError> =>
+    Effect.flatMap(getQueryRuntime, ({ tokenizer }) =>
+      Effect.try({
+        try: () =>
+          tokenizer(text, {
+            add_special_tokens: true,
+            truncation: false,
+            return_tensor: false,
+          }).input_ids.length,
+        catch: (cause) => new InferenceError({ message: "Sparse tokenization failed", cause }),
+      }),
+    )
 
   const makeBound = (
     encode: (
@@ -297,18 +272,7 @@ const make = Effect.gen(function* () {
             scope: "batch",
           })
         }
-        const { tokenizer } = yield* getQueryRuntime
-        const counts = yield* Effect.forEach(texts, (text) =>
-          Effect.try({
-            try: () =>
-              tokenizer(text, {
-                add_special_tokens: true,
-                truncation: false,
-                return_tensor: false,
-              }).input_ids.length,
-            catch: (cause) => new InferenceError({ message: "Sparse tokenization failed", cause }),
-          }),
-        )
+        const counts = yield* Effect.forEach(texts, countTokens)
         const tooLong = counts.find((count) => count > limits.maxInputTokens)
         if (tooLong !== undefined) {
           return yield* new TokenLimitError({
@@ -322,53 +286,21 @@ const make = Effect.gen(function* () {
         return yield* encode(texts)
       })
 
-    const countTokens = (text: string): Effect.Effect<number, ModelLoadError | InferenceError> =>
-      Effect.gen(function* () {
-        const { tokenizer } = yield* getQueryRuntime
-        return yield* Effect.try({
-          try: () =>
-            tokenizer(text, {
-              add_special_tokens: true,
-              truncation: false,
-              return_tensor: false,
-            }).input_ids.length,
-          catch: (cause) => new InferenceError({ message: "Sparse tokenization failed", cause }),
-        })
-      })
-
     return { limits, countTokens, batch }
   }
 
-  const bound = makeBound(
-    (texts) =>
-      modelInfo.runtime === "llama.cpp"
-        ? configured.use((encode) => encode(texts))
-        : Effect.flatMap(configured.get, (encode) => encode(texts)),
-    sparse.batchSize,
-  )
-  const createForDevice = (
-    cfg: SparseDeviceConfig,
-  ): Effect.Effect<BoundSparseEmbedder, ModelLoadError> =>
-    (modelInfo.runtime === "llama.cpp"
-      ? loadLlamaEncoder(cfg.device === "cpu").pipe(
-          Effect.map(({ encode }) => encode),
-          Effect.provideService(Scope.Scope, scope),
-        )
-      : loadOnnxEncoder(cfg.device)
-    ).pipe(Effect.map((encode) => makeBound(encode, cfg.batchSize)))
-
-  const loadStaticIdf: Effect.Effect<readonly SparseTerm[], ModelLoadError> = Effect.gen(
-    function* () {
-      const { tokenizer } = yield* getQueryRuntime
-      return yield* loadIdf(
-        sparse.queryModel,
-        sparse.queryRevision,
-        sparse.idfContentHash,
-        tokenizer,
-        idfCache,
-      )
-    },
-  )
+  const encodeConfigured = (texts: readonly string[]) =>
+    modelInfo.runtime === "llama.cpp"
+      ? configured.use((encode) => encode(texts))
+      : Effect.flatMap(configured.get, (encode) => encode(texts))
+  // llama-server picks its own device, so every candidate shares the one that already runs.
+  const createForDevice = ({
+    device,
+    batchSize,
+  }: SparseDeviceConfig): Effect.Effect<BoundSparseEmbedder, ModelLoadError> =>
+    modelInfo.runtime === "llama.cpp"
+      ? Effect.as(configured.get, makeBound(encodeConfigured, batchSize))
+      : Effect.map(loadOnnxEncoder(device), (encode) => makeBound(encode, batchSize))
 
   const tokenizeQuery = (
     text: string,
@@ -392,20 +324,19 @@ const make = Effect.gen(function* () {
   return {
     contract,
     limits,
-    countTokens: bound.countTokens,
-    batch: bound.batch,
+    countTokens,
+    batch: makeBound(encodeConfigured, sparse.batchSize).batch,
     getDevice: Ref.get(activeDevice),
     createForDevice,
-    loadIdf: loadStaticIdf,
+    loadIdf: Effect.flatMap(getQueryRuntime, (runtime) =>
+      loadIdf(sparse.queryModel, sparse.queryRevision, sparse.idfContentHash, runtime),
+    ),
     tokenizeQuery,
   } as const
 })
 
 /** Sparse embedder adapter without its ConfigStore dependency. */
-export const SparseEmbedderBase = Layer.provideMerge(
-  Layer.effect(SparseEmbedder, make),
-  NodePath.layer,
-)
+export const SparseEmbedderBase = Layer.effect(SparseEmbedder, make)
 
 /** Transformers.js or llama.cpp adapter for learned sparse document and static-IDF query encoding. */
 export const SparseEmbedderLive = Layer.provideMerge(SparseEmbedderBase, ConfigStoreLive)

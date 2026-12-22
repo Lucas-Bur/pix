@@ -19,6 +19,7 @@ import type {
   DiskFullError,
 } from "../domain/errors.js"
 import { ConfigError, ModelLoadError } from "../domain/errors.js"
+import { SPARSE_MODEL_REGISTRY } from "../domain/models.js"
 import {
   ConfigStore,
   Scanner,
@@ -289,9 +290,8 @@ const make = Effect.gen(function* () {
 
   const bench = (opts: BenchOptions): Effect.Effect<BenchResult, BenchError> =>
     Effect.gen(function* () {
-      const { embedder: settings } = yield* configStore.readConfig.pipe(
-        Effect.orElseSucceed(() => DEFAULT_CONFIG),
-      )
+      const { embedder: settings, sparseEmbedder: sparseSettings } =
+        yield* configStore.readConfig.pipe(Effect.orElseSucceed(() => DEFAULT_CONFIG))
       const ecfg = yield* resolveEmbedderConfig(settings)
       const corpus = yield* prepareCorpus(opts)
 
@@ -313,6 +313,10 @@ const make = Effect.gen(function* () {
         : opts.devices === undefined
           ? yield* detection.detectAll(ecfg.model, ecfg.dtype)
           : requestedDevices
+      const sparseDevices: readonly BenchDevice[] =
+        SPARSE_MODEL_REGISTRY[sparseSettings.model]?.runtime === "llama.cpp"
+          ? ["llama.cpp"]
+          : requestedDevices
       const sparseBatchSizes = opts.sparseBatchSizes ?? opts.batchSizes
       yield* d.log(
         `${opts.devices === undefined ? "Available" : "Selected"} Dense devices: ${
@@ -320,17 +324,17 @@ const make = Effect.gen(function* () {
         }`,
         "info",
       )
-      yield* d.log(`Sparse devices to probe: ${requestedDevices.join(", ")}`, "info")
-      if (settings.llamaServer) {
+      yield* d.log(`Sparse devices to probe: ${sparseDevices.join(", ")}`, "info")
+      if ([...availableDevices, ...sparseDevices].includes("llama.cpp")) {
         yield* d.log(
-          "Dense measurements use the active llama-server. First-batch timing excludes server startup.",
+          "llama.cpp measurements use the active llama-server. First-batch timing excludes server startup.",
           "info",
         )
       }
 
       const totalSteps =
         availableDevices.length * (1 + opts.batchSizes.length) +
-        requestedDevices.length * (1 + sparseBatchSizes.length)
+        sparseDevices.length * (1 + sparseBatchSizes.length)
       let currentStep = 0
 
       const createDenseBatcher: CreateBenchmarkBatcher = (device, batchSize) => {
@@ -420,7 +424,8 @@ const make = Effect.gen(function* () {
 
       const renderChannel = (label: string, measurements: readonly BenchMeasurement[]) =>
         Effect.gen(function* () {
-          const firstTiming = label === "Dense" && settings.llamaServer ? "first (ms)" : "cold (ms)"
+          const sharesServer = measurements.some(({ device }) => device === "llama.cpp")
+          const firstTiming = sharesServer ? "first (ms)" : "cold (ms)"
           const header = ["device", "batchSize", firstTiming, "warm (ch/s)", "time (ms)", "status"]
           const rows = measurements.map((m) => [
             m.device,
@@ -460,7 +465,7 @@ const make = Effect.gen(function* () {
           )
           const sparseMeasurements = yield* benchmarkChannel(
             "Sparse",
-            requestedDevices,
+            sparseDevices,
             sparseBatchSizes,
             createSparseBatcher,
           )

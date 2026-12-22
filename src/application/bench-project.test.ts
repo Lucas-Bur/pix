@@ -5,6 +5,7 @@ import { TestClock } from "effect/testing"
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
+import { SPARSE_ENCODERS } from "../domain/config.js"
 import type { DeviceType } from "../domain/device.js"
 import { ConfigHealError, InferenceError, ModelLoadError } from "../domain/errors.js"
 import { ConfigStore, DeviceDetection, Display, Embedder, Scanner } from "../domain/ports.js"
@@ -455,6 +456,27 @@ describe("BenchProject measurement pipeline", () => {
         new Set(["dml"]),
       )
     }).pipe(Effect.provide(benchLayer(fixtures, { devices: ["cpu", "dml"] }).layer), Effect.scoped),
+  )
+
+  it.effect("measures a llama.cpp Sparse encoder once instead of once per device", () =>
+    Effect.gen(function* () {
+      const result = yield* (yield* BenchProject).bench({
+        ...defaultBenchOpts,
+        sparseBatchSizes: [1, 2] as const,
+      })
+      expect(result.sparseMeasurements.map(({ device }) => device)).toEqual([
+        "llama.cpp",
+        "llama.cpp",
+      ])
+    }).pipe(
+      Effect.provide(
+        benchLayer({
+          ...fixtures,
+          ".pix/config.json": makeConfigJson({ sparseEmbedder: SPARSE_ENCODERS["llama.cpp"] }),
+        }).layer,
+      ),
+      Effect.scoped,
+    ),
   )
 
   it.effect("creates embedder per device for cold-start", () => {

@@ -10,10 +10,10 @@ import { ModelServerEntry } from "./domain/model-server.js"
 
 setupTerminalCleanup()
 
-// The reader is gone, as with `pix query ... | head -3`. There is nobody left to report it to.
+// The reader is gone, as with `pix query ... | head -3`. There is nobody left to report it to, but
+// the command still has to finish, because an exit here would leave its llama-server running.
 process.stdout.on("error", (error: NodeJS.ErrnoException) => {
   if (error.code !== "EPIPE") throw error
-  process.exit(0)
 })
 
 const main = cli.pipe(

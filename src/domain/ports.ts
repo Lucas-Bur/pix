@@ -753,7 +753,7 @@ export class ModelServer extends Context.Service<
     /** Stop the server and return its last state, or null when no server ran. */
     readonly stop: Effect.Effect<ModelServerStatus | null>
     /** Host the models in this process until none is in use. */
-    readonly run: Effect.Effect<void>
+    readonly run: Effect.Effect<void, StoreError>
   }
 >()("ModelServer") {}
 

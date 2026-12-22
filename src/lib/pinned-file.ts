@@ -31,9 +31,9 @@ export class DownloadError extends Error {
 }
 
 /** Open a download and fail with the address and the actual reason. */
-export const openDownload = async (url: string, signal: AbortSignal, fetchUrl = fetch) => {
+export const openDownload = async (url: string, signal: AbortSignal) => {
   try {
-    const response = await fetchUrl(url, { signal })
+    const response = await fetch(url, { signal })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     return response
   } catch (cause) {
