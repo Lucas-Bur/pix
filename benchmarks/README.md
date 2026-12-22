@@ -148,7 +148,7 @@ Every search knob has a recorded status so work stops re-litigating settled ones
 
 `bench:retrieval` aliases `bench:retrieval:validate`. Every profile measures the same physical
 rankings and retrieval variants; profiles only control matrix size, holdout coverage, and expensive
-diagnostics. The selected profile is recorded in schema-32 artifacts without changing retrieval
+diagnostics. The selected profile is recorded in schema-33 artifacts without changing retrieval
 semantics. The full profile includes all three fusion methods; short profiles intentionally omit RRF
 to keep development runs fast.
 
@@ -216,7 +216,7 @@ to 17,280 coordinates across all models, repositories, fusion methods, optimizat
 objectives, grouped folds, and repository holdouts.
 
 `expandBenchmarkMatrixManifest` expands the manifest in a stable order. Pass the resulting plan and
-schema-32 artifacts to `mergeBenchmarkMatrix`. The merge rejects duplicate, missing, and unexpected
+schema-33 artifacts to `mergeBenchmarkMatrix`. The merge rejects duplicate, missing, and unexpected
 coordinates. Each merged coordinate retains the complete router result, search diagnostics, source
 timestamp, and source timing record. `artifactSerializationDurationMs` records the preflight JSON
 serialization time for each source artifact.
@@ -241,7 +241,10 @@ channel rankings are reused for every fusion experiment:
 - each physical channel: identity, CamelCase, BM25, dense, sparse
 - the existing ablations plus sparse-only, sparse pairings, and sparse-inclusive RRF
 - a fixed five-channel `1/1/1/1/1` RRF baseline, equal-weight combinations and ablations
-- production-weighted RRF imported directly from the production query router
+- the historical RRF routing (`rrf`)
+- `production`, the fusion a product query with the selected Dense model uses, with the weights from
+  `resolveRouterConfig`. The "current Production router" of the guardrails below is a different
+  baseline: it always uses the general `PRODUCTION_COMPATIBILITY_CONFIG`
 - a coarse relative weight grid with 1,023 raw configurations followed by bounded 0.1-step refinement
 - exact Shapley contribution for holdout `Recall@20`
 - static Weighted RRF, relative-score, and distribution-based score fusion with independently tuned
@@ -446,9 +449,17 @@ time, and peak RSS. Compare staged racing with the same scoring core and holdout
 
 - `Recall@5/10/20/50`: fraction of authored gold targets represented by at least one returned chunk.
 - `Success@10/20`: whether all authored targets for the question are represented.
+- `File R@5/10/20`: fraction of distinct gold files among the first K files. The ranked chunks pass
+  through `groupByFile`, the same function that groups product results, so the first K entries are K
+  distinct files.
+- `File S@5/10/20`: whether every distinct gold file is among the first K files.
 - `MRR`: reciprocal rank of the first relevant chunk; rank-sensitive but secondary for navigation.
 - `ContextRecall@Budget`: gold recall after packing complete ranked chunks into 2k, 4k, 8k, or 16k
   estimated tokens.
+
+File metrics say whether the right file is listed, not whether its shown line range contains the
+gold symbol. Read them together with the chunk metrics. They appear only in the measurement rows and
+the report. Weight search, objectives and guardrails do not read them.
 
 Context tokens use the deterministic `ceil(UTF-8 bytes / 4)` estimator. These are not provider
 thinking tokens and should not be presented as exact billing usage. The estimator isolates retrieval

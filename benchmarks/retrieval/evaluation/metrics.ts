@@ -1,5 +1,6 @@
 import type { Chunk } from "../../../src/domain/chunk.js"
 import type { RankedChunk } from "../../../src/domain/ports.js"
+import { groupByFile } from "../../../src/lib/retrieval/group-by-file.js"
 import type { GoldLocation } from "../corpus/manifest.js"
 import { binaryNdcgAt } from "./metrics-core.mjs"
 
@@ -86,6 +87,28 @@ export const goldTargetRanks = (
     const rank = ranked.findIndex((entry) => target.has(entry.chunkIndex))
     return rank < 0 ? null : rank + 1
   })
+
+/** File names of the first files in the grouped result list that production returns by default. */
+export const groupedFiles = (
+  ranked: readonly RankedChunk[],
+  chunks: readonly Chunk[],
+  limit: number,
+): readonly string[] =>
+  groupByFile(
+    ranked.flatMap(({ chunkIndex }) => chunks[chunkIndex] ?? []),
+    limit,
+  ).map(({ file }) => file)
+
+/** Fraction of distinct gold files among the first K grouped files. */
+export const fileRecallAt = (
+  files: readonly string[],
+  gold: readonly GoldLocation[],
+  k: number,
+): number => {
+  const returned = new Set(files.slice(0, k))
+  const goldFiles = [...new Set(gold.map(({ file }) => file))]
+  return goldFiles.filter((file) => returned.has(file)).length / goldFiles.length
+}
 
 /** Deterministic context-token estimate used when no agent-model tokenizer is involved. */
 const estimateContextTokens = (chunk: Chunk): number => {

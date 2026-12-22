@@ -12,6 +12,8 @@ import { buildIdentifierIndex } from "../../src/lib/retrieval/identifier-index.j
 import type { PreparedCorpus } from "../retrieval/corpus/prepare.js"
 import {
   contextRecallAtBudget,
+  fileRecallAt,
+  groupedFiles,
   normalizedDiscountedCumulativeGain,
   recallAt,
   reciprocalRank,
@@ -19,6 +21,7 @@ import {
 } from "../retrieval/evaluation/metrics.js"
 import { prepareFusion } from "../retrieval/evaluation/prepared-fusion.js"
 import {
+  fuseProduction,
   fuseVariant,
   rankLexicalChannels,
   RETRIEVAL_VARIANTS,
@@ -135,7 +138,7 @@ const withoutSearchTimings = <
 
 describe("retrieval benchmark fixture", () => {
   it("covers the benchmark's five-channel retrieval variants", () => {
-    expect(new Set(RETRIEVAL_VARIANTS).size).toBe(21)
+    expect(new Set(RETRIEVAL_VARIANTS).size).toBe(22)
   })
 
   it("isolates the exact identity channel without prefix false positives", () => {
@@ -379,6 +382,45 @@ describe("retrieval benchmark fixture", () => {
     )
     expect(normalizedDiscountedCumulativeGain(ranked, [], 5)).toBe(0)
     expect(normalizedDiscountedCumulativeGain(ranked, [new Set()], 5)).toBe(0)
+  })
+
+  it("counts distinct files in the grouped list and distinct gold files", () => {
+    const fileChunks = ["src/a.ts", "src/a.ts", "src/a.ts", "src/b.ts", "src/c.ts"].map(
+      (file, idx) => ({ ...chunks[0], idx, file }),
+    )
+    const ranked = fileChunks.map(({ idx }) => ({ chunkIndex: idx, score: 1 - idx / 10 }))
+    const gold = [
+      { file: "src/a.ts", symbol: "first" },
+      { file: "src/a.ts", symbol: "second" },
+      { file: "src/b.ts", symbol: "third" },
+    ]
+
+    expect(groupedFiles(ranked, fileChunks, 2)).toEqual(["src/a.ts", "src/b.ts"])
+    expect(fileRecallAt(groupedFiles(ranked, fileChunks, 20), gold, 1)).toBe(0.5)
+    expect(fileRecallAt(groupedFiles(ranked, fileChunks, 20), gold, 2)).toBe(1)
+    // The chunk list still needs four results to reach the second file.
+    expect(recallAt(ranked, [new Set([3])], 3)).toBe(0)
+  })
+
+  it("fuses the production variant with the weights fitted for the Dense model", () => {
+    const query = "find target"
+    const coverage = buildQueryTermCoverage(query, corpus.bm25Index, corpus.identifierIndex)
+    const rankings = {
+      identity: [],
+      camelcase: [],
+      bm25: [
+        { chunkIndex: 2, score: 2 },
+        { chunkIndex: 3, score: 1 },
+      ],
+      dense: [
+        { chunkIndex: 3, score: 2 },
+        { chunkIndex: 2, score: 1 },
+      ],
+      sparse: [],
+    }
+
+    // F2LLM weights Dense four times as high as BM25.
+    expect(fuseProduction(query, rankings, coverage, "f2llm-v2-80m")[0]?.chunkIndex).toBe(3)
   })
 
   it("keeps equal-weight RRF separate from production routing", () => {
