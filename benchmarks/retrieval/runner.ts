@@ -3,7 +3,7 @@ import path from "node:path"
 
 import { Effect } from "effect"
 
-import { DEFAULT_CONFIG } from "../../src/domain/config.js"
+import { ONNX_CONFIG } from "../../src/domain/config.js"
 import { MODEL_REGISTRY } from "../../src/domain/models.js"
 import { FUSION_METHODS } from "../../src/domain/retrieval.js"
 import type { CorpusManifest } from "./corpus/manifest.js"
@@ -256,7 +256,7 @@ export const runRetrievalBenchmark = (
       },
       chunkConfig: {
         chunkTokens,
-        overlapLines: DEFAULT_CONFIG.overlapLines,
+        overlapLines: ONNX_CONFIG.overlapLines,
       },
       contextTokenEstimator: "utf8-bytes-divided-by-four",
       contextBudgets: CONTEXT_BUDGETS,

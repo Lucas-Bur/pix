@@ -3,6 +3,7 @@ import { Effect, Layer, Ref } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
 import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
+import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { defaultEmbedderLayer, testLayer } from "../../tests/test-utils/testLayer.js"
 import { ModelLoadError } from "../domain/errors.js"
 import { Embedder, IndexStore } from "../domain/ports.js"
@@ -43,7 +44,10 @@ it.effect("runQuery skips the full snapshot until a file changes", () =>
     }).pipe(
       Effect.provide(
         testLayer({
-          contents: { "src/a.ts": "export const original = 1" },
+          contents: {
+            ".pix/config.json": makeConfigJson(),
+            "src/a.ts": "export const original = 1",
+          },
           scannerLayer: ScannerLive,
           indexStoreLayer: storeLayer,
         }),

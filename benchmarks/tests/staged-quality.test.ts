@@ -6,7 +6,7 @@ import { env } from "@huggingface/transformers"
 import { Effect } from "effect"
 import { expect, test } from "vite-plus/test"
 
-import { DEFAULT_CONFIG } from "../../src/domain/config.js"
+import { ONNX_CONFIG } from "../../src/domain/config.js"
 import type { RankedChunk } from "../../src/domain/ports.js"
 import { Embedder } from "../../src/domain/ports.js"
 import { PRODUCTION_COMPATIBILITY_CONFIG } from "../../src/domain/retrieval.js"
@@ -187,7 +187,7 @@ const runModel = async (model: (typeof models)[number], samples: readonly Weight
         Effect.provide(
           llamaEmbedderLayer(
             {
-              ...DEFAULT_CONFIG.embedder,
+              ...ONNX_CONFIG.embedder,
               model: model.name,
               dtype: "q8",
               batchSize,

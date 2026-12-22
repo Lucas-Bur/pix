@@ -1,7 +1,7 @@
 import { Effect, Schema, SchemaIssue } from "effect"
 
 import type { Config } from "../../domain/config.js"
-import { DEFAULT_CONFIG } from "../../domain/config.js"
+import { ONNX_CONFIG } from "../../domain/config.js"
 import { ChunkValidationError, ConfigValidationError } from "../../domain/errors.js"
 import type { IndexOptions } from "../../domain/ports.js"
 
@@ -109,7 +109,7 @@ export interface EffectiveConfig {
 
 export const mergeConfig = (opts: IndexOptions, config: Config): EffectiveConfig => {
   const batchSize = clampPositive(
-    opts.batchSize ?? config.embedder.batchSize ?? DEFAULT_CONFIG.embedder.batchSize,
+    opts.batchSize ?? config.embedder.batchSize ?? ONNX_CONFIG.embedder.batchSize,
   )
   const concurrency = clampPositive(opts.chunkConcurrency ?? config.chunkConcurrency)
   const requestedChunkTokens = opts.chunkTokens ?? config.chunkTokens

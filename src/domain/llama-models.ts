@@ -1,24 +1,33 @@
-import { DEFAULT_RERANKER, type Config } from "./config.js"
+import type { Config } from "./config.js"
+
+/** Configuration used when opting into the optional reranker. */
+export const DEFAULT_RERANKER = {
+  url: "http://127.0.0.1:8091",
+  candidates: 20,
+} satisfies NonNullable<Config["reranker"]>
 
 const codeQuery =
   "Instruct: Given a question, retrieve code that can help answer the question.\nQuery: "
 const url = "http://127.0.0.1:8080"
+
+/** Dense preset of new projects and the first choice in the settings menu. */
+export const DEFAULT_LLAMA_EMBEDDING_MODEL = "f2llm-v2-80m"
+
+/** Server settings of the default Dense preset. */
+export const DEFAULT_LLAMA_SERVER: NonNullable<Config["embedder"]["llamaServer"]> = {
+  url,
+  artifact: "F2LLM-v2-80M.Q8_0.gguf:last:v1",
+  dimensions: 320,
+  maxInputTokens: 1024,
+  queryPrefix: codeQuery,
+}
 
 /** Settings for the exact GGUF artifacts evaluated in the staged retrieval benchmark. */
 export const LLAMA_EMBEDDING_PRESETS = new Map<
   string,
   NonNullable<Config["embedder"]["llamaServer"]>
 >([
-  [
-    "f2llm-v2-80m",
-    {
-      url,
-      artifact: "F2LLM-v2-80M.Q8_0.gguf:last:v1",
-      dimensions: 320,
-      maxInputTokens: 1024,
-      queryPrefix: codeQuery,
-    },
-  ],
+  [DEFAULT_LLAMA_EMBEDDING_MODEL, DEFAULT_LLAMA_SERVER],
   [
     "bekko-a25m",
     {
@@ -48,9 +57,6 @@ export const LLAMA_EMBEDDING_PRESETS = new Map<
     },
   ],
 ])
-
-/** Compact default preset when switching to llama.cpp through settings. */
-export const DEFAULT_LLAMA_EMBEDDING_MODEL = "f2llm-v2-80m"
 
 /** Whether the selected Dense configuration requests a pix-owned server. */
 export const managesDense = (

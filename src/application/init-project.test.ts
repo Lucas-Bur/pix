@@ -9,7 +9,7 @@ it.effect("InitProject.init writes DEFAULT_CONFIG via ConfigStore", () =>
   Effect.gen(function* () {
     const result = yield* (yield* InitProject).init()
     expect(result.success).toBe(true)
-    expect(result.config.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
+    expect(result.config.embedder.model).toBe("f2llm-v2-80m")
   }).pipe(Effect.provide(testLayer({})), Effect.scoped),
 )
 

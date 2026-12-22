@@ -1,6 +1,6 @@
 import { Context, Effect, Layer } from "effect"
 
-import { DEFAULT_CONFIG } from "../domain/config.js"
+import { DEFAULT_CONFIG, ONNX_CONFIG } from "../domain/config.js"
 import type { Config } from "../domain/config.js"
 import { ConfigError } from "../domain/errors.js"
 import type { AllConfigErrors, DiskFullError } from "../domain/errors.js"
@@ -15,8 +15,8 @@ interface InitResult {
 }
 
 /**
- * Use case: initialize a pix project by writing config. Depends on ConfigStore via Effect tag.
- * Accepts optional model override; falls back to DEFAULT_CONFIG.embedder.model.
+ * Use case: initialize a pix project by writing config. Depends on ConfigStore via Effect tag. An
+ * optional ONNX model replaces the default Dense model.
  */
 export class InitProject extends Context.Service<
   InitProject,
@@ -44,9 +44,9 @@ const make = Effect.gen(function* () {
           ? {
               ...base,
               embedder: {
-                ...DEFAULT_CONFIG.embedder,
+                ...ONNX_CONFIG.embedder,
                 model,
-                dtype: MODEL_REGISTRY[model]?.defaultDtype ?? DEFAULT_CONFIG.embedder.dtype,
+                dtype: MODEL_REGISTRY[model]?.defaultDtype ?? ONNX_CONFIG.embedder.dtype,
               },
             }
           : base

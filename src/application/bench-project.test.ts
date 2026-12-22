@@ -59,6 +59,7 @@ export const average = (arr: readonly number[]) => sum(arr) / arr.length
 `
 
 const fixtures = {
+  ".pix/config.json": makeConfigJson(),
   "src/a.ts": sourceFile,
   "src/b.ts": sourceFile,
 }
@@ -921,10 +922,10 @@ describe("BenchProject error and edge cases", () => {
       expect(existsAfter).toBe(true)
 
       const config = yield* store.readConfig
-      expect(config.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
+      expect(config.embedder.model).toBe("f2llm-v2-80m")
     }).pipe(
       Effect.provide(
-        testLayer({ contents: fixtures, scannerLayer: ScannerLive }).pipe(
+        testLayer({ contents: { "src/a.ts": sourceFile }, scannerLayer: ScannerLive }).pipe(
           Layer.merge(mockDeviceDetection(["cpu"])),
         ),
       ),

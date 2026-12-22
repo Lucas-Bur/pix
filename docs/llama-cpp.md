@@ -51,9 +51,9 @@ without `--server-url`. To switch to ONNX, choose it in the menu or use
 
 ### Project settings and model presets
 
-ONNX is the project default. It uses MiniLM, automatic device detection, and the settings
-from `DEFAULT_CONFIG`. Opting into llama.cpp through the menu applies an evaluated GGUF preset.
-F2LLM is the first choice when switching to llama.cpp. It uses Q8_0, 320 dimensions and a default
+llama.cpp with F2LLM is the default of new projects. A config that names its own Dense model keeps it, and
+missing fields are then filled from the ONNX settings. `pix config --backend onnx --sparse onnx` needs no
+llama.cpp. It uses MiniLM and automatic device detection. F2LLM uses Q8_0, 320 dimensions and a default
 batch size of four. Other choices are Bekko a25m, Qwen3 Embedding 0.6B, and Jina v2 Code.
 `pix config --json` reports whether each server is managed by pix or external.
 
@@ -108,11 +108,11 @@ embedding plus persistence.
 
 ### Sparse encoder
 
-`pix config --sparse llama.cpp` moves the learned Sparse channel from ONNX to a second pix-owned
-llama-server. It works with either Dense backend. The next `pix index` downloads the 91 MB checkpoint of
+The learned Sparse channel runs on a second pix-owned llama-server by default and works with either Dense
+backend. In a project that still uses ONNX, `pix config --sparse llama.cpp` switches it. The first `pix index` downloads the 91 MB checkpoint of
 [OpenSearch v2 Mini](https://huggingface.co/opensearch-project/opensearch-neural-sparse-encoding-doc-v2-mini)
 (Apache-2.0), converts it to GGUF in under a second, and encodes all chunks again. Both files stay in
-the model directory. `pix config --sparse onnx` switches back. Set `sparseEmbedder.device` to `cpu` to keep the
+the model directory. `pix config --sparse onnx` switches to ONNX. Set `sparseEmbedder.device` to `cpu` to keep the
 model off the GPU.
 
 Indexing the fd repository (329 chunks) with F2LLM on an NVIDIA GPU spent 7 to 10 seconds in the Sparse

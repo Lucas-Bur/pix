@@ -2,7 +2,7 @@ import type { FeatureExtractionPipeline, Tensor } from "@huggingface/transformer
 import { Effect, Layer } from "effect"
 
 import type { Embedding } from "../domain/chunk.js"
-import { DEFAULT_CONFIG, denseSettingsIdentity } from "../domain/config.js"
+import { ONNX_CONFIG, denseSettingsIdentity } from "../domain/config.js"
 import type { DeviceType } from "../domain/device.js"
 import type { EmbeddingDtype } from "../domain/dtype.js"
 import { InferenceError, ModelLoadError, TokenLimitError } from "../domain/errors.js"
@@ -224,7 +224,7 @@ export const createAutoBoundEmbedder = (cfg: {
 
 const make = Effect.gen(function* () {
   const configStore = yield* ConfigStore
-  const config = yield* configStore.readConfig.pipe(Effect.orElseSucceed(() => DEFAULT_CONFIG))
+  const config = yield* configStore.readConfig.pipe(Effect.orElseSucceed(() => ONNX_CONFIG))
   const resolved = yield* resolveEmbedderConfig(config.embedder)
   const info = MODEL_REGISTRY[resolved.model]
   if (!info?.dtypes.includes(resolved.dtype)) {

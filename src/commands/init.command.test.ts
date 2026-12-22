@@ -15,7 +15,7 @@ const run = runCommand(initCommand)
 
 const assertInitDisplayEntries = (
   ref: Ref.Ref<ReadonlyArray<DisplayEntry>>,
-  expectedModel = "Xenova/all-MiniLM-L6-v2",
+  expectedModel = "f2llm-v2-80m",
 ) =>
   Effect.gen(function* () {
     const entries = yield* Ref.get(ref)

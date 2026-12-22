@@ -21,22 +21,18 @@ pix query "authentication middleware"
 `pix index` creates the project settings on first use. Pix keeps its generated data out of Git
 with `.pix/.gitignore`. Run `pix config` to choose another embedding model or enable reranking.
 
-```bash
-pix config --backend llama.cpp --model f2llm-v2-80m --sparse llama.cpp
-pix index
-pix bench
-```
-
-Pix starts and stops the server for the selected preset. It uses `llama-server` on PATH or downloads the
-official build for Linux, macOS on Apple silicon, or Windows, including CUDA libraries for NVIDIA GPUs on
-Linux. The first run also downloads the selected weights. See the
+New projects run both embedding models on llama.cpp. Pix starts and stops the servers itself. It uses
+`llama-server` on PATH or downloads the official build for Linux, macOS on Apple silicon, or Windows,
+including CUDA libraries for NVIDIA GPUs on Linux. See the
 [local model presets and manual server commands](./docs/llama-cpp.md#use-a-local-llama-server).
 
 The first index downloads both the Dense model and the pinned OpenSearch learned Sparse document model
 into `~/.cache/pix/models` (`%LOCALAPPDATA%\pix\models` on Windows), where all projects share them. Set
 `PIX_MODEL_DIR` to use another directory. Model files that older versions left in `.pix/` can be deleted.
-`pix config --sparse llama.cpp` switches the Sparse encoder to a smaller OpenSearch model that indexes
-faster and needs no ONNX model file.
+Projects from before this default keep the models in their `.pix/config.json`. To switch one, run
+`pix config --backend llama.cpp --model f2llm-v2-80m --sparse llama.cpp` and `pix index`. On machines
+without a llama.cpp build, such as Intel Macs, `pix config --backend onnx --sparse onnx` runs both models
+inside pix.
 Later indexing and queries are local; Sparse query weighting is persisted in `.pix/index.db` and does
 not run the document transformer.
 
@@ -132,7 +128,7 @@ permanently lock the database against normal CLI reads.
 
 ```bash
 $ pix status --json
-{"chunks":59,"files":37,"model":"Xenova/all-MiniLM-L6-v2","lastIndex":1715030400000,"totalLines":1260,"byteSize":16128}
+{"chunks":59,"files":37,"model":"llama.cpp:[\"f2llm-v2-80m\",\"F2LLM-v2-80M.Q8_0.gguf:last:v1\",320]","lastIndex":1715030400000,"totalLines":1260,"byteSize":16128}
 ```
 
 Errors use the same structured format:
@@ -152,7 +148,7 @@ pix follows hexagonal architecture (ports and adapters) with three layers:
 
 - **Domain** (`src/domain/`) — Pure types, entities, port declarations
 - **Application** (`src/application/`) — Use cases orchestrating business logic
-- **Infrastructure** (`src/services/`) — Concrete adapters (filesystem, ONNX models, gitignore-based scanning)
+- **Infrastructure** (`src/services/`) — Concrete adapters (filesystem, llama.cpp and ONNX models, gitignore-based scanning)
 
 For details on local Dense inference, see the [llama.cpp setup](./docs/llama-cpp.md#use-a-local-llama-server).
 

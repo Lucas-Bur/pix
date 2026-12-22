@@ -126,13 +126,17 @@ const localPort = () =>
 /** Start one local preset on an isolated port and release its process with the caller's scope. */
 export const startManagedLlama = (model: string, useCpu = false) =>
   Effect.gen(function* () {
+    const artifact = artifacts[model]
+    const alternative =
+      artifact?.pooling === "rank"
+        ? ""
+        : "\nTo work without llama.cpp, run: pix config --backend onnx --sparse onnx"
     const fail = (cause: unknown) =>
       new ModelLoadError({
         model,
-        message: `Could not start ${model}: ${cause instanceof Error ? cause.message : String(cause)}`,
+        message: `Could not start ${model}: ${cause instanceof Error ? cause.message : String(cause)}${alternative}`,
         cause,
       })
-    const artifact = artifacts[model]
     if (!artifact) return yield* fail("No managed GGUF preset exists for this model")
 
     const { binary, file, source, port } = yield* Effect.tryPromise({

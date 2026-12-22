@@ -2,8 +2,8 @@
 
 ## Status
 
-Accepted as an opt-in runtime. ONNX stays the default until pix can install llama.cpp with the user's
-consent on every platform.
+Accepted. Pix installs llama.cpp itself, so new projects run Dense (F2LLM) and Sparse on it. ONNX stays
+available for existing projects and for machines without a llama.cpp build.
 
 ## Context
 
@@ -37,12 +37,12 @@ of 0.999997. The complete adapter stays above 0.999 on every one of the 96 chunk
 
 Sparse channel alone on fd, FastAPI, t3code, beets, and alacritty (300 queries):
 
-| Document model                     | nDCG@20 | R@20 |
-| ---------------------------------- | ------: | ---: |
-| v3 Distill, ONNX (current default) |    46.8 | 78.0 |
-| v2 Mini, all vocabulary terms      |    46.4 | 79.8 |
-| v2 Mini, own token only            |    46.6 | 79.8 |
-| BGE-M3 Sparse                      |    44.1 | 73.3 |
+| Document model                 | nDCG@20 | R@20 |
+| ------------------------------ | ------: | ---: |
+| v3 Distill, ONNX (old default) |    46.8 | 78.0 |
+| v2 Mini, all vocabulary terms  |    46.4 | 79.8 |
+| v2 Mini, own token only        |    46.6 | 79.8 |
+| BGE-M3 Sparse                  |    44.1 | 73.3 |
 
 Fused with Qwen3 Embedding and with F2LLM, v2 Mini and v3 Distill gave the same results within the
 paired bootstrap intervals. The queries are English, and the corpora were also used in earlier retrieval
@@ -70,6 +70,6 @@ The ONNX CPU value extrapolates from 124 ms per chunk in a smaller sample.
 
 - Switching the runtime changes the Sparse contract, so the next index run encodes every chunk again.
 - The tokenizer still comes from Transformers.js. Removing ONNX Runtime also requires a tokenizer
-  without that package and a GGUF default for Dense.
+  without that package.
 - One token state is 384 JSON numbers, about 2.6 MB per full chunk. Four parallel requests hide most of
   that cost. A future llama-server with a binary response would remove it.

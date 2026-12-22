@@ -13,7 +13,7 @@ import { CliConfig, Command } from "effect/cli"
 import { PixCliConfig } from "../../src/cli-config.js"
 import { JsonOutput } from "../../src/cli-output.js"
 import type { DisplayEntry } from "../../src/display/entries.js"
-import { DEFAULT_CONFIG } from "../../src/domain/config.js"
+import { ONNX_CONFIG } from "../../src/domain/config.js"
 import { ConfigError, ModelLoadError, StoreError } from "../../src/domain/errors.js"
 import type { DisplaySeverity } from "../../src/domain/ports.js"
 import { ConfigStore, Embedder, IndexStore } from "../../src/domain/ports.js"
@@ -220,9 +220,9 @@ export const makeFailingConfigStore = (
 ): Layer.Layer<ConfigStore> => {
   const fail = Effect.fail(new ConfigError({ message }))
   return Layer.succeed(ConfigStore, {
-    readConfig: method === "readConfig" ? fail : Effect.succeed(DEFAULT_CONFIG),
+    readConfig: method === "readConfig" ? fail : Effect.succeed(ONNX_CONFIG),
     healConfig:
-      method === "healConfig" ? fail : Effect.succeed({ config: DEFAULT_CONFIG, conflicts: [] }),
+      method === "healConfig" ? fail : Effect.succeed({ config: ONNX_CONFIG, conflicts: [] }),
     writeConfig: () => (method === "writeConfig" ? fail : Effect.void),
     configExists: Effect.succeed(false),
   })

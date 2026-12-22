@@ -1,7 +1,7 @@
 import { Effect, Layer, Option, Schema } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
-import { ConfigSchema, DEFAULT_CONFIG } from "../domain/config.js"
+import { ConfigSchema, DEFAULT_CONFIG, ONNX_CONFIG } from "../domain/config.js"
 import type { Config } from "../domain/config.js"
 import {
   ConfigError,
@@ -22,7 +22,7 @@ const CONFIG_DIR = ".pix"
 const CONFIG_PATH = `${CONFIG_DIR}/config.json`
 const GITIGNORE_PATH = `${CONFIG_DIR}/.gitignore`
 
-/** Parse JSON string, deep-merge with DEFAULT_CONFIG, validate against ConfigSchema. */
+/** Parse JSON string, fill missing fields, validate against ConfigSchema. */
 const structurallyHeal = (
   content: string,
 ): Effect.Effect<Config, ConfigMalformedError | ConfigValidationError> =>
@@ -40,7 +40,10 @@ const structurallyHeal = (
       ),
     )
 
-    const merged = deepMerge(DEFAULT_CONFIG, parsed)
+    // A config that names a Dense model predates the current defaults or sets its own server fields.
+    // The default llama.cpp settings must not leak into it.
+    const base = "embedder" in parsed ? ONNX_CONFIG : DEFAULT_CONFIG
+    const merged = deepMerge(base, parsed)
     return yield* decodeObjectWithErrors(ConfigSchema, merged)
   })
 

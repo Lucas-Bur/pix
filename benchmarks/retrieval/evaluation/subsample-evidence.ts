@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 
-import { DEFAULT_CONFIG } from "../../../src/domain/config.js"
+import { ONNX_CONFIG } from "../../../src/domain/config.js"
 import type { EmbeddingDtype } from "../../../src/domain/dtype.js"
 import type { BoundEmbedder } from "../../../src/domain/ports.js"
 import { IndexStore, SparseEmbedder } from "../../../src/domain/ports.js"
@@ -84,7 +84,7 @@ const prepareSubSampleContext = (
     const repositoryPath = yield* prepareRepository(manifest)
     const corpus = yield* prepareCorpus(repositoryPath, manifest, {
       maxTokens: maxTokensOverride ?? resolved.maxTokens,
-      overlapLines: DEFAULT_CONFIG.overlapLines,
+      overlapLines: ONNX_CONFIG.overlapLines,
       countTokens: resolved.embedder.countTokens,
       onDiagnostic: () => Effect.void,
     })

@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { Context, Effect, Layer, Ref, Scope } from "effect"
 
-import { denseSettingsIdentity } from "../domain/config.js"
+import { DEFAULT_CONFIG, denseSettingsIdentity } from "../domain/config.js"
 import type { ChannelDevice } from "../domain/device.js"
 import { ModelLoadError } from "../domain/errors.js"
 import { managesDense } from "../domain/llama-models.js"
@@ -18,7 +18,7 @@ export const EmbedderLayer = Layer.unwrap(
   Effect.gen(function* () {
     const configStore = yield* ConfigStore
     const config = yield* configStore.readConfig.pipe(
-      Effect.catchTag("ConfigNotFoundError", () => Effect.succeed(undefined)),
+      Effect.catchTag("ConfigNotFoundError", () => Effect.succeed(DEFAULT_CONFIG)),
       Effect.mapError(
         (cause) =>
           new ModelLoadError({
@@ -28,7 +28,7 @@ export const EmbedderLayer = Layer.unwrap(
           }),
       ),
     )
-    const server = config?.embedder.llamaServer
+    const server = config.embedder.llamaServer
     if (!server) return OnnxEmbedderLive
     const { embedder } = config
     return Layer.effect(

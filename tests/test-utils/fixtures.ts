@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import type { Chunk, Embedding } from "../../src/domain/chunk.js"
 import { ConfigSchema } from "../../src/domain/config.js"
 import type { Config } from "../../src/domain/config.js"
-import { DEFAULT_CONFIG } from "../../src/domain/config.js"
+import { ONNX_CONFIG } from "../../src/domain/config.js"
 import type { StoredChunk } from "../../src/domain/index-data.js"
 import {
   SPARSE_DOCUMENT_MODEL,
@@ -21,7 +21,7 @@ type DeepPartial<T> = {
 }
 
 export const makeConfigJson = (overrides?: DeepPartial<Config>): string =>
-  JSON.stringify(Schema.decodeUnknownSync(ConfigSchema)(deepMerge(DEFAULT_CONFIG, overrides ?? {})))
+  JSON.stringify(Schema.decodeUnknownSync(ConfigSchema)(deepMerge(ONNX_CONFIG, overrides ?? {})))
 
 export const TEST_CONFIG_JSON = makeConfigJson({
   embedder: { device: "auto", dtype: "fp32", batchSize: 16 },
