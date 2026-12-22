@@ -137,7 +137,7 @@ provides distinct values.
 ### Query API
 
 Transport-independent retrieval boundary shared by CLI, saved aliases, and MCP. `QueryRequestSchema`
-defines query text plus retrieval options; `runQuery()` applies shared defaults, refreshes the index,
+defines the search text (`query`, the same name as the CLI argument) plus retrieval options; `runQuery()` applies shared defaults, refreshes the index,
 runs hybrid retrieval, and applies the character budget. CLI-only presentation controls such as
 `--json` and `--copy` stay outside this API. The CLI renders `QueryResponse`; the MCP adapter returns
 the same structured response through a read-only `query` tool.
@@ -155,7 +155,7 @@ CLI-only.
 
 ### Query Alias
 
-Named query-only preset stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value contains `queryText` plus query options (`top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `noContent`, and `profile`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name>` executes a saved preset with optional request-scoped overrides.
+Named query-only preset stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `noContent`, and `profile`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name>` executes a saved preset with optional request-scoped overrides.
 
 ### Clipboard Copy
 

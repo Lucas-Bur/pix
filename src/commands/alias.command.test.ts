@@ -29,7 +29,7 @@ it.effect("pix alias add writes a query alias and alias list displays it", () =>
         expect(data).toHaveLength(1)
         expect(data[0]).toMatchObject({
           name: "auth",
-          queryText: "find auth handlers",
+          query: "find auth handlers",
           options: { top: 3, ignorePath: ["dist/**"] },
         })
       }

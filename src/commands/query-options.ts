@@ -94,7 +94,7 @@ const queryCommandRetrievalFlags = {
 
 /** CLI config accepted by `pix query`. */
 export const queryCommandConfig = {
-  queryText: Argument.String("query").pipe(
+  query: Argument.String("query").pipe(
     Argument.withSchema(NonEmptyTextSchema),
     Argument.withMetavar("QUERY"),
     Argument.withDescription("Concept, behavior, file, or symbol to locate"),

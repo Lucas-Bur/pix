@@ -48,7 +48,7 @@ it.effect("QueryAliasStore.get returns a saved alias", () =>
     yield* store.save("auth", "find auth handlers", { top: 3 })
     const alias = yield* store.get("auth")
     expect(alias.name).toBe("auth")
-    expect(alias.queryText).toBe("find auth handlers")
+    expect(alias.query).toBe("find auth handlers")
     expect(alias.options).toEqual({ top: 3 })
   }).pipe(Effect.provide(aliasLayer())),
 )

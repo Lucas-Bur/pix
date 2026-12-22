@@ -12,7 +12,7 @@ import { queryCommandConfig } from "./query-options.js"
 export const queryCommand = Command.make("query", queryCommandConfig, (input) =>
   executeQuery(
     {
-      queryText: input.queryText,
+      query: input.query,
       top: input.top,
       contextLines: input.contextLines,
       ignorePath: input.ignorePath,

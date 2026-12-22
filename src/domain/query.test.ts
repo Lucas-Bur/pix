@@ -4,10 +4,10 @@ import { Schema } from "effect"
 import { normalizeQueryRequest, QueryRequestSchema, QueryResponseSchema } from "./query.js"
 
 test("a query request applies transport-independent defaults", () => {
-  const request = Schema.decodeSync(QueryRequestSchema)({ queryText: "display service" })
+  const request = Schema.decodeSync(QueryRequestSchema)({ query: "display service" })
 
   expect(normalizeQueryRequest(request)).toEqual({
-    queryText: "display service",
+    query: "display service",
     top: 5,
     contextLines: 0,
     ignorePath: [],
@@ -19,18 +19,16 @@ test("a query request applies transport-independent defaults", () => {
 })
 
 test("query transport options reject fractional and invalid bounded values", () => {
-  expect(Schema.is(QueryRequestSchema)({ queryText: "test", top: 1.5 })).toBe(false)
-  expect(Schema.is(QueryRequestSchema)({ queryText: "test", contextLines: -1 })).toBe(false)
-  expect(Schema.is(QueryRequestSchema)({ queryText: "test", maxCharacters: 0 })).toBe(false)
-  expect(Schema.is(QueryRequestSchema)({ queryText: "test", profile: "compatibility" })).toBe(true)
-  expect(Schema.is(QueryRequestSchema)({ queryText: "test", profile: "code-navigation" })).toBe(
-    true,
-  )
-  expect(Schema.is(QueryRequestSchema)({ queryText: "test", profile: "unknown" })).toBe(false)
+  expect(Schema.is(QueryRequestSchema)({ query: "test", top: 1.5 })).toBe(false)
+  expect(Schema.is(QueryRequestSchema)({ query: "test", contextLines: -1 })).toBe(false)
+  expect(Schema.is(QueryRequestSchema)({ query: "test", maxCharacters: 0 })).toBe(false)
+  expect(Schema.is(QueryRequestSchema)({ query: "test", profile: "compatibility" })).toBe(true)
+  expect(Schema.is(QueryRequestSchema)({ query: "test", profile: "code-navigation" })).toBe(true)
+  expect(Schema.is(QueryRequestSchema)({ query: "test", profile: "unknown" })).toBe(false)
 })
 
 test("top remains clampable at the application boundary", () => {
-  expect(Schema.is(QueryRequestSchema)({ queryText: "test", top: 0 })).toBe(true)
+  expect(Schema.is(QueryRequestSchema)({ query: "test", top: 0 })).toBe(true)
 })
 
 test.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(

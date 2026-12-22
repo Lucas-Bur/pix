@@ -24,7 +24,7 @@ it.effect("runQuery skips the full snapshot until a file changes", () =>
         }
       }),
     ).pipe(Layer.provide(SqliteIndexStoreBase))
-    const query = runQuery({ queryText: "refreshMarker", top: 1 })
+    const query = runQuery({ query: "refreshMarker", top: 1 })
     yield* Effect.gen(function* () {
       const fs = yield* FileSystem
       yield* query
@@ -53,7 +53,7 @@ it.effect("runQuery skips the full snapshot until a file changes", () =>
 
 it.effect("runQuery refreshes the index and returns ranked results", () =>
   Effect.gen(function* () {
-    const response = yield* runQuery({ queryText: "test", top: 1, noContent: true })
+    const response = yield* runQuery({ query: "test", top: 1, noContent: true })
 
     expect(response.indexRefresh.kind).toBe("none")
     expect(response.results).toHaveLength(1)
@@ -63,7 +63,7 @@ it.effect("runQuery refreshes the index and returns ranked results", () =>
 
 it.effect("runQuery applies the shared response character budget", () =>
   Effect.gen(function* () {
-    const response = yield* runQuery({ queryText: "test", top: 1, maxCharacters: 20 })
+    const response = yield* runQuery({ query: "test", top: 1, maxCharacters: 20 })
 
     expect(response.results).toHaveLength(1)
     expect(response.results[0].text).toContain(" [...]")

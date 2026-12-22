@@ -17,7 +17,7 @@ export const runQuery = (input: QueryRequest) =>
     const queryProject = yield* QueryProject
     const indexResult = yield* indexProject.index()
     const top = clampTopK(request.top, MIN_TOP_K, MAX_TOP_K)
-    const response = yield* queryProject.queryProject(request.queryText, {
+    const response = yield* queryProject.queryProject(request.query, {
       topK: top.value,
       ...(request.ignorePath.length > 0 && { ignorePaths: request.ignorePath }),
       ...(request.onlyPath.length > 0 && { onlyPaths: request.onlyPath }),

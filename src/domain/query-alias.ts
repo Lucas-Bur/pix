@@ -5,9 +5,9 @@ import { QueryOptionsSchema, SavedQueryOptionsSchema } from "./query.js"
 /** Options persisted with a saved query alias. */
 export type QueryAliasOptions = typeof SavedQueryOptionsSchema.Type
 
-/** Persisted alias entry keyed by alias name in `.pix/aliases.json`. */
+/** Alias entry keyed by alias name. */
 const QueryAliasEntrySchema = Schema.Struct({
-  queryText: Schema.String,
+  query: Schema.String,
   options: SavedQueryOptionsSchema,
 })
 
@@ -22,7 +22,7 @@ export const AliasAddRequestSchema = Schema.Struct({
   name: Schema.String.pipe(
     Schema.annotate({ description: "Alias name used to address this saved query later." }),
   ),
-  queryText: Schema.String.pipe(
+  query: Schema.String.pipe(
     Schema.annotate({ description: "Natural-language query to run when this alias is executed." }),
   ),
   ...QueryOptionsSchema.fields,
@@ -53,8 +53,14 @@ export type AliasRunRequest = typeof AliasRunRequestSchema.Type
 /** A saved query-only preset. */
 export type QueryAlias = typeof QueryAliasSchema.Type
 
-/** On-disk query alias registry stored as `.pix/aliases.json`. */
-export const QueryAliasRegistrySchema = Schema.Record(Schema.String, QueryAliasEntrySchema)
+/**
+ * On-disk query alias registry stored as `.pix/aliases.json`. The file keeps its original
+ * `queryText` key so aliases saved by earlier versions stay readable.
+ */
+export const QueryAliasRegistrySchema = Schema.Record(
+  Schema.String,
+  QueryAliasEntrySchema.pipe(Schema.encodeKeys({ query: "queryText" })),
+)
 
 /** On-disk query alias registry stored as `.pix/aliases.json`. */
 export type QueryAliasRegistry = typeof QueryAliasRegistrySchema.Type

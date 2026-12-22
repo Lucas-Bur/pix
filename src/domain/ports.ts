@@ -603,7 +603,7 @@ export class QueryAliasStore extends Context.Service<
     /** Save or replace a query alias. */
     readonly save: (
       name: string,
-      queryText: string,
+      query: string,
       options: QueryAliasOptions,
     ) => Effect.Effect<QueryAlias, AliasStoreError | AliasValidationError>
     /** List all aliases sorted by name. */

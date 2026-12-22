@@ -27,7 +27,7 @@ const savedOptions = (request: AliasAddRequest): QueryAliasOptions => ({
 export const addAlias = (request: AliasAddRequest) =>
   Effect.gen(function* () {
     const store = yield* QueryAliasStore
-    return yield* store.save(request.name, request.queryText, savedOptions(request))
+    return yield* store.save(request.name, request.query, savedOptions(request))
   })
 
 /** List saved query aliases in stable name order. */
@@ -46,7 +46,7 @@ export const removeAlias = (request: typeof AliasNameRequestSchema.Type) =>
 
 /** Resolve saved alias options and explicit overrides into one shared query request. */
 const resolveAliasQuery = (alias: QueryAlias, request: AliasRunRequest): QueryRequest => ({
-  queryText: alias.queryText,
+  query: alias.query,
   top: request.top ?? alias.options.top,
   contextLines: request.contextLines ?? alias.options.contextLines,
   ignorePath:
