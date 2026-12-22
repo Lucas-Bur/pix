@@ -56,6 +56,9 @@ All one-shot commands support the global `--json` flag before or after a subcomm
 output on stdout — ideal for piping to AI agents.
 Use the global `-C DIRECTORY` (`--cwd`) flag to run any command, including `pix mcp`, in another project.
 Run `pix --help` or `pix <command> --help` for descriptions, accepted formats, defaults, and examples.
+Files that contain a private key or a recognizable access token (AWS, GitHub, GitLab, Slack) stay out of the
+index. `pix index` names them. The regular expressions are in `secretPatterns` in `.pix/config.json`. After
+changing them, or after updating an index from an older version, run `pix reset` and `pix index`.
 Repeat `pix index --ignore-path PATTERN` to add multiple one-shot indexing exclusions.
 Repeat `--skip-extension EXTENSION`, `pix bench --device DEVICE`, `--batch-size COUNT`, or
 `--sparse-batch-size COUNT` for list-valued options.

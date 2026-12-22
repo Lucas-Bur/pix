@@ -106,6 +106,19 @@ const invalidConfig = {
   embedder: { ...DEFAULT_CONFIG.embedder, device: "cuda!" },
 }
 
+it.effect("readConfig returns ConfigValidationError for an invalid secret pattern", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip((yield* ConfigStore).readConfig)
+    expect(error._tag).toBe("ConfigValidationError")
+  }).pipe(
+    Effect.provide(
+      makeLayer({
+        ".pix/config.json": JSON.stringify({ ...DEFAULT_CONFIG, secretPatterns: ["("] }),
+      }),
+    ),
+  ),
+)
+
 it.effect("readConfig returns ConfigValidationError for invalid enum value", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore

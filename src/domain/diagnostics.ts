@@ -2,7 +2,7 @@ import { Schema } from "effect"
 
 /** Runtime schema for one indexing diagnostic retained with the active snapshot. */
 export const IndexDiagnosticSchema = Schema.Struct({
-  kind: Schema.Literals(["skipped-file", "skipped-chunk", "parser-fallback"]),
+  kind: Schema.Literals(["skipped-file", "skipped-secret", "skipped-chunk", "parser-fallback"]),
   file: Schema.String,
   message: Schema.String,
   startLine: Schema.optional(Schema.Finite),
