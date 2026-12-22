@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.1](https://github.com/Lucas-Bur/pix/compare/pix-v1.0.0...pix-v1.0.1) (2026-12-22)
+
+### Bug fixes
+
+- `pix mcp` starts with an invalid `.pix/config.json` and returns the reason with the query. After the file is fixed, the next query works without a restart. [#245](https://github.com/Lucas-Bur/pix/pull/245)
+
 ## [1.0.0](https://github.com/Lucas-Bur/pix/compare/pix-v0.29.1...pix-v1.0.0) (2026-12-22)
 
 ### Breaking changes
