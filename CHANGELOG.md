@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.2](https://github.com/Lucas-Bur/pix/compare/pix-v1.0.1...pix-v1.0.2) (2026-12-22)
+
+### Bug fixes
+
+- MCP tool errors arrive as plain text instead of a JSON string. An unknown argument is answered with the accepted ones. [#247](https://github.com/Lucas-Bur/pix/pull/247)
+- An unknown project in the MCP parameter `roots` or in `pix query --root` is answered with the names of the indexed projects. [#247](https://github.com/Lucas-Bur/pix/pull/247)
+- The MCP tool `query` returns at most 20,000 characters when `includeText` is set, and a warning counts the results left out. An alias saved with `--max-characters` changes the limit. [#247](https://github.com/Lucas-Bur/pix/pull/247)
+- `pix query --max-characters` warns when it leaves something out, keeps text whole when only the context lines do not fit, and no longer cuts an emoji in half. [#247](https://github.com/Lucas-Bur/pix/pull/247)
+
 ## [1.0.1](https://github.com/Lucas-Bur/pix/compare/pix-v1.0.0...pix-v1.0.1) (2026-12-22)
 
 ### Bug fixes
