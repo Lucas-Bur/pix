@@ -200,7 +200,12 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     LlamaRerankerLive,
     configuredIndexStore,
     embeddingCacheLayer(embeddingCache),
-    projectRegistryLayer ?? Layer.mock(ProjectRegistry, { register: Effect.void }),
+    projectRegistryLayer ??
+      Layer.mock(ProjectRegistry, {
+        register: Effect.void,
+        checkoutOf: () => Effect.succeed(process.cwd()),
+        resolve: (name) => Effect.succeed([{ root: `/${name}`, directory: "" }]),
+      }),
     projectSearchLayer ?? Layer.mock(ProjectSearch, {}),
     queryAliasStoreLayer ?? QueryAliasStoreLive,
     ContentExtractorLive,

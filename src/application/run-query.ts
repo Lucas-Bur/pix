@@ -1,7 +1,8 @@
 import { Effect } from "effect"
 
 import { AliasValidationError, ProjectSearchError } from "../domain/errors.js"
-import { ConfigStore, ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
+import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
+import { DEFAULT_ALIAS } from "../domain/query-alias.js"
 import {
   givenOptions,
   normalizeQueryRequest,
@@ -93,36 +94,30 @@ export interface QueryPlan {
   readonly base: string | undefined
 }
 
-const withSaved = ({ request, base }: QueryPlan, saved: SavedQueryOptions): QueryPlan => {
-  const { query, ...options } = request
-  const given = givenOptions(options)
-  return {
-    request: { ...saved, ...given, query },
-    base: !given.roots && saved.roots?.length ? process.cwd() : base,
-  }
-}
+const withSaved = ({ request, base }: QueryPlan, saved: SavedQueryOptions): QueryPlan => ({
+  request: { ...saved, ...request },
+  base: !request.roots && saved.roots?.length ? process.cwd() : base,
+})
 
-/** Fill a request with the options of its alias and then with the defaults of the current project. */
+/** Fill a request with the options of its alias and then with those of the default alias. */
 export const planQuery = ({ query: text, alias: name, ...options }: QueryInput) =>
   Effect.gen(function* () {
-    const alias = name === undefined ? undefined : yield* (yield* QueryAliasStore).get(name)
-    const query = text ?? alias?.query
+    const store = yield* QueryAliasStore
+    const presets = [
+      ...(name === undefined ? [] : [yield* store.get(name)]),
+      ...(yield* store.list).filter((saved) => saved.name === DEFAULT_ALIAS),
+    ]
+    const query = text ?? presets.find((preset) => preset.query !== undefined)?.query
     if (query === undefined) {
       return yield* new AliasValidationError({
-        name: name ?? "",
+        name: name ?? DEFAULT_ALIAS,
         message: `${name === undefined ? "The query" : `Alias "${name}"`} has no search text. Pass one.`,
       })
     }
-    const configStore = yield* ConfigStore
-    // Searching other projects works without a config here. The current project reports its own errors.
-    const defaults = yield* configStore.readConfig.pipe(
-      Effect.map(({ queryDefaults }) => queryDefaults ?? {}),
-      Effect.orElseSucceed((): SavedQueryOptions => ({})),
-    )
-    return withSaved(
-      withSaved({ request: { ...options, query }, base: undefined }, alias?.options ?? {}),
-      defaults,
-    )
+    return presets.reduce<QueryPlan>((plan, preset) => withSaved(plan, preset.options), {
+      request: { ...givenOptions(options), query },
+      base: undefined,
+    })
   })
 
 /** Search several projects and rank their results together. */

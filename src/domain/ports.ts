@@ -746,8 +746,8 @@ export class ProjectRegistry extends Context.Service<
       directoryOrName: string,
       base?: string,
     ) => Effect.Effect<readonly ResolvedProject[], StoreError>
-    /** Root of the Git checkout that contains the current project, or the project without one. */
-    readonly checkout: Effect.Effect<string>
+    /** Root of the Git checkout that contains a directory. */
+    readonly checkoutOf: (directory: string) => Effect.Effect<string | undefined>
     /** Give the current project another name. */
     readonly rename: (name: string) => Effect.Effect<RegisteredProject, StoreError>
   }

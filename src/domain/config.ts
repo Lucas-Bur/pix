@@ -2,7 +2,6 @@ import { Schema } from "effect"
 
 import { EmbeddingDtypeSchema } from "./dtype.js"
 import { DEFAULT_LLAMA_EMBEDDING_MODEL, DEFAULT_LLAMA_SERVER } from "./llama-models.js"
-import { SavedQueryOptionsSchema } from "./query.js"
 import {
   LLAMA_SPARSE_DOCUMENT_MODEL,
   LLAMA_SPARSE_DOCUMENT_REVISION,
@@ -116,8 +115,6 @@ export const ConfigSchema = Schema.Struct({
   reranker: Schema.optionalKey(RerankerConfigSchema),
   sparseEmbedder: SparseEmbedderConfigSchema,
   vectorSearch: VectorSearchConfigSchema,
-  /** Used by every query of this project that does not set the option itself. */
-  queryDefaults: Schema.optionalKey(SavedQueryOptionsSchema),
 })
 
 /** Domain config type inferred from ConfigSchema. */

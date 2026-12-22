@@ -3,13 +3,13 @@ import { Effect } from "effect"
 
 import { indexFixtures } from "../../tests/test-utils/command.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
-import { ConfigStore, QueryAliasStore } from "../domain/ports.js"
+import { QueryAliasStore } from "../domain/ports.js"
 import { addAlias } from "./query-aliases.js"
 import { planQuery } from "./run-query.js"
 
 it.effect("addAlias persists an alias in an initialized pix project", () =>
   Effect.gen(function* () {
-    const added = yield* addAlias({
+    const { alias: added } = yield* addAlias({
       name: "architecture",
       query: "hexagonal ports",
       top: 3,
@@ -45,48 +45,25 @@ it.effect("planQuery resolves stored options and runtime overrides", () =>
 
 it.effect("an alias keeps switches that match the built-in behaviour", () =>
   Effect.gen(function* () {
-    const store = yield* ConfigStore
-    yield* store.writeConfig({
-      ...(yield* store.readConfig),
-      queryDefaults: { groupByFile: false, noContent: true },
-    })
+    yield* addAlias({ name: "default", groupByFile: false, noContent: true })
     const options = { groupByFile: true, noContent: false }
-    expect((yield* addAlias({ name: "full", query: "a", ...options })).options).toEqual(options)
+    expect((yield* addAlias({ name: "full", query: "a", ...options })).alias.options).toEqual(
+      options,
+    )
     expect((yield* planQuery({ alias: "full" })).request).toMatchObject(options)
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures }))),
 )
 
-it.effect("aliases and defaults with the removed profile option stay readable", () =>
+it.effect("planQuery prefers overrides, then the alias, then the default alias", () =>
   Effect.gen(function* () {
-    expect((yield* planQuery({ alias: "old" })).request).toEqual({ query: "a", top: 3 })
-  }).pipe(
-    Effect.provide(
-      testLayer({
-        contents: {
-          ".pix/config.json": JSON.stringify({ queryDefaults: { profile: "balanced", top: 3 } }),
-          ".pix/aliases.json": JSON.stringify({
-            old: { queryText: "a", options: { profile: "code-navigation" } },
-          }),
-        },
-      }),
-    ),
-  ),
-)
-
-it.effect("planQuery prefers overrides, then the alias, then the project defaults", () =>
-  Effect.gen(function* () {
-    const store = yield* ConfigStore
-    yield* store.writeConfig({
-      ...(yield* store.readConfig),
-      queryDefaults: { roots: [".", "repos/*"], top: 9, noContent: true },
-    })
+    yield* addAlias({ name: "default", roots: [".", "api"], top: 9, noContent: true })
     yield* addAlias({ name: "plain", query: "a" })
     yield* addAlias({ name: "api", query: "b", roots: ["api"], top: 3 })
     const base = process.cwd()
 
     const plain = yield* planQuery({ alias: "plain" })
     expect(plain).toMatchObject({
-      request: { query: "a", roots: [".", "repos/*"], top: 9, noContent: true },
+      request: { query: "a", roots: [".", "api"], top: 9, noContent: true },
       base,
     })
     const api = yield* planQuery({ alias: "api", noContent: false })

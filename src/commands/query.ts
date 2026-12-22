@@ -1,4 +1,4 @@
-import { Effect, type Layer } from "effect"
+import { Effect, Option, type Layer } from "effect"
 import { Command } from "effect/cli"
 
 import { planQuery } from "../application/run-query.js"
@@ -7,13 +7,18 @@ import { executeQuery } from "./execute-query.js"
 import { flagsToOptions, queryCommandConfig } from "./query-options.js"
 
 /**
- * CLI command: pix query "<text>" [--root PROJECT] [--top N] [--json] [--context-lines N]
- * [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content] [--copy]
+ * CLI command: pix query ["<text>"] [--alias NAME] [--root PROJECT] [--top N] [--json]
+ * [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group]
+ * [--no-content] [--copy]
  */
 export const makeQueryCommand = <ROut, E, RIn>(projectLayer: Layer.Layer<ROut, E, RIn>) =>
-  Command.make("query", queryCommandConfig, ({ query, copy, ...flags }) =>
+  Command.make("query", queryCommandConfig, ({ query, alias, copy, ...flags }) =>
     Effect.gen(function* () {
-      const plan = yield* planQuery({ query, ...flagsToOptions(flags) })
+      const plan = yield* planQuery({
+        query: Option.getOrUndefined(query),
+        alias: Option.getOrUndefined(alias),
+        ...flagsToOptions(flags),
+      })
       yield* executeQuery(plan, copy, projectLayer)
     }).pipe(Effect.catch(reportError)),
   ).pipe(
@@ -30,6 +35,10 @@ export const makeQueryCommand = <ROut, E, RIn>(projectLayer: Layer.Layer<ROut, E
       {
         command: 'pix query "authentication middleware" --top 5',
         description: "Find the files that implement a concept",
+      },
+      {
+        command: 'pix query --alias backend "address types"',
+        description: "Search with the options saved in an alias",
       },
       {
         command: 'pix query --json --no-content "config validation"',

@@ -54,18 +54,19 @@ not run the document transformer.
 
 ## Commands
 
-| Command                      | Description                                                                                                                                                                                 | JSON flag |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| `pix init [--model MODEL]`   | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                           | `--json`  |
-| `pix config`                 | Open the project settings for Dense backend, model preset, Sparse runtime, and optional reranking after fusion                                                                              | `--json`  |
-| `pix config show`            | Show the project settings read by the CLI and MCP                                                                                                                                           | `--json`  |
-| `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                                 | `--json`  |
-| `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--root`) | `--json`  |
-| `pix mcp`                    | Run the host-managed MCP stdio server                                                                                                                                                       | —         |
-| `pix server status\|stop`    | Show or stop the background process that keeps models loaded                                                                                                                                | `--json`  |
-| `pix project list\|name`     | List indexed projects, or name the current one for `--project` and `--root`                                                                                                                 | `--json`  |
-| `pix status`                 | Show index statistics                                                                                                                                                                       | `--json`  |
-| `pix reset`                  | Delete the index, in the main checkout also the copy that new worktrees start from                                                                                                          | `--json`  |
+| Command                       | Description                                                                                                                                                                                            | JSON flag |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| `pix init [--model MODEL]`    | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                                      | `--json`  |
+| `pix config`                  | Open the project settings for Dense backend, model preset, Sparse runtime, and optional reranking after fusion                                                                                         | `--json`  |
+| `pix config show`             | Show the project settings read by the CLI and MCP                                                                                                                                                      | `--json`  |
+| `pix index`                   | Scan, chunk, embed, and store project files                                                                                                                                                            | `--json`  |
+| `pix query "<text>" [flags]`  | Five-channel evidence-routed search with DBSF compatibility fusion (`--alias`, `--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--root`) | `--json`  |
+| `pix mcp`                     | Run the host-managed MCP stdio server                                                                                                                                                                  | —         |
+| `pix server status\|stop`     | Show or stop the background process that keeps models loaded                                                                                                                                           | `--json`  |
+| `pix project list\|name`      | List indexed projects, or name the current one for `--project` and `--root`                                                                                                                            | `--json`  |
+| `pix alias add\|list\|remove` | Manage saved query options, see below                                                                                                                                                                  | `--json`  |
+| `pix status`                  | Show index statistics                                                                                                                                                                                  | `--json`  |
+| `pix reset`                   | Delete the index, in the main checkout also the copy that new worktrees start from                                                                                                                     | `--json`  |
 
 All one-shot commands support the global `--json` flag before or after a subcommand for structured
 output on stdout — ideal for piping to AI agents.
@@ -84,22 +85,25 @@ Repeat `--root` to search several projects together, by directory or name:
 pix query "release process" --root notes --root ../api --include "*.md"
 ```
 
-Save the projects and other options that every query should use. Quote the pattern `DIRECTORY/*`, which stands for
-all Git repositories in a directory, including ones added later:
-
-```bash
-pix config query --root . --root 'repos/*' --top 8
-```
-
-`pix query`, `pix run` and the MCP `query` tool then use them. An option of the query itself replaces the saved one,
-so `--root .` searches only the current project. Each call of `pix config query` replaces all saved options, `--clear`
-removes them, and without options it shows them. Saved paths inside the project are relative to it, others absolute. For several such
-sets, save aliases. Without a fixed search text, an alias holds only the options:
+Save such options as an alias. Without a fixed search text, an alias holds only the options:
 
 ```bash
 pix alias add backend --root repos/service --root repos/api
-pix run backend "address types"
+pix query "address types" --alias backend
 ```
+
+The options of the alias `default` apply to every query of the project, in the CLI and over MCP. Quote the pattern
+`DIRECTORY/*`, which stands for all Git repositories in a directory, including ones added later:
+
+```bash
+pix alias add default --root . --root 'repos/*' --top 8
+```
+
+An option of the query itself replaces the saved one, so `--root .` searches only the current project. Saving an
+alias again replaces it completely. `pix alias list` shows all aliases and `pix alias remove NAME` deletes one.
+Saved paths inside the Git checkout are relative to the project. Those of other repositories are absolute, so
+they also work in a linked worktree. A linked worktree uses the aliases
+of its main checkout until it saves its own.
 
 Each result then names its own `root`. A directory inside a larger project limits the search to it, and path
 patterns are then relative to it. A directory that the surrounding `.gitignore` excludes gets its own index

@@ -21,7 +21,7 @@ it.effect("QueryAliasStore.save writes aliases.json and leaves no temp file", ()
     const aliases = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(
       aliasesContent,
     )
-    expect(aliases).toEqual({ auth: { queryText: "find auth handlers", options: { top: 3 } } })
+    expect(aliases).toEqual({ auth: { query: "find auth handlers", options: { top: 3 } } })
     expect(yield* fs.exists(".pix/aliases.json.tmp")).toBe(false)
   }).pipe(Effect.provide(aliasLayer())),
 )
@@ -62,6 +62,14 @@ it.effect("QueryAliasStore.get fails with AliasNotFoundError for a missing alias
   }).pipe(Effect.provide(aliasLayer())),
 )
 
+it.effect("QueryAliasStore knows no names that every object has", () =>
+  Effect.gen(function* () {
+    const { get, remove } = yield* QueryAliasStore
+    expect(yield* Effect.flip(get("constructor"))).toBeInstanceOf(AliasNotFoundError)
+    expect(yield* Effect.flip(remove("constructor"))).toBeInstanceOf(AliasNotFoundError)
+  }).pipe(Effect.provide(aliasLayer())),
+)
+
 it.effect("QueryAliasStore.save rejects invalid alias names", () =>
   Effect.gen(function* () {
     const store = yield* QueryAliasStore
@@ -79,4 +87,24 @@ it.effect("QueryAliasStore fails with AliasStoreError for corrupted aliases.json
     expect(error).toBeInstanceOf(AliasStoreError)
     expect((error as AliasStoreError).message).toContain("Invalid .pix/aliases.json")
   }).pipe(Effect.provide(aliasLayer({ ".pix/aliases.json": "not valid json" }))),
+)
+
+it.effect("QueryAliasStore.list uses the main checkout in a new worktree", () =>
+  Effect.gen(function* () {
+    const store = yield* QueryAliasStore
+    expect(yield* store.list).toEqual([{ name: "main", options: { top: 3 } }])
+    yield* store.save("own", undefined, {})
+    expect((yield* store.list).map(({ name }) => name)).toEqual(["main", "own"])
+    const fs = yield* FileSystem
+    expect(yield* fs.readFileString("main/.pix/aliases.json")).not.toContain("own")
+    expect(yield* fs.readFileString(".pix/.gitignore")).toBe("*\n")
+  }).pipe(
+    Effect.provide(
+      aliasLayer({
+        ".git": `gitdir: ${process.cwd()}/main/.git/worktrees/w\n`,
+        "main/.git/worktrees/w/commondir": "../..\n",
+        "main/.pix/aliases.json": JSON.stringify({ main: { options: { top: 3 } } }),
+      }),
+    ),
+  ),
 )

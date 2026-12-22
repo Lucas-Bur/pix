@@ -5,12 +5,7 @@ import * as McpProtocol from "effect/ai/McpProtocol"
 import type { IndexProject } from "../application/index-project.js"
 import type { QueryProject } from "../application/query-project.js"
 import { runQuery } from "../application/run-query.js"
-import {
-  ProjectRegistry,
-  QueryAliasStore,
-  type ConfigStore,
-  type ProjectSearch,
-} from "../domain/ports.js"
+import { ProjectRegistry, QueryAliasStore, type ProjectSearch } from "../domain/ports.js"
 import { RegisteredProjectSchema } from "../domain/project.js"
 import type { QueryAlias } from "../domain/query-alias.js"
 import { QueryOutputSchema, QueryRequestSchema } from "../domain/query.js"
@@ -69,13 +64,7 @@ const ProjectListTool = Tool.make("project_list", {
 const PixToolkit = Toolkit.make(QueryTool, ProjectListTool)
 
 /** Use cases and ports behind the tools. */
-type Application =
-  | ConfigStore
-  | IndexProject
-  | QueryProject
-  | QueryAliasStore
-  | ProjectRegistry
-  | ProjectSearch
+type Application = IndexProject | QueryProject | QueryAliasStore | ProjectRegistry | ProjectSearch
 
 const QueryToolHandlersLive = PixToolkit.toLayer(
   Effect.gen(function* () {
@@ -139,7 +128,7 @@ export const pixMcpStdioLayer = (version: string) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const store = yield* QueryAliasStore
-      // An unreadable file is reported by the first query that names an alias.
+      // An unreadable file is reported by the first query.
       const aliases = yield* Effect.orElseSucceed(store.list, () => [])
       return McpServer.layerStdio({
         name: "pix",
