@@ -21,6 +21,8 @@ projects could only be reached by their path. Issue #209 asks for a registry tha
   each other. The registry only serves `pix project list` and `--project NAME`.
 - The name is the directory name until the user changes it. If several projects share a name, a single main
   checkout wins over its worktrees. Otherwise pix lists the paths instead of guessing.
+- Inside a linked worktree, a name of the same repository means the project in this worktree. Otherwise a search
+  would silently use the content of another branch. A path still reaches the main checkout.
 - Query responses contain `root`, because the paths no longer have to start at the current directory.
 
 ## Consequences

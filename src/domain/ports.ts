@@ -733,6 +733,11 @@ export class ProjectRegistry extends Context.Service<
     /** Known projects that still have a `.pix` directory, ordered by name and path. */
     readonly list: Effect.Effect<readonly RegisteredProject[]>
     /**
+     * Find the projects a name can mean. In a linked worktree, a project of its own repository
+     * means the one in this worktree.
+     */
+    readonly find: (name: string) => Effect.Effect<readonly RegisteredProject[]>
+    /**
      * Find a project by its directory or name. A directory that the Git rules of its project
      * exclude is a project of its own. `DIRECTORY/*` finds all Git repositories in a directory,
      * which can be none. Paths are relative to `base`, by default the start directory.

@@ -8,7 +8,7 @@ import { StartDirectory } from "../domain/start-directory.js"
 import { contentHash } from "../lib/content-hash.js"
 import { projectRegistryDirectory } from "../lib/model-directory.js"
 import { findSearchRoot } from "./git-ignore.js"
-import { findCheckoutRoot, findRepository } from "./worktree.js"
+import { findCheckoutRoot, findLinkedWorktree, findRepository } from "./worktree.js"
 
 const ProjectFile = Schema.fromJsonString(RegisteredProjectSchema)
 
@@ -43,6 +43,12 @@ const make = (directory: string) =>
       return { project: { root, name: path.basename(root) || root, ...git }, isNew: true }
     })
 
+    const checkout = findCheckoutRoot(process.cwd()).pipe(
+      Effect.map(Option.getOrElse(() => process.cwd())),
+      Effect.provideService(FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    )
+
     const register = Effect.gen(function* () {
       const { project, isNew } = yield* current
       if (isNew) yield* write(project)
@@ -67,6 +73,26 @@ const make = (directory: string) =>
           left.root.localeCompare(right.root),
       )
     }).pipe(Effect.orElseSucceed((): RegisteredProject[] => []))
+
+    /**
+     * Registered projects a name can mean. In a linked worktree, projects of its own repository are
+     * searched in that worktree, because the main checkout can have other content.
+     */
+    const find = (name: string) =>
+      Effect.gen(function* () {
+        const matches = findProjects(yield* list, name)
+        const own = yield* findLinkedWorktree(process.cwd())
+        const match = matches[0]
+        if (matches.length !== 1 || !match || match.worktree || Option.isNone(own)) return matches
+        if (match.repository !== own.value.commonDirectory) return matches
+        const place = path.relative(path.dirname(own.value.commonDirectory), match.root)
+        const root = path.join(yield* checkout, place)
+        return (yield* fs.exists(root)) ? [{ ...match, root, worktree: true }] : matches
+      }).pipe(
+        Effect.orElseSucceed((): readonly RegisteredProject[] => []),
+        Effect.provideService(FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+      )
 
     const rename = (name: string) =>
       Effect.gen(function* () {
@@ -115,7 +141,7 @@ const make = (directory: string) =>
         if (Option.isSome(info) && info.value.type === "Directory") {
           return [yield* openDirectory(directory)]
         }
-        const matches = findProjects(yield* list, directoryOrName)
+        const matches = yield* find(directoryOrName)
         if (matches.length === 1) return [{ root: matches[0]!.root, directory: "" }]
         return yield* new StoreError({
           message:
@@ -133,13 +159,7 @@ const make = (directory: string) =>
         Effect.provideService(Path.Path, path),
       )
 
-    const checkout = findCheckoutRoot(process.cwd()).pipe(
-      Effect.map(Option.getOrElse(() => process.cwd())),
-      Effect.provideService(FileSystem, fs),
-      Effect.provideService(Path.Path, path),
-    )
-
-    return { register, list, resolve, checkout, rename } as const
+    return { register, list, find, resolve, checkout, rename } as const
   })
 
 /** Registry adapter that keeps its files in `directory`. */

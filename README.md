@@ -75,7 +75,8 @@ that the paths belong to. Pix does not index the home directory or the root of a
 
 Use the global `-C DIRECTORY` (`--cwd`) flag to run any command, including `pix mcp`, in another directory, or
 `--project NAME` (`-P`) for a project that was indexed before. `pix project list` shows all names, and
-`pix project name NAME` changes the name of the current project.
+`pix project name NAME` changes the name of the current project. Inside a linked worktree, a name of the same
+repository means the project in that worktree. Use a path to reach the main checkout.
 
 Repeat `--root` to search several projects together, by directory or name:
 

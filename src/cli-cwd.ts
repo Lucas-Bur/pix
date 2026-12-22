@@ -4,7 +4,6 @@ import { Flag, GlobalFlag } from "effect/cli"
 
 import { ProjectSearchError } from "./domain/errors.js"
 import { ProjectRegistry } from "./domain/ports.js"
-import { findProjects } from "./domain/project.js"
 import { StartDirectory } from "./domain/start-directory.js"
 import { findProjectRoot } from "./services/worktree.js"
 
@@ -42,8 +41,7 @@ const selectDirectory = Effect.gen(function* () {
   if (Option.isSome(directory)) {
     return yield* invalidProject(name.value, "either --project or --cwd, not both")
   }
-  const projects = yield* (yield* ProjectRegistry).list
-  const matches = findProjects(projects, name.value)
+  const matches = yield* (yield* ProjectRegistry).find(name.value)
   if (matches.length === 1) return matches[0]!.root
   return yield* invalidProject(
     name.value,

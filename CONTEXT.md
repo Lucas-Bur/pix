@@ -60,8 +60,9 @@ worktree skips token counting for known files. `PIX_EMBEDDING_CACHE` selects ano
 directory with pix data, never above the Git checkout. In a new worktree, the layout of the main checkout
 decides. `pix init` stays in the selected directory. Every index refresh registers the project through the
 `ProjectRegistry` port: one JSON file per project in the `projects` folder next to the model directory, with
-root, name, repository, and whether it is a linked worktree. `--project NAME` prefers a single main checkout over
-its worktrees. See ADR-0029.
+root, name, repository, and whether it is a linked worktree. `ProjectRegistry.find` resolves a name for
+`--project` and `--root`: a single main checkout wins over its worktrees, but inside a linked worktree a project of
+the same repository means the one in that worktree. See ADR-0029.
 
 ### Search Across Projects
 

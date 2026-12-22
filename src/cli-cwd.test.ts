@@ -14,7 +14,7 @@ import {
   WorkingDirectoryLive,
 } from "./cli-cwd.js"
 import { ProjectRegistry } from "./domain/ports.js"
-import type { RegisteredProject } from "./domain/project.js"
+import { findProjects, type RegisteredProject } from "./domain/project.js"
 
 class LayerDirectory extends Context.Service<LayerDirectory, string>()("LayerDirectory") {}
 
@@ -36,7 +36,11 @@ const probe = (seen: string[], projects: readonly RegisteredProject[] = []) => {
     ]),
     Command.provide(
       WorkingDirectoryLive.pipe(
-        Layer.provide(Layer.mock(ProjectRegistry, { list: Effect.succeed(projects) })),
+        Layer.provide(
+          Layer.mock(ProjectRegistry, {
+            find: (name) => Effect.succeed(findProjects(projects, name)),
+          }),
+        ),
       ),
     ),
     Command.withGlobalFlags([WorkingDirectory, ProjectName]),
