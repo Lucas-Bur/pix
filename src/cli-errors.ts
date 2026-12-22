@@ -2,7 +2,7 @@ import { Console, Effect, Layer, Runtime } from "effect"
 import { CliOutput } from "effect/cli"
 import * as Stdio from "effect/Stdio"
 
-import { formatError, markReported } from "./lib/errors/error-format.js"
+import { errorText, formatError, markReported } from "./lib/errors/error-format.js"
 
 /**
  * Whether the arguments ask for JSON. Commands read the parsed `JsonOutput` setting instead. This
@@ -53,6 +53,6 @@ export const reportUnhandled = <E>(error: E) =>
     const formatted = formatError(error)
     yield* (yield* wantsJson)
       ? Console.log(JSON.stringify(formatted))
-      : Console.error(`${formatted.code}: ${formatted.message}`)
+      : Console.error(`${formatted.code}: ${errorText(formatted)}`)
     return yield* Effect.fail(markReported(error))
   })

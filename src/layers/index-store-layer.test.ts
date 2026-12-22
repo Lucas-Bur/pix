@@ -14,7 +14,8 @@ import { expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 
 import { ensureConfig } from "../application/ensure-config.js"
-import { ConfigStore, IndexStore } from "../domain/ports.js"
+import { ConfigStore, IndexStore, QueryAliasStore } from "../domain/ports.js"
+import { AliasLayer } from "./alias-layer.js"
 import { ExistingIndexStoreLayer, IndexStoreLayer } from "./index-store-layer.js"
 
 const emptyDirectory = Effect.acquireRelease(
@@ -39,6 +40,8 @@ it.effect("reading an index leaves a directory without one unchanged", () =>
   Effect.gen(function* () {
     const { directory } = yield* emptyDirectory
     expect(yield* chunkCount.pipe(Effect.provide(ExistingIndexStoreLayer))).toBe(0)
+    const aliases = Effect.flatMap(QueryAliasStore, ({ list }) => list)
+    expect(yield* aliases.pipe(Effect.provide(AliasLayer))).toEqual([])
     expect(existsSync(join(directory, ".pix"))).toBe(false)
 
     expect(yield* chunkCount.pipe(Effect.provide(IndexStoreLayer))).toBe(0)

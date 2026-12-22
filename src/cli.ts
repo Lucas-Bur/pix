@@ -13,7 +13,7 @@ import {
   aliasListCommand,
   aliasRemoveCommand,
   makeAliasCommand,
-  runAliasShortcutCommand,
+  makeRunCommand,
 } from "./commands/alias.js"
 import { benchCommand } from "./commands/bench.js"
 import { clearCacheCommand, makeCacheCommand } from "./commands/cache.js"
@@ -88,7 +88,10 @@ export const pixCommand = rootCommand.pipe(
       aliasListCommand.pipe(Command.provide(aliasLayer)),
       aliasRemoveCommand.pipe(Command.provide(aliasLayer)),
     ]),
-    runAliasShortcutCommand.pipe(Command.provide(aliasLayer), Command.provide(projectSearchLayer)),
+    makeRunCommand(queryLayer).pipe(
+      Command.provide(aliasLayer),
+      Command.provide(projectSearchLayer),
+    ),
     makeCacheCommand([clearCacheCommand.pipe(Command.provide(cacheLayer))]),
     makeProjectCommand([
       projectListCommand.pipe(Command.provide(projectLayer)),

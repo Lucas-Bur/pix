@@ -1,3 +1,5 @@
+import { resolve } from "node:path"
+
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 
@@ -82,5 +84,27 @@ it.effect("the defaults can be shown and removed", () => {
     yield* query(["query", "test", "--json"])
     expect(searches).toEqual([])
     yield* expectJsonEntry(ref, (data) => expect(data).toHaveProperty("root", process.cwd()))
+  }).pipe(Effect.provide(layer))
+})
+
+it.effect("saved roots outside the project work from a linked worktree as well", () => {
+  const { ref, layer } = setup()
+  return Effect.gen(function* () {
+    yield* configure([
+      "query",
+      "--root",
+      ".",
+      "--root",
+      "../notes",
+      "--root",
+      "repos/*",
+      "--content",
+    ])
+    yield* configure(["query", "--json"])
+    yield* expectJsonEntry(ref, (data) =>
+      expect(data).toEqual({
+        queryDefaults: { roots: [".", resolve("../notes"), "repos/*"], noContent: false },
+      }),
+    )
   }).pipe(Effect.provide(layer))
 })

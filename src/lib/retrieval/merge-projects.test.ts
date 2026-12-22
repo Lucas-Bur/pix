@@ -74,3 +74,12 @@ test("a chunk found through a nested project appears once", () => {
   ])
   expect(mergeProjects({ query: "test" }, [response("/empty", [])])).toEqual([])
 })
+
+test("a file whose best chunk differs between nested projects appears once when grouped", () => {
+  const responses = [
+    response("/work", [result("docs/a.md", 0.9, 0.9)]),
+    response("/work/docs", [result("a.md", 0.9, 0.8, { startLine: 40, endLine: 50 })]),
+  ]
+  expect(locations(responses)).toEqual([[1, "/work", "docs/a.md"]])
+  expect(mergeProjects({ query: "test", groupByFile: false }, responses)).toHaveLength(2)
+})

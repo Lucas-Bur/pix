@@ -7,13 +7,18 @@ import { ProjectSearchError } from "../domain/errors.js"
 import { ModelServerEntry } from "../domain/model-server.js"
 import { ProjectSearch } from "../domain/ports.js"
 import { ProjectQueryResponseSchema, QueryRequestSchema } from "../domain/query.js"
+import { errorText } from "../lib/errors/error-format.js"
 
 const encodeRequest = Schema.encodeEffect(Schema.fromJsonString(QueryRequestSchema))
 const decodeResponse = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Union([
       ProjectQueryResponseSchema,
-      Schema.Struct({ error: Schema.Literal(true), message: Schema.String }),
+      Schema.Struct({
+        error: Schema.Literal(true),
+        message: Schema.String,
+        cause: Schema.optional(Schema.String),
+      }),
     ]),
   ),
 )
@@ -58,7 +63,7 @@ export const ProjectSearchLive = Layer.succeed(ProjectSearch, {
       const response = yield* decodeResponse(stdout).pipe(
         Effect.mapError((cause) => fail(stderr.trim() || "pix returned no result", cause)),
       )
-      if ("error" in response) return yield* fail(response.message)
+      if ("error" in response) return yield* fail(errorText(response))
       return response
     }),
 })

@@ -7,9 +7,9 @@ import {
   EMPTY_QUERY_ALIAS_REGISTRY,
   QueryAliasRegistrySchema,
   type QueryAlias,
-  type QueryAliasOptions,
   type QueryAliasRegistry,
 } from "../domain/query-alias.js"
+import type { SavedQueryOptions } from "../domain/query.js"
 
 const STORE_DIR = ".pix"
 const ALIASES_PATH = `${STORE_DIR}/aliases.json`
@@ -119,7 +119,7 @@ const make = Effect.gen(function* () {
   const save = (
     name: string,
     query: string | undefined,
-    options: QueryAliasOptions,
+    options: SavedQueryOptions,
   ): Effect.Effect<QueryAlias, AliasStoreError | AliasValidationError> =>
     Effect.gen(function* () {
       yield* validateName(name)

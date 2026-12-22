@@ -1,8 +1,7 @@
-import { Effect, Option } from "effect"
+import { Effect, Option, type Layer } from "effect"
 import { Argument, CliError, Command } from "effect/cli"
 
 import { addAlias, listAliases, planAlias, removeAlias } from "../application/query-aliases.js"
-import { runPlan } from "../application/run-query.js"
 import { Display } from "../domain/ports.js"
 import type { QueryAlias } from "../domain/query-alias.js"
 import { NonEmptyTextSchema } from "../domain/text.js"
@@ -107,36 +106,31 @@ export const aliasRemoveCommand = Command.make(
   Command.withShortDescription("Delete a saved query alias"),
 )
 
-const runAliasHandler = ({
-  aliasName,
-  query,
-  copy,
-  ...flags
-}: Command.Command.Config.Infer<typeof aliasRunConfig>) =>
-  Effect.gen(function* () {
-    const plan = yield* planAlias({
-      aliasName,
-      query: Option.getOrUndefined(query),
-      ...flagsToOptions(flags),
-    })
-    yield* executeQuery(plan, copy, runPlan)
-  }).pipe(Effect.catch(reportError))
-
 /** CLI command: pix run <name> [query overrides...] */
-export const runAliasShortcutCommand = Command.make("run", aliasRunConfig, runAliasHandler).pipe(
-  Command.withDescription("Execute a saved query alias with optional one-shot overrides"),
-  Command.withShortDescription("Run a saved query alias"),
-  Command.withExamples([
-    {
-      command: 'pix run backend "address types"',
-      description: "Search with the options saved in an alias",
-    },
-    {
-      command: "pix run auth --top 10",
-      description: "Run an alias through the top-level shortcut",
-    },
-  ]),
-)
+export const makeRunCommand = <ROut, E, RIn>(projectLayer: Layer.Layer<ROut, E, RIn>) =>
+  Command.make("run", aliasRunConfig, ({ aliasName, query, copy, ...flags }) =>
+    Effect.gen(function* () {
+      const plan = yield* planAlias({
+        aliasName,
+        query: Option.getOrUndefined(query),
+        ...flagsToOptions(flags),
+      })
+      yield* executeQuery(plan, copy, projectLayer)
+    }).pipe(Effect.catch(reportError)),
+  ).pipe(
+    Command.withDescription("Execute a saved query alias with optional one-shot overrides"),
+    Command.withShortDescription("Run a saved query alias"),
+    Command.withExamples([
+      {
+        command: 'pix run backend "address types"',
+        description: "Search with the options saved in an alias",
+      },
+      {
+        command: "pix run auth --top 10",
+        description: "Run an alias through the top-level shortcut",
+      },
+    ]),
+  )
 
 /**
  * Build the alias namespace. Subcommands are supplied by the caller so cli.ts can provide layers to

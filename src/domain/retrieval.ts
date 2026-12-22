@@ -27,9 +27,6 @@ export const ChannelScoresSchema = Schema.Struct({
   sparse: ChannelScore,
 })
 
-/** Raw score of each channel that found a chunk. */
-export type ChannelScores = typeof ChannelScoresSchema.Type
-
 /** Supported score or rank fusion algorithms. */
 export const FUSION_METHODS = ["rrf", "relative-score", "dbsf"] as const
 
@@ -168,7 +165,7 @@ const fixedWeights = (baseWeights: ChannelWeights): EvidenceRouterConfig =>
 
 /**
  * Router settings fitted for one Dense model. The search over all evidence signals chose constant
- * weights for both models. Dense models without an entry use the profile's configuration. See
+ * weights for both models. Dense models without an entry use the general configuration. See
  * ADR-0025.
  */
 const DENSE_MODEL_CONFIGS: Readonly<Record<string, EvidenceRouterConfig>> = {
@@ -182,64 +179,6 @@ const DENSE_MODEL_CONFIGS: Readonly<Record<string, EvidenceRouterConfig>> = {
   }),
 }
 
-/** Runtime retrieval profile names shared by every transport. */
-export const PRODUCTION_PROFILE_NAMES = [
-  "compatibility",
-  "balanced",
-  "code-navigation",
-  "natural-language",
-] as const
-
-/** Explicit runtime profile names; their distinct matrix-derived configs are still pending. */
-export const ProductionProfileNameSchema = Schema.Literals(PRODUCTION_PROFILE_NAMES)
-
-/** Production profile name accepted by the query boundary. */
-export type ProductionProfileName = typeof ProductionProfileNameSchema.Type
-
-/** A named runtime retrieval profile and its validated router configuration. */
-export interface ProductionProfile {
-  readonly name: ProductionProfileName
-  readonly config: EvidenceRouterConfig
-  readonly experimental: boolean
-}
-
-/**
- * Runtime retrieval profiles.
- *
- * TODO(#163): Replace the experimental aliases with distinct configurations once the benchmark
- * matrix determines their base weights and evidence influences.
- */
-export const PRODUCTION_PROFILES = {
-  compatibility: {
-    name: "compatibility",
-    config: PRODUCTION_COMPATIBILITY_CONFIG,
-    experimental: false,
-  },
-  balanced: {
-    name: "balanced",
-    config: PRODUCTION_COMPATIBILITY_CONFIG,
-    experimental: true,
-  },
-  "code-navigation": {
-    name: "code-navigation",
-    config: PRODUCTION_COMPATIBILITY_CONFIG,
-    experimental: true,
-  },
-  "natural-language": {
-    name: "natural-language",
-    config: PRODUCTION_COMPATIBILITY_CONFIG,
-    experimental: true,
-  },
-} as const satisfies Readonly<Record<ProductionProfileName, ProductionProfile>>
-
-/** Resolve a caller-selected runtime profile; compatibility is the calibrated default. */
-export const resolveProductionProfile = (
-  name: ProductionProfileName = "compatibility",
-): ProductionProfile => PRODUCTION_PROFILES[name]
-
-/** Router settings for a query: fitted to the Dense model if possible, else those of the profile. */
-export const resolveRouterConfig = (
-  denseModel: string,
-  profile?: ProductionProfileName,
-): EvidenceRouterConfig =>
-  DENSE_MODEL_CONFIGS[denseModel] ?? resolveProductionProfile(profile).config
+/** Router settings for a query: fitted to the Dense model if possible, else the general ones. */
+export const resolveRouterConfig = (denseModel: string): EvidenceRouterConfig =>
+  DENSE_MODEL_CONFIGS[denseModel] ?? PRODUCTION_COMPATIBILITY_CONFIG

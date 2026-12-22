@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest"
-import { Effect, Ref } from "effect"
+import { Effect, Layer, Ref } from "effect"
 
 import { testClipboard } from "../../tests/test-utils/clipboard.js"
 import {
@@ -8,14 +8,14 @@ import {
   expectLogEntry,
   indexFixtures,
   indexSeed,
-  runCommand as makeRunCommand,
+  runCommand,
 } from "../../tests/test-utils/command.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
-import { aliasCommand, runAliasShortcutCommand } from "./alias.js"
+import { aliasCommand, makeRunCommand } from "./alias.js"
 
-const runAlias = makeRunCommand(aliasCommand)
-const runTopLevelAlias = makeRunCommand(runAliasShortcutCommand)
+const runAlias = runCommand(aliasCommand)
+const runTopLevelAlias = runCommand(makeRunCommand(Layer.empty))
 
 it.effect("pix alias add writes a query alias and alias list displays it", () => {
   const { ref, layer } = silentDisplay()

@@ -1,9 +1,6 @@
 import { Schema } from "effect"
 
-import { QueryRequestSchema, SavedQueryOptionsSchema, type SavedQueryOptions } from "./query.js"
-
-/** Options persisted with a saved query alias. */
-export type QueryAliasOptions = SavedQueryOptions
+import { QueryRequestSchema, SavedQueryOptionsSchema } from "./query.js"
 
 /** Alias entry keyed by alias name. */
 const QueryAliasEntrySchema = Schema.Struct({

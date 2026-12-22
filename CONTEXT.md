@@ -75,7 +75,8 @@ directory that relative arguments refer to. See ADR-0030.
 
 `queryDefaults` in `.pix/config.json`, written by `pix config query`: roots and query options for every query of the
 project. `planQuery` applies them to CLI, alias and MCP requests. Order: request, alias, project defaults, built-in
-defaults. Saved roots are relative to the project, roots of a request to `StartDirectory`. The process that
+defaults. Saved roots are relative to the project, those outside of it absolute, because linked worktrees use
+the same defaults from another place. Roots of a request are relative to `StartDirectory`. The process that
 `ProjectSearch` starts for each root ignores the defaults of that project.
 
 ### Base Index and Overlay
@@ -177,10 +178,8 @@ init, incremental index, self-refreshing query, status, reset, and explicit embe
 Evidence-based routing adjusts scorer weights before fusion using channel availability, score geometry,
 term coverage, pairwise agreement, dense confidence, identifier shape, and explicit query-length bands.
 F2LLM and Qwen3 Embedding use constant weights fitted to the model (`resolveRouterConfig`, ADR-0025). For all other Dense models,
-named runtime profiles use the evidence router. Compatibility is currently the only matrix-calibrated
-profile: short queries (1-2 tokens) boost BM25 and reduce Dense; long queries (8+ tokens) boost Dense and
-reduce BM25. The other runtime names temporarily reuse this configuration until the benchmark matrix
-provides distinct values.
+the evidence router uses the general configuration: short queries (1-2 tokens) boost BM25 and reduce Dense;
+long queries (8+ tokens) boost Dense and reduce BM25.
 
 ### Query API
 
@@ -216,7 +215,7 @@ CLI-only.
 
 ### Query Alias
 
-Named set of query options, with or without a fixed search text, stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the optional search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`roots`, `top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, `noContent`, and `profile`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name> [query]` executes it with optional request-scoped overrides; an alias without search text needs one there.
+Named set of query options, with or without a fixed search text, stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the optional search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`roots`, `top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, and `noContent`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name> [query]` executes it with optional request-scoped overrides; an alias without search text needs one there.
 
 ### Clipboard Copy
 
@@ -243,8 +242,7 @@ may adjust each channel's base weight using score separation, score geometry, te
 agreement, dense confidence, identifier likelihood, query length, and channel availability.
 The promoted full configuration, including its `dbsf` fusion method, is
 `PROMOTED_SEARCH_PRIORITY_CONFIG` in `src/domain/retrieval.ts`; `PRODUCTION_COMPATIBILITY_CONFIG` is a
-direct alias. Named runtime profiles are registered in `PRODUCTION_PROFILES`; profiles without
-matrix-derived values temporarily reuse the compatibility configuration and are marked experimental.
+direct alias.
 
 The benchmark's default `search-priority` profile weights the four authored query forms as
 intent-weighted: `identifier=1`, `agentTask=2`, `naturalQuestion=3`, and `searchPhrase=4`, while still
@@ -253,10 +251,6 @@ implicit runtime query label. Benchmark-only profiles such as `balanced`, `code-
 `basic-exploration` may choose different query-form priorities, channel priors, and target metrics
 (Recall@5/10/20/50 and context recall). See ADR-0019, issue #162 for production Sparse, and issue #163
 for evidence-based fusion and optimization profiles.
-
-Production queries accept the named profile selection `compatibility`, `balanced`, `code-navigation`, or
-`natural-language`. Only `compatibility` currently has matrix-derived values; the remaining names are
-runtime placeholders until their configurations are selected from the benchmark matrix.
 
 Benchmark-owned corpus checkout and preparation live under `benchmarks/retrieval/corpus/`; quality
 evaluation, profile seeds, and optimizer search live under `benchmarks/retrieval/evaluation/`; native
@@ -549,7 +543,7 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 
 - `pix init` — Create `.pix/config.json` and the self-ignoring `.pix/.gitignore`. Prompts for model selection unless `--model MODEL` selects a registered model explicitly.
 - `pix index` — Incrementally refresh the index. Unchanged files reuse chunk metadata, vectors, BM25 terms, and identifier postings; changed chunks use the embedding cache before inference. Repeat `--ignore-path PATTERN` and `--skip-extension EXTENSION` for one-shot exclusions. `--only-path PATTERN` (`--include`) refreshes only matching files and keeps the others as indexed.
-- `pix query "<text>" [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content] [--profile compatibility|balanced|code-navigation|natural-language]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection; `compatibility` is the matrix-calibrated runtime configuration and the other named profiles currently reuse it.
+- `pix query "<text>" [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
 - `pix project list|name` — List indexed projects, or name the current one for `--project` and `--root`. `pix project query` is internal, see Search Across Projects
 - `pix status` — Show index statistics and diagnostics. Like `pix reset`, it leaves a directory without an index unchanged

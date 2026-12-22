@@ -1,6 +1,6 @@
 import { expect, test } from "@effect/vitest"
 
-import type { SearchResult } from "../../domain/ports.js"
+import type { QueryResponse } from "../../domain/query.js"
 import { applyCharBudget, formatBytes, formatResult, toJsonOutput } from "./search-output.js"
 
 test("formatBytes returns 0 B for zero", () => {
@@ -80,7 +80,7 @@ test("applyCharBudget truncates when budget is exceeded", () => {
 })
 
 test("applyCharBudget preserves contextBefore and contextAfter when within budget", () => {
-  const results: SearchResult[] = [
+  const results: QueryResponse["results"] = [
     {
       rank: 1,
       score: 0.98,
@@ -98,7 +98,7 @@ test("applyCharBudget preserves contextBefore and contextAfter when within budge
 })
 
 test("applyCharBudget strips context when truncating", () => {
-  const results: SearchResult[] = [
+  const results: QueryResponse["results"] = [
     {
       rank: 1,
       score: 0.98,
@@ -117,7 +117,7 @@ test("applyCharBudget strips context when truncating", () => {
 })
 
 test("a reranked result shows its reranker score next to the fused score", () => {
-  const fused: SearchResult = {
+  const fused: QueryResponse["results"][number] = {
     rank: 1,
     score: 0.42,
     file: "a.ts",
@@ -138,7 +138,7 @@ test("a reranked result shows its reranker score next to the fused score", () =>
 })
 
 test("grouped results list further matches of the file in text and JSON", () => {
-  const result: SearchResult = {
+  const result: QueryResponse["results"][number] = {
     rank: 1,
     score: 0.5,
     file: "config.yaml",

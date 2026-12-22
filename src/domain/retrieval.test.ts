@@ -2,10 +2,8 @@ import { expect, it } from "vitest"
 
 import {
   PRODUCTION_COMPATIBILITY_CONFIG,
-  PRODUCTION_PROFILES,
   PROMOTED_SEARCH_PRIORITY_CONFIG,
   decodeEvidenceRouterConfig,
-  resolveProductionProfile,
   resolveRouterConfig,
 } from "./retrieval.js"
 
@@ -56,24 +54,7 @@ it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
   },
 )
 
-it("registers named runtime profiles while matrix-specific values are pending", () => {
-  expect(Object.keys(PRODUCTION_PROFILES)).toEqual([
-    "compatibility",
-    "balanced",
-    "code-navigation",
-    "natural-language",
-  ])
-  expect(resolveProductionProfile().name).toBe("compatibility")
-  expect(resolveProductionProfile("code-navigation").name).toBe("code-navigation")
-  expect(
-    Object.values(PRODUCTION_PROFILES).every(
-      ({ config }) => config.fusion === "dbsf" && config.candidateDepth === 200,
-    ),
-  ).toBe(true)
-  expect(PRODUCTION_PROFILES["code-navigation"].experimental).toBe(true)
-})
-
-it("fits the router to the Dense model and falls back to the profile", () => {
+it("fits the router to the Dense model and falls back to the general settings", () => {
   expect(resolveRouterConfig("f2llm-v2-80m").baseWeights).toEqual({
     identity: 1,
     camelcase: 0.1,
@@ -81,8 +62,6 @@ it("fits the router to the Dense model and falls back to the profile", () => {
     dense: 1,
     sparse: 0.25,
   })
-  expect(resolveRouterConfig("qwen3-embedding-0.6b", "balanced").baseWeights.identity).toBe(0.3)
-  expect(resolveRouterConfig("Xenova/all-MiniLM-L6-v2", "balanced")).toBe(
-    PRODUCTION_PROFILES.balanced.config,
-  )
+  expect(resolveRouterConfig("qwen3-embedding-0.6b").baseWeights.identity).toBe(0.3)
+  expect(resolveRouterConfig("Xenova/all-MiniLM-L6-v2")).toBe(PRODUCTION_COMPATIBILITY_CONFIG)
 })

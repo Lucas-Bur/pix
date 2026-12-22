@@ -3,7 +3,7 @@ import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { promisify } from "node:util"
 
-import { Effect, Layer, Predicate, Result } from "effect"
+import { Effect, Layer, Result } from "effect"
 
 import {
   DEVICE_PRIORITY,
@@ -14,6 +14,7 @@ import {
 import type { EmbeddingDtype } from "../domain/dtype.js"
 import { ModelLoadError } from "../domain/errors.js"
 import { DeviceDetection } from "../domain/ports.js"
+import { rootMessage } from "../lib/errors/error-format.js"
 import { modelDirectory } from "../lib/model-directory.js"
 
 type FeatureExtractionPipelineLoader = (
@@ -26,13 +27,6 @@ type FeatureExtractionPipelineLoader = (
 export interface LoadedOnDevice<A> extends ChannelDevice {
   readonly device: DeviceType
   readonly value: A
-}
-
-const rootMessage = (cause: unknown): string => {
-  let current = cause
-  while (Predicate.hasProperty(current, "cause") && current.cause !== undefined)
-    current = current.cause
-  return Predicate.isError(current) ? current.message : String(current)
 }
 
 /** Transformers.js rejects devices that this platform's onnxruntime build does not contain. */

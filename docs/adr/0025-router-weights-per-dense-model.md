@@ -12,7 +12,7 @@ MiniLM settings, F2LLM and Qwen3 Embedding miss targets in the top 20 that they 
 
 ## Decision
 
-- `resolveRouterConfig` looks up settings by Dense model and falls back to the selected profile.
+- `resolveRouterConfig` looks up settings by Dense model and falls back to the general configuration.
 - F2LLM and Qwen3 Embedding get constant weights. The search covered all evidence signals and set every
   signal to zero for both models.
 - All other Dense models keep their settings. For Jina v2 Code the new weights changed nDCG@5 and R@5
@@ -51,7 +51,7 @@ decided to refit the weights with this result known.
 
 ## Consequences
 
-- `--profile` has no effect for these two models until the profiles have their own fits.
+- The named runtime profiles never got settings of their own, so `--profile` was removed from queries.
 - The queries are English, and the corpora were also used in earlier retrieval research. German queries
   and private repositories are untested.
 - A new Dense preset needs its own fit or keeps the MiniLM settings.

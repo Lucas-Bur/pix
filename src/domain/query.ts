@@ -3,11 +3,7 @@ import { Schema } from "effect"
 import { ChunkValidationErrorSchema } from "./errors.js"
 import { NonNegativeIntSchema, PositiveIntSchema } from "./numeric.js"
 import { ExcludedRepositoriesSchema } from "./repositories.js"
-import {
-  ChannelScoresSchema,
-  ProductionProfileNameSchema,
-  type ProductionProfileName,
-} from "./retrieval.js"
+import { ChannelScoresSchema } from "./retrieval.js"
 
 const Int = Schema.Int
 
@@ -19,7 +15,6 @@ export const QUERY_DEFAULTS = {
   onlyPath: [] as readonly string[],
   groupByFile: true,
   noContent: false,
-  profile: "compatibility" as const,
 } as const
 
 /** Transport-independent retrieval options. Runtime output controls are excluded. */
@@ -73,13 +68,6 @@ export const QueryOptionsSchema = Schema.Struct({
       }),
     ),
   ),
-  profile: Schema.optional(
-    ProductionProfileNameSchema.pipe(
-      Schema.annotate({
-        description: "Explicit production retrieval profile; defaults to compatibility.",
-      }),
-    ),
-  ),
 })
 
 /** Projects to search, saved with other options. */
@@ -121,6 +109,11 @@ export const QueryRequestSchema = Schema.Struct({
 /** Decoded transport-independent query request. */
 export type QueryRequest = typeof QueryRequestSchema.Type
 
+const LineRangeSchema = Schema.Struct({ startLine: Schema.Finite, endLine: Schema.Finite })
+
+/** Inclusive 1-based line range. */
+export type LineRange = typeof LineRangeSchema.Type
+
 const QueryResultSchema = Schema.Struct({
   rank: PositiveIntSchema.pipe(
     Schema.annotate({
@@ -149,16 +142,17 @@ const QueryResultSchema = Schema.Struct({
     ),
   ),
   file: Schema.String,
-  startLine: Schema.Finite,
-  endLine: Schema.Finite,
+  ...LineRangeSchema.fields,
   otherRanges: Schema.optional(
-    Schema.Array(Schema.Struct({ startLine: Schema.Finite, endLine: Schema.Finite })).pipe(
+    Schema.Array(LineRangeSchema).pipe(
       Schema.annotate({
         description: "Further matches in the same file, best first. Their text is not included.",
       }),
     ),
   ),
-  text: Schema.Union([Schema.String, Schema.Null]),
+  text: Schema.Union([Schema.String, Schema.Null]).pipe(
+    Schema.annotate({ description: "Source text, or null when only metadata was requested." }),
+  ),
   contextBefore: Schema.Union([Schema.String, Schema.Null]),
   contextAfter: Schema.Union([Schema.String, Schema.Null]),
 })
@@ -168,6 +162,9 @@ const ProjectQueryResultSchema = Schema.Struct({
   ...QueryResultSchema.fields,
   channels: ChannelScoresSchema,
 })
+
+/** Result of one project with the raw scores that make it comparable to other projects. */
+export type ProjectSearchResult = typeof ProjectQueryResultSchema.Type
 
 const QueryIndexRefreshSchema = Schema.Struct({
   kind: Schema.Literals(["full", "incremental", "none"]),
@@ -221,21 +218,8 @@ export const ProjectQueryResponseSchema = Schema.Struct({
 /** Response of one project, with the data needed to merge it with others. */
 export type ProjectQueryResponse = typeof ProjectQueryResponseSchema.Type
 
-/** Query request after shared defaults have been applied. */
-export interface NormalizedQueryRequest {
-  readonly query: string
-  readonly top: number
-  readonly contextLines: number
-  readonly ignorePath: readonly string[]
-  readonly onlyPath: readonly string[]
-  readonly maxCharacters: number | undefined
-  readonly groupByFile: boolean
-  readonly noContent: boolean
-  readonly profile: ProductionProfileName
-}
-
 /** Apply defaults shared by CLI, aliases, and MCP. */
-export const normalizeQueryRequest = (request: QueryRequest): NormalizedQueryRequest => ({
+export const normalizeQueryRequest = (request: QueryRequest) => ({
   query: request.query,
   top: request.top ?? QUERY_DEFAULTS.top,
   contextLines: request.contextLines ?? QUERY_DEFAULTS.contextLines,
@@ -244,5 +228,12 @@ export const normalizeQueryRequest = (request: QueryRequest): NormalizedQueryReq
   maxCharacters: request.maxCharacters,
   groupByFile: request.groupByFile ?? QUERY_DEFAULTS.groupByFile,
   noContent: request.noContent ?? QUERY_DEFAULTS.noContent,
-  profile: request.profile ?? QUERY_DEFAULTS.profile,
 })
+
+/** Leave out options without a value. Flags that may be repeated are an empty list when not used. */
+export const givenOptions = (options: SavedQueryOptions): SavedQueryOptions =>
+  Object.fromEntries(
+    Object.entries(options).filter(
+      ([, value]) => value !== undefined && !(Array.isArray(value) && value.length === 0),
+    ),
+  )

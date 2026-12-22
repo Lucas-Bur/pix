@@ -1,11 +1,18 @@
-import { Effect } from "effect"
+import { Effect, Path } from "effect"
 import { Command, Flag } from "effect/cli"
 
-import { savedOptions } from "../application/query-aliases.js"
 import { DEFAULT_CONFIG } from "../domain/config.js"
 import { ConfigStore, Display, ProjectRegistry } from "../domain/ports.js"
+import { givenOptions, type SavedQueryOptions } from "../domain/query.js"
 import { reportError } from "../lib/errors/error-format.js"
 import { flagsToOptions, queryAliasFlags } from "./query-options.js"
+
+/** Linked worktrees use the same defaults from another place, so only roots inside may be relative. */
+const portableOptions = (path: Path.Path, options: SavedQueryOptions): SavedQueryOptions => {
+  const isOutside = (root: string) => /^\.\.(?:[\\/]|$)/u.test(path.normalize(root))
+  const roots = options.roots?.map((root) => (isOutside(root) ? path.resolve(root) : root))
+  return givenOptions({ ...options, roots })
+}
 
 /** CLI command: pix config query [query flags...] [--clear] */
 export const queryDefaultsCommand = Command.make(
@@ -24,7 +31,8 @@ export const queryDefaultsCommand = Command.make(
       const { queryDefaults: previous, ...config } = yield* store.readConfig.pipe(
         Effect.catchTag("ConfigNotFoundError", () => Effect.succeed(DEFAULT_CONFIG)),
       )
-      const given = savedOptions(flagsToOptions(flags))
+      const path = yield* Path.Path
+      const given = portableOptions(path, flagsToOptions(flags))
       const isGiven = Object.keys(given).length > 0
       if (!clear && !isGiven) {
         yield* d.json({ queryDefaults: previous ?? {} })

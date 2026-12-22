@@ -61,7 +61,6 @@ it.effect("query help documents flag meaning, units, defaults, and examples", ()
     const help = yield* captureHelp(["query", "--help"])
 
     expect(help).toContain("--top, -n COUNT")
-    expect(help).toContain("--profile, -p PROFILE")
     expect(help).toContain("--copy, -c")
     expect(help).toContain("clamped to 1-100 (default: 5)")
     expect(help).toContain("--ignore-path PATTERN")

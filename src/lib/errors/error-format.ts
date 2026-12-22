@@ -1,4 +1,4 @@
-import { Effect, Runtime } from "effect"
+import { Effect, Predicate, Runtime } from "effect"
 
 import { Display } from "../../domain/ports.js"
 
@@ -49,9 +49,12 @@ export interface FormattedError {
   readonly path?: string
 }
 
-const causeMessage = (cause: unknown): string | undefined => {
-  if (typeof cause === "string") return cause
-  return cause instanceof Error ? cause.message : undefined
+/** Message at the end of a chain of causes, which names what the system or a library said. */
+export const rootMessage = (cause: unknown): string => {
+  let current = cause
+  while (Predicate.hasProperty(current, "cause") && current.cause !== undefined)
+    current = current.cause
+  return Predicate.isError(current) ? current.message : String(current)
 }
 
 /** Format an error as `{ error: true, code, message }` with its cause and context fields. */
@@ -66,7 +69,7 @@ export const formatError = (error: unknown): FormattedError => {
   const err = error as Record<string, unknown>
   const tag = typeof err._tag === "string" ? err._tag : "UNKNOWN"
   const message = typeof err.message === "string" && err.message ? err.message : "Unknown error"
-  const cause = causeMessage(err.cause)
+  const cause = err.cause === undefined ? undefined : rootMessage(err.cause)
 
   const context: Record<string, unknown> = {}
   if (typeof err.model === "string") context.model = err.model
@@ -79,10 +82,14 @@ export const formatError = (error: unknown): FormattedError => {
     error: true,
     code: errorCodes[tag] ?? "UNKNOWN",
     message,
-    ...(cause && cause !== message && { cause }),
+    ...(cause && !message.includes(cause) && { cause }),
     ...context,
   }
 }
+
+/** Message of an error together with the cause that it does not mention itself. */
+export const errorText = ({ message, cause }: Pick<FormattedError, "message" | "cause">): string =>
+  cause ? `${message}: ${cause}` : message
 
 /** Tell the main runner that the user has already seen this error, so it does not log it again. */
 export const markReported = <E>(error: E): E => {
@@ -97,7 +104,7 @@ export const reportError = <E>(error: E): Effect.Effect<never, E, Display> =>
   Effect.gen(function* () {
     const d = yield* Display
     const formatted = formatError(error)
-    yield* d.log(`${formatted.code}: ${formatted.message}`, "error")
+    yield* d.log(`${formatted.code}: ${errorText(formatted)}`, "error")
     yield* d.json(formatted)
     return yield* Effect.fail(markReported(error))
   })
