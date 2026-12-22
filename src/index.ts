@@ -10,6 +10,12 @@ import { ModelServerEntry } from "./domain/model-server.js"
 
 setupTerminalCleanup()
 
+// The reader is gone, as with `pix query ... | head -3`. There is nobody left to report it to.
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") throw error
+  process.exit(0)
+})
+
 const main = cli.pipe(
   Effect.catch(reportUnhandled),
   Effect.provide(CliPresenterLive),
