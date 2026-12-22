@@ -171,12 +171,14 @@ it.effect("reports unsupported presets and platforms before downloading", () =>
     vi.stubEnv("PATH", "")
     vi.stubGlobal(
       "process",
-      Object.create(process, { platform: { value: "linux" }, arch: { value: "riscv64" } }),
+      Object.create(process, { platform: { value: "darwin" }, arch: { value: "x64" } }),
     )
     const unknown = yield* Effect.flip(Effect.scoped(startManagedLlama("unknown")))
     expect(unknown.message).toContain("No managed GGUF preset")
     const unsupported = yield* Effect.flip(Effect.scoped(startManagedLlama("f2llm-v2-80m")))
-    expect(unsupported.message).toContain("no portable build for linux-riscv64")
+    expect(unsupported.message).toContain(
+      "pix cannot install llama-server on Intel Macs, because llama.cpp publishes no build for them. Install llama.cpp yourself (brew install llama.cpp)",
+    )
     expect(fetch).not.toHaveBeenCalled()
   }),
 )

@@ -24,8 +24,9 @@ model directory, checks its SHA-256, and picks the build for the machine:
 
 Each build falls back to the CPU when it finds no usable GPU. `pix status` shows the active device. The Linux
 builds need glibc 2.34 and `libgomp1`. The CUDA build needs only the NVIDIA driver, also under WSL2. After
-adding a GPU driver, delete the `llama-b13559-*` directory so that pix chooses again. Intel Macs need
-their own `llama-server` on PATH.
+adding a GPU driver, delete the `llama-b13559-*` directory so that pix chooses again. llama.cpp
+publishes no build for Intel Macs. Run `brew install llama.cpp` there, which may compile it from source, so that
+`llama-server` is on PATH.
 
 llama.cpp is MIT-licensed. The CUDA libraries in its release fall under the NVIDIA CUDA Toolkit EULA.
 
