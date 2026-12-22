@@ -71,7 +71,7 @@ it.effect("pix status without --json logs status entries via Display", () => {
       entries.some((entry) => entry._tag === "log" && entry.message.includes("Indexed: 2 chunks")),
     ).toBe(true)
     expect(
-      entries.some((entry) => entry._tag === "log" && entry.message === "Index diagnostics: 1"),
+      entries.some((entry) => entry._tag === "note" && entry.title === "Index diagnostics (1)"),
     ).toBe(true)
     expect(entries).toContainEqual(
       DisplayEntry.log({ message: "Dense device: cuda", severity: "info" }),

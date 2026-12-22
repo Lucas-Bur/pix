@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Effect, Runtime } from "effect"
 
 import { Display } from "../../domain/ports.js"
 
@@ -21,6 +21,9 @@ const errorCodes: Record<string, string> = {
   InferenceError: "INFERENCE_ERROR",
   ModelMismatchError: "MODEL_MISMATCH",
   DtypeMismatchError: "DTYPE_MISMATCH",
+  InteractiveError: "INTERACTIVE_ERROR",
+  TokenLimitError: "TOKEN_LIMIT",
+  OversizedChunkError: "OVERSIZED_CHUNK",
   VectorDecodeError: "VECTOR_DECODE_ERROR",
   DisplayLogError: "DISPLAY_LOG_ERROR",
   ClipboardError: "CLIPBOARD_ERROR",
@@ -31,36 +34,39 @@ const errorCodes: Record<string, string> = {
   ExtractionFailed: "EXTRACTION_FAILED",
 }
 
+/** Structured error printed by `--json`. */
 export interface FormattedError {
   readonly error: true
   readonly code: string
   readonly message: string
-  readonly cause: string
+  /** Message of the underlying error, when there is one. */
+  readonly cause?: string
   /** Optional context fields carried over from the source error when present and string-shaped. */
   readonly model?: string
   readonly configModel?: string
   readonly indexModel?: string
   readonly file?: string
   readonly path?: string
-  readonly stack?: string
 }
 
-/**
- * Format an error as spec-mandated JSON: `{ error: true, code, message, cause }` with context
- * fields.
- */
+const causeMessage = (cause: unknown): string | undefined => {
+  if (typeof cause === "string") return cause
+  return cause instanceof Error ? cause.message : undefined
+}
+
+/** Format an error as `{ error: true, code, message }` with its cause and context fields. */
 export const formatError = (error: unknown): FormattedError => {
   if (typeof error === "string") {
-    return { error: true, code: "STRING_ERROR", message: error, cause: "Unknown cause" }
+    return { error: true, code: "STRING_ERROR", message: error }
   }
   if (!error || typeof error !== "object") {
-    return { error: true, code: "UNKNOWN", message: "Unknown error", cause: "Unknown cause" }
+    return { error: true, code: "UNKNOWN", message: "Unknown error" }
   }
 
   const err = error as Record<string, unknown>
   const tag = typeof err._tag === "string" ? err._tag : "UNKNOWN"
-  const message = typeof err.message === "string" ? err.message : "Unknown error"
-  const cause = typeof err.cause === "string" ? err.cause : "Unknown cause"
+  const message = typeof err.message === "string" && err.message ? err.message : "Unknown error"
+  const cause = causeMessage(err.cause)
 
   const context: Record<string, unknown> = {}
   if (typeof err.model === "string") context.model = err.model
@@ -68,15 +74,22 @@ export const formatError = (error: unknown): FormattedError => {
   if (typeof err.indexModel === "string") context.indexModel = err.indexModel
   if (typeof err.file === "string") context.file = err.file
   if (typeof err.path === "string") context.path = err.path
-  if (typeof err.stack === "string") context.stack = err.stack
 
   return {
     error: true,
     code: errorCodes[tag] ?? "UNKNOWN",
     message,
-    cause,
+    ...(cause && cause !== message && { cause }),
     ...context,
   }
+}
+
+/** Tell the main runner that the user has already seen this error, so it does not log it again. */
+export const markReported = <E>(error: E): E => {
+  if (typeof error === "object" && error !== null) {
+    Object.assign(error, { [Runtime.errorReported]: false })
+  }
+  return error
 }
 
 /** Log the error to Display in human + agent format, then re-fail to preserve non-zero exit code. */
@@ -86,5 +99,5 @@ export const reportError = <E>(error: E): Effect.Effect<never, E, Display> =>
     const formatted = formatError(error)
     yield* d.log(`${formatted.code}: ${formatted.message}`, "error")
     yield* d.json(formatted)
-    return yield* Effect.fail(error)
+    return yield* Effect.fail(markReported(error))
   })

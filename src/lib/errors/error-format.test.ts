@@ -1,5 +1,6 @@
 import { expect, test } from "@effect/vitest"
 
+import { ConfigHealError, ModelMismatchError } from "../../domain/errors.js"
 import { formatError } from "./error-format.js"
 
 const expectError = (
@@ -108,9 +109,37 @@ test("formatError extracts path context field", () => {
   expect(result.path).toBe("/pix.toml")
 })
 
-test("formatError extracts stack context field", () => {
-  const result = formatError({ _tag: "StoreError", message: "crash", stack: "at line 42" })
-  expect(result.stack).toBe("at line 42")
+test("formatError names the underlying error and leaves out stack traces", () => {
+  const cause = new Error("disk unplugged")
+  const result = formatError({ _tag: "StoreError", message: "crash", cause, stack: "at line 42" })
+  expect(result).toEqual({
+    error: true,
+    code: "STORE_ERROR",
+    message: "crash",
+    cause: "disk unplugged",
+  })
+})
+
+test("config conflicts and model mismatches explain how to continue", () => {
+  const conflict = new ConfigHealError({
+    conflicts: [
+      {
+        field: "embedder.model",
+        currentValue: "x",
+        validOptions: ["a", "b"],
+        reason: 'Unknown model "x"',
+      },
+    ],
+  })
+  expect(formatError(conflict).message).toBe(
+    'Unknown model "x". Set embedder.model in .pix/config.json to one of: a, b',
+  )
+  const mismatch = new ModelMismatchError({ configModel: "new", indexModel: "old" })
+  expect(formatError(mismatch)).toMatchObject({
+    code: "MODEL_MISMATCH",
+    configModel: "new",
+    message: "The index was built with old, but the config selects new. Run pix index",
+  })
 })
 
 test("formatError extracts multiple context fields", () => {

@@ -9,10 +9,21 @@ interface ClipboardCommand {
   readonly args: readonly string[]
 }
 
+/** `clip.exe` reads the text in the code page of the console, which breaks umlauts. */
+const WINDOWS_COPY = {
+  command: "powershell.exe",
+  args: [
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    "$reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]::UTF8); Set-Clipboard -Value $reader.ReadToEnd()",
+  ],
+} satisfies ClipboardCommand
+
 const commandForPlatform = (): readonly ClipboardCommand[] => {
   switch (process.platform) {
     case "win32":
-      return [{ command: "clip", args: [] }]
+      return [WINDOWS_COPY]
     case "darwin":
       return [{ command: "pbcopy", args: [] }]
     default:
@@ -20,6 +31,8 @@ const commandForPlatform = (): readonly ClipboardCommand[] => {
         { command: "wl-copy", args: [] },
         { command: "xclip", args: ["-selection", "clipboard"] },
         { command: "xsel", args: ["--clipboard", "--input"] },
+        // Works in WSL without any Linux clipboard.
+        WINDOWS_COPY,
       ]
   }
 }
@@ -48,7 +61,7 @@ const runClipboardCommand = (
               cause,
             }),
         ),
-        Effect.timeout("5 seconds"),
+        Effect.timeout("10 seconds"),
         Effect.catchTag("TimeoutError", () =>
           Effect.fail(
             new ClipboardError({
@@ -71,9 +84,19 @@ const make = Effect.gen(function* () {
   const copy = (text: string): Effect.Effect<void, ClipboardError> => {
     const [first, ...rest] = commandForPlatform()
     const initial = runClipboardCommand(spawner, text, first)
-    return rest.reduce(
+    const copied = rest.reduce(
       (effect, spec) => effect.pipe(Effect.catch(() => runClipboardCommand(spawner, text, spec))),
       initial,
+    )
+    if (process.platform !== "linux") return copied
+    return copied.pipe(
+      Effect.mapError(
+        (cause) =>
+          new ClipboardError({
+            message: "No clipboard tool works. Install wl-clipboard (Wayland), xclip, or xsel",
+            cause,
+          }),
+      ),
     )
   }
 

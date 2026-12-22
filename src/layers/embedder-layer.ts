@@ -3,7 +3,6 @@ import { Context, Effect, Layer, Ref, Scope } from "effect"
 
 import { DEFAULT_CONFIG, denseSettingsIdentity } from "../domain/config.js"
 import type { ChannelDevice } from "../domain/device.js"
-import { ModelLoadError } from "../domain/errors.js"
 import { managesDense } from "../domain/llama-models.js"
 import { ConfigStore, Embedder } from "../domain/ports.js"
 import { ConfigStoreLive } from "../services/config-store.js"
@@ -19,14 +18,6 @@ export const EmbedderLayer = Layer.unwrap(
     const configStore = yield* ConfigStore
     const config = yield* configStore.readConfig.pipe(
       Effect.catchTag("ConfigNotFoundError", () => Effect.succeed(DEFAULT_CONFIG)),
-      Effect.mapError(
-        (cause) =>
-          new ModelLoadError({
-            model: "Dense",
-            message: "Could not read the embedder configuration",
-            cause,
-          }),
-      ),
     )
     const server = config.embedder.llamaServer
     if (!server) return OnnxEmbedderLive

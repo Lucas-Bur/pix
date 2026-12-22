@@ -37,6 +37,9 @@ const terminalStyle = {
   dim: (message: string): string => styleText("dim", message),
 }
 
+/** Animations rewrite the current line, which only a terminal can show. */
+const isAnimated = () => process.stdout.isTTY === true
+
 type ClackHandle =
   | { readonly type: "spinner"; readonly handle: ReturnType<typeof clack.spinner> }
   | { readonly type: "progress"; readonly handle: ReturnType<typeof clack.progress> }
@@ -160,7 +163,7 @@ export const ClackDisplayLive = Layer.effect(
       spinner: <A, E, R>(message: string, effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
         Effect.gen(function* () {
           const current = yield* getActive(activeRef)
-          if (current !== null) return yield* effect
+          if (current !== null || !isAnimated()) return yield* effect
           yield* appendLogEntry(fs, { type: "spinner-start", message })
           const s = clack.spinner()
           s.start(message)
@@ -187,6 +190,7 @@ export const ClackDisplayLive = Layer.effect(
             message: opts.message,
             max: opts.max,
           })
+          if (!isAnimated()) return yield* effect
           yield* dismissSpinnerToProgress(opts.message)
           return yield* runWithProgressBar(fs, opts, effect, activeRef, handleRef)
         }),
@@ -213,6 +217,13 @@ export const ClackDisplayLive = Layer.effect(
       ): Effect.Effect<string, InteractiveError> =>
         Effect.gen(function* () {
           yield* appendLogEntry(fs, { type: "select", message })
+          if (process.stdin.isTTY !== true) {
+            if (defaultValue !== undefined) return defaultValue
+            const values = options.map(({ value }) => value).join(", ")
+            return yield* new InteractiveError({
+              message: `${message}. This needs a terminal. Valid options: ${values}`,
+            })
+          }
           const result = yield* Effect.tryPromise({
             try: () =>
               clack.select({

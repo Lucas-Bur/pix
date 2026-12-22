@@ -35,7 +35,7 @@ const structurallyHeal = (
       Effect.mapError(
         (cause) =>
           new ConfigMalformedError({
-            message: "Invalid JSON in config.json",
+            message: "Invalid JSON in .pix/config.json",
             path: CONFIG_PATH,
             cause,
           }),

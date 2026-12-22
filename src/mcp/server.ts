@@ -184,11 +184,16 @@ const MCP_PROTOCOLS = [
   McpProtocol.v2024_11_05,
 ] as const
 
+/** Hosts add this to the system prompt, so it covers what no single tool description can say. */
+const INSTRUCTIONS =
+  "Use query to find code or documents by meaning when you do not know the exact names, and text search for known identifiers. query refreshes the index itself, so call index only to prepare a large repository. Paths in results are relative to root. Tools work on the project the server was started in. To search others, pass names or paths from project_list as roots to query. The first query of a project indexes it, which can take minutes. If the call times out, repeat it: finished work is kept."
+
 /** Build the stdio MCP layer while leaving application services and `Stdio` injectable. */
 export const pixMcpStdioLayer = (version: string) =>
   McpServer.layerStdio({
     name: "pix",
     version,
+    instructions: INSTRUCTIONS,
     protocols: MCP_PROTOCOLS,
     registrations: PixMcpToolsLive,
     onStdinEnd: "interrupt",

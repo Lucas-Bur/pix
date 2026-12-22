@@ -14,9 +14,11 @@ Requires Node.js 22.19 or later.
 
 ```bash
 npm install --save-dev @lucas-bur/pix
-pix index
-pix query "authentication middleware"
+npx pix index
+npx pix query "authentication middleware"
 ```
+
+After `npm install --global @lucas-bur/pix`, the command is just `pix`, as in the rest of this document.
 
 `pix index` creates the project settings on first use. Pix keeps its generated data out of Git
 with `.pix/.gitignore`. Run `pix config` to choose another embedding model or enable reranking.
@@ -69,7 +71,7 @@ All one-shot commands support the global `--json` flag before or after a subcomm
 output on stdout — ideal for piping to AI agents.
 Pix works from any subdirectory of a project: it uses the closest directory with a `.pix` folder inside the Git
 checkout. `pix init` creates a separate project in the current directory. In JSON output, `root` names the project
-that the paths belong to.
+that the paths belong to. Pix does not index the home directory or the root of a drive unless `pix init` was run there.
 
 Use the global `-C DIRECTORY` (`--cwd`) flag to run any command, including `pix mcp`, in another directory, or
 `--project NAME` (`-P`) for a project that was indexed before. `pix project list` shows all names, and
@@ -81,7 +83,8 @@ Repeat `--root` to search several projects together, by directory or name:
 pix query "release process" --root notes --root ../api --include "*.md"
 ```
 
-Each result then names its own `root`. A directory that the surrounding `.gitignore` excludes gets its own index
+Each result then names its own `root`. A directory inside a larger project limits the search to it, and path
+patterns are then relative to it. A directory that the surrounding `.gitignore` excludes gets its own index
 on first use. All projects need the same embedding model. `--include` is another name for `--only-path`. In
 `pix query` and `pix index` it refreshes only matching files and keeps the rest of the index as it was.
 
@@ -120,12 +123,20 @@ effect on the next search, with the current index.
 The server supports all MCP versions from `2024-11-05` to `2026-07-28`. Older hosts agree on a version in the
 initialization handshake, and hosts with `2026-07-28` send it with every request.
 
-The server exposes `query`, `status`, `index`, `alias_list`, `alias_add`, `alias_remove`, and
-`alias_run`. Queries through saved aliases share the same retrieval options as the CLI. Reset, cache clearing,
+The server exposes `query`, `project_list`, `status`, `index`, `alias_list`, `alias_add`, `alias_remove`, and
+`alias_run`. The first query of a project indexes it, which can take longer than some hosts wait. Run
+`pix index` once before, or repeat the query: finished work is kept. Queries through saved aliases share the same retrieval options as the CLI. Reset, cache clearing,
 initialization, and config healing are intentionally not exposed through MCP.
 The `alias_list` tool returns structured content as `{ "aliases": [...] }`.
 
-After installing pix globally, add it to any MCP client. All clients use the same stdio shape — just the config file location differs.
+After installing pix globally, add it to any MCP client. In Claude Code, one command does it. `--scope project`
+writes a `.mcp.json` that the whole team can use:
+
+```bash
+claude mcp add --scope project pix -- pix mcp
+```
+
+Other clients read the same data from a file:
 
 **Standard format** (`mcpServers`):
 
@@ -146,6 +157,11 @@ After installing pix globally, add it to any MCP client. All clients use the sam
   }
 }
 ```
+
+With pix as a devDependency, use `"command": "npx"` and `"args": ["pix", "mcp"]`. Some clients on Windows cannot
+start npm commands directly. They need `"command": "cmd"` and `"args": ["/c", "pix", "mcp"]`.
+
+**VS Code** calls the outer key `servers` instead of `mcpServers` and reads `.vscode/mcp.json`.
 
 **OpenCode** uses a different key layout — `~/.config/opencode/config.json`:
 
@@ -168,21 +184,31 @@ Restart the MCP host after changing its configuration. Each workspace gets its o
 its own `.pix/index.db`. SQLite uses WAL mode, so keeping the MCP connection open does not
 permanently lock the database against normal CLI reads.
 
+### Instructions for coding agents
+
+Agents that use the MCP server get these hints from it. For agents that run shell commands, add this to
+`AGENTS.md` or `CLAUDE.md`:
+
+```markdown
+Use `pix query --json --no-content --top 5 "<what the code does>"` to find files when you do not know the exact
+names, then read the returned line ranges. Use text search for known identifiers. The index refreshes itself.
+```
+
 ## Agent-Ready Output
 
 ```bash
 $ pix status --json
-{"chunks":59,"files":37,"model":"llama.cpp:[\"f2llm-v2-80m\",\"F2LLM-v2-80M.Q8_0.gguf:last:v1\",320]","lastIndex":1715030400000,"totalLines":1260,"byteSize":16128}
+{"chunks":59,"files":37,"model":"f2llm-v2-80m","lastIndex":1715030400000,"totalLines":1260,"byteSize":16128}
 ```
 
-Errors use the same structured format:
+Errors use the same structured format on stdout, with exit code 1. `code` is stable, and `cause` is present when
+another error lies behind the message. Wrong arguments have the code `INVALID_ARGUMENTS`:
 
 ```json
 {
   "error": true,
-  "code": "CONFIG_NOT_FOUND",
-  "message": "No .pix/config.json found",
-  "cause": "..."
+  "code": "CONFIG_VALIDATION_ERROR",
+  "message": "Invalid .pix/config.json. embedder.model: Expected string"
 }
 ```
 

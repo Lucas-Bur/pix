@@ -128,6 +128,10 @@ export const denseModelIdentity = (embedder: Config["embedder"]): string => {
     : embedder.model
 }
 
+/** Name of the model in a `denseModelIdentity`, without its runtime details. */
+export const denseModelName = (identity: string): string =>
+  /^llama\.cpp:\["([^"]+)"/u.exec(identity)?.[1] ?? identity
+
 /** Dense process configuration, including runtime details that do not alter cached vectors. */
 export const denseSettingsIdentity = (embedder: Config["embedder"]): string =>
   JSON.stringify([

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { createRequire } from "node:module"
 
 import { NodePath } from "@effect/platform-node"
@@ -7,7 +8,10 @@ import { Context, Effect, Layer, Path, Schema, String } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
 
+import { isTooBroad } from "../../lib/project-directory.js"
 import { IndexMigratorLive } from "./migrations.js"
+
+const INDEX_PATH = ".pix/index.db"
 
 const PlatformPackageSchema = Schema.Struct({ path: Schema.String })
 
@@ -25,7 +29,12 @@ const ensureDatabaseDirectory = (filename: string) =>
     : Effect.gen(function* () {
         const fs = yield* FileSystem
         const path = yield* Path.Path
-        yield* fs.makeDirectory(path.dirname(filename), { recursive: true })
+        const directory = path.dirname(filename)
+        yield* fs.makeDirectory(directory, { recursive: true })
+        const gitignore = path.join(directory, ".gitignore")
+        if (path.basename(directory) === ".pix" && !(yield* fs.exists(gitignore))) {
+          yield* fs.writeFileString(gitignore, "*\n")
+        }
       })
 
 /** Build a migrated SQLite client with sqlite-vector loaded for one database path. */
@@ -70,5 +79,19 @@ export const readonlyIndexDatabaseLayer = (filename: string) =>
     ),
   )
 
-/** Production index database at `.pix/index.db`. */
-export const SqliteIndexDatabaseLive = sqliteIndexDatabaseLayer(".pix/index.db")
+/**
+ * Production index database at `.pix/index.db`. A directory that is too broad to be a project gets
+ * an empty database in memory until `pix init` creates its settings.
+ */
+export const SqliteIndexDatabaseLive = Layer.unwrap(
+  Effect.sync(() =>
+    sqliteIndexDatabaseLayer(
+      isTooBroad(process.cwd()) && !existsSync(".pix/config.json") ? ":memory:" : INDEX_PATH,
+    ),
+  ),
+)
+
+/** Database for commands that only look at an index. They must not create one. */
+export const ExistingIndexDatabaseLive = Layer.unwrap(
+  Effect.sync(() => sqliteIndexDatabaseLayer(existsSync(INDEX_PATH) ? INDEX_PATH : ":memory:")),
+)

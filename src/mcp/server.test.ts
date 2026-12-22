@@ -144,7 +144,7 @@ it.effect("the MCP server lists projects and searches several of them", () => {
   const applicationLayer = testLayer({
     projectRegistryLayer: Layer.mock(ProjectRegistry, {
       list: Effect.succeed([project]),
-      resolve: () => Effect.succeed(project.root),
+      resolve: () => Effect.succeed({ root: project.root, directory: "" }),
     }),
     projectSearchLayer: Layer.succeed(ProjectSearch, {
       search: (root) =>
@@ -378,7 +378,10 @@ it.effect.each(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"])(
           clientInfo: { name: "pix-test", version: "1.0.0" },
         },
       })
-      expect(yield* receive).toMatchObject({ id: 1, result: { protocolVersion } })
+      expect(yield* receive).toMatchObject({
+        id: 1,
+        result: { protocolVersion, instructions: expect.stringContaining("project_list") },
+      })
 
       yield* send({ method: "notifications/initialized" })
       yield* send({ id: 2, method: "tools/list" })

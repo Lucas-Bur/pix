@@ -31,21 +31,41 @@ export class ConfigValidationError extends Data.TaggedError("ConfigValidationErr
   }>
 }> {}
 
+/** Setting that contradicts another one and needs a decision. */
+interface ConfigConflict {
+  readonly field: string
+  readonly currentValue: string
+  readonly validOptions: readonly string[]
+  readonly reason: string
+}
+
 /** Config has coupled-rule conflicts that require human/agent input to resolve (e.g. unknown model). */
 export class ConfigHealError extends Data.TaggedError("ConfigHealError")<{
-  readonly conflicts: ReadonlyArray<{
-    readonly field: string
-    readonly currentValue: string
-    readonly validOptions: readonly string[]
-    readonly reason: string
-  }>
-}> {}
+  readonly message: string
+  readonly conflicts: ReadonlyArray<ConfigConflict>
+}> {
+  constructor({ conflicts }: { readonly conflicts: ReadonlyArray<ConfigConflict> }) {
+    const reasons = conflicts.map(
+      ({ field, reason, validOptions }) =>
+        `${reason}. Set ${field} in .pix/config.json to one of: ${validOptions.join(", ")}`,
+    )
+    super({ conflicts, message: reasons.join("\n") })
+  }
+}
 
 /** Config model differs from the model the index was built with. Re-index required. */
 export class ModelMismatchError extends Data.TaggedError("ModelMismatchError")<{
+  readonly message: string
   readonly configModel: string
   readonly indexModel: string
-}> {}
+}> {
+  constructor(models: { readonly configModel: string; readonly indexModel: string }) {
+    super({
+      ...models,
+      message: `The index was built with ${models.indexModel}, but the config selects ${models.configModel}. Run pix index`,
+    })
+  }
+}
 
 /** Interactive prompt was invoked in a non-interactive context (e.g. --json mode). */
 export class InteractiveError extends Data.TaggedError("InteractiveError")<{
