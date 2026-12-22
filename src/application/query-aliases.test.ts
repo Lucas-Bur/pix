@@ -71,6 +71,8 @@ it.effect("planAlias prefers overrides, then the alias, then the project default
     })
     const api = yield* planAlias({ aliasName: "api", noContent: false })
     expect(api).toMatchObject({ request: { roots: ["api"], top: 3, noContent: false }, base })
+    const text = yield* planAlias({ aliasName: "api", query: "c" })
+    expect(text.request).toMatchObject({ query: "c", roots: ["api"] })
     // Roots of the caller are relative to the start directory instead.
     const other = yield* planAlias({ aliasName: "api", roots: ["ui"] })
     expect(other.request.roots).toEqual(["ui"])

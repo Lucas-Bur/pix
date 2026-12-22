@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 
+import { AliasValidationError } from "../domain/errors.js"
 import { QueryAliasStore } from "../domain/ports.js"
 import type { AliasAddRequest, AliasRunRequest } from "../domain/query-alias.js"
 import type { AliasNameRequestSchema } from "../domain/query-alias.js"
@@ -43,11 +44,18 @@ export const removeAlias = (request: typeof AliasNameRequestSchema.Type) =>
   })
 
 /** Resolve a saved alias, the overrides of the request, and the project defaults. */
-export const planAlias = ({ aliasName, ...overrides }: AliasRunRequest) =>
+export const planAlias = ({ aliasName, query: text, ...overrides }: AliasRunRequest) =>
   Effect.gen(function* () {
     const store = yield* QueryAliasStore
     const alias = yield* store.get(aliasName)
-    return yield* planQuery({ query: alias.query, ...overrides }, alias.options)
+    const query = text ?? alias.query
+    if (query === undefined) {
+      return yield* new AliasValidationError({
+        name: aliasName,
+        message: `Alias "${aliasName}" has no saved query. Pass the search text after its name.`,
+      })
+    }
+    return yield* planQuery({ query, ...overrides }, alias.options)
   })
 
 /** Run a saved alias through the shared query application API. */
