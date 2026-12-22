@@ -20,7 +20,7 @@ import type {
 } from "../domain/ports.js"
 import {
   type EvidenceRouterConfig,
-  resolveProductionProfile,
+  resolveRouterConfig,
   type ChannelRankings,
 } from "../domain/retrieval.js"
 import { buildChunkValidationErrors } from "../lib/config/validation.js"
@@ -241,14 +241,14 @@ const make = Effect.gen(function* () {
         dense: denseRanks,
         sparse: sparseRanks,
       }
-      const profile = resolveProductionProfile(options?.profile)
+      const routerConfig = resolveRouterConfig(config.embedder.model, options?.profile)
       const evidence = buildRoutingEvidence(
         queryText,
         rankings,
         buildQueryTermCoverage(queryText, bm25Index, identifierIndex),
       )
       const results = Object.values(rankings).some((list) => list.length > 0)
-        ? fuseResults(rankings, evidence, profile.config, entryMap)
+        ? fuseResults(rankings, evidence, routerConfig, entryMap)
         : []
       const filtered = filterResults(results, options)
 
