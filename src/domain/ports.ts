@@ -416,8 +416,16 @@ export interface SearchOptions {
   readonly contextLines?: number
   /** Skip source hydration and return metadata-only results. */
   readonly noContent?: boolean
+  /** Return each file once with its best chunk; `topK` then counts files. */
+  readonly groupByFile?: boolean
   /** Explicit production retrieval profile. */
   readonly profile?: ProductionProfileName
+}
+
+/** Inclusive 1-based line range. */
+export interface LineRange {
+  readonly startLine: number
+  readonly endLine: number
 }
 
 /** A single search result from a semantic query. Results are sorted by `rank` ascending. */
@@ -437,6 +445,8 @@ export interface SearchResult {
   readonly startLine: number
   /** 1-based end line (inclusive) of the chunk in the source file. */
   readonly endLine: number
+  /** Further matches in this file, best first. Only present when results are grouped by file. */
+  readonly otherRanges?: readonly LineRange[]
   /** The chunk's source text, or null when metadata-only output was requested. */
   readonly text: string | null
   /** Lines immediately preceding the chunk. Null when not requested or when truncated. */

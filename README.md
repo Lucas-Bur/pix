@@ -38,16 +38,16 @@ not run the document transformer.
 
 ## Commands
 
-| Command                      | Description                                                                                                                                                                      | JSON flag |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| `pix init [--model MODEL]`   | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                | `--json`  |
-| `pix config`                 | Open the project settings for Dense backend, model preset, Sparse runtime, and optional reranking after fusion                                                                   | `--json`  |
-| `pix config show`            | Show the project settings read by the CLI and MCP                                                                                                                                | `--json`  |
-| `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                      | `--json`  |
-| `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-content`, `--profile`) | `--json`  |
-| `pix mcp`                    | Run the host-managed MCP stdio server with the same retrieval options as `pix query`                                                                                             | —         |
-| `pix status`                 | Show index statistics                                                                                                                                                            | `--json`  |
-| `pix reset`                  | Delete index files (chunks + vectors)                                                                                                                                            | `--json`  |
+| Command                      | Description                                                                                                                                                                                    | JSON flag |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `pix init [--model MODEL]`   | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                              | `--json`  |
+| `pix config`                 | Open the project settings for Dense backend, model preset, Sparse runtime, and optional reranking after fusion                                                                                 | `--json`  |
+| `pix config show`            | Show the project settings read by the CLI and MCP                                                                                                                                              | `--json`  |
+| `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                                    | `--json`  |
+| `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--profile`) | `--json`  |
+| `pix mcp`                    | Run the host-managed MCP stdio server with the same retrieval options as `pix query`                                                                                                           | —         |
+| `pix status`                 | Show index statistics                                                                                                                                                                          | `--json`  |
+| `pix reset`                  | Delete index files (chunks + vectors)                                                                                                                                                          | `--json`  |
 
 All one-shot commands support the global `--json` flag before or after a subcommand for structured
 output on stdout — ideal for piping to AI agents.
@@ -61,6 +61,10 @@ Repeat `--skip-extension EXTENSION`, `pix bench --device DEVICE`, `--batch-size 
 `--sparse-batch-size COUNT` for list-valued options.
 Use `pix bench --profile PROFILE --apply` to persist the recommendation for the selected benchmark
 profile.
+`pix query` returns each file once. A result is the best chunk of the file, followed by the line ranges of up
+to three further matches (`config.yaml:139-167, also 12-30`), and `--top` counts files. JSON and MCP list the
+ranges in `otherRanges`. Use `--no-group` to rank chunks individually, for example to get the text of several
+matches in one file.
 Use `--profile compatibility|balanced|code-navigation|natural-language` to select a runtime profile.
 Compatibility is currently the only matrix-calibrated profile and uses the benchmark-selected DBSF
 fusion; the other named profiles temporarily reuse it until the matrix determines distinct values. Profile

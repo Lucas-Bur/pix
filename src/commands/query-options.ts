@@ -41,6 +41,12 @@ export const queryAliasFlags = {
     Flag.withDescription("Maximum characters across the complete response"),
     Flag.optional,
   ),
+  groupByFile: Flag.Boolean("group").pipe(
+    Flag.withDefault(true),
+    Flag.withDescription(
+      "Return each file once with its best chunk and list further matches as line ranges (default: enabled; disable with --no-group)",
+    ),
+  ),
   noContent: Flag.Boolean("content").pipe(
     Flag.withDefault(true),
     Flag.map((content) => !content),
@@ -59,6 +65,10 @@ export const queryAliasFlags = {
 /** CLI flags accepted by `pix run`. */
 export const queryAliasRunFlags = {
   ...queryAliasFlags,
+  groupByFile: Flag.Boolean("group").pipe(
+    Flag.optional,
+    Flag.withDescription("Override whether each file is returned once; disable with --no-group"),
+  ),
   noContent: Flag.Boolean("content").pipe(
     Flag.optional,
     Flag.map(Option.map((content) => !content)),
@@ -88,6 +98,7 @@ const queryCommandRetrievalFlags = {
   ignorePath: queryAliasFlags.ignorePath,
   onlyPath: queryAliasFlags.onlyPath,
   maxCharacters: queryAliasFlags.maxCharacters,
+  groupByFile: queryAliasFlags.groupByFile,
   noContent: queryAliasFlags.noContent,
   profile: queryAliasFlags.profile,
 } satisfies Record<QueryOptionName, unknown>

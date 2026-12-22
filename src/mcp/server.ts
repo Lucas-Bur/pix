@@ -22,7 +22,7 @@ import { StatusResultSchema } from "../domain/status.js"
 
 const QueryTool = Tool.make("query", {
   description:
-    "Semantic discovery search for the current repository. Use this first when exploring an unfamiliar codebase or locating files related to a concept in natural language. Start with noContent=true and a small top value, then inspect the returned files for exact source. Do not use this for exact identifier or literal-string lookup when the name is already known.",
+    "Semantic discovery search for the current repository. Use this first when exploring an unfamiliar codebase or locating files related to a concept in natural language. Start with noContent=true and a small top value, then inspect the returned files at startLine-endLine and otherRanges for exact source. Do not use this for exact identifier or literal-string lookup when the name is already known.",
   parameters: QueryRequestSchema,
   success: QueryResponseSchema,
   failure: Schema.String,

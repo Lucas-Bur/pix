@@ -163,7 +163,7 @@ CLI-only.
 
 ### Query Alias
 
-Named query-only preset stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `noContent`, and `profile`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name>` executes a saved preset with optional request-scoped overrides.
+Named query-only preset stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the search text as `queryText` (exposed as `query` by CLI and MCP) plus query options (`top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, `noContent`, and `profile`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix run <name>` executes a saved preset with optional request-scoped overrides.
 
 ### Clipboard Copy
 
@@ -496,7 +496,7 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 
 - `pix init` — Create `.pix/config.json` and the self-ignoring `.pix/.gitignore`. Prompts for model selection unless `--model MODEL` selects a registered model explicitly.
 - `pix index` — Incrementally refresh the index. Unchanged files reuse chunk metadata, vectors, BM25 terms, and identifier postings; changed chunks use the embedding cache before inference. Repeat `--ignore-path PATTERN` and `--skip-extension EXTENSION` for one-shot exclusions.
-- `pix query "<text>" [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-content] [--profile compatibility|balanced|code-navigation|natural-language]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Source text loads only after top-K selection; `compatibility` is the matrix-calibrated runtime configuration and the other named profiles currently reuse it.
+- `pix query "<text>" [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content] [--profile compatibility|balanced|code-navigation|natural-language]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection; `compatibility` is the matrix-calibrated runtime configuration and the other named profiles currently reuse it.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
 - `pix status` — Show index statistics
 - `pix reset` — Delete the active SQLite index snapshot while retaining historical embeddings

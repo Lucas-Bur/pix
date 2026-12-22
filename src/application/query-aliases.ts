@@ -19,6 +19,7 @@ const savedOptions = (request: AliasAddRequest): QueryAliasOptions => ({
   ...(request.onlyPath !== undefined &&
     request.onlyPath.length > 0 && { onlyPath: request.onlyPath }),
   ...(request.maxCharacters !== undefined && { maxCharacters: request.maxCharacters }),
+  ...(request.groupByFile === false && { groupByFile: false }),
   ...(request.noContent === true && { noContent: true }),
   ...(request.profile !== undefined && { profile: request.profile }),
 })
@@ -58,6 +59,7 @@ const resolveAliasQuery = (alias: QueryAlias, request: AliasRunRequest): QueryRe
       ? request.onlyPath
       : alias.options.onlyPath,
   maxCharacters: request.maxCharacters ?? alias.options.maxCharacters,
+  groupByFile: request.groupByFile ?? alias.options.groupByFile,
   noContent: request.noContent ?? alias.options.noContent,
   profile: request.profile ?? alias.options.profile,
 })

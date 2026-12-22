@@ -13,6 +13,7 @@ import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { ONNX_CONFIG } from "../domain/config.js"
 import { ModelMismatchError, NoIndexError } from "../domain/errors.js"
 import { ConfigStore, Embedder, IndexStore, SparseEmbedder } from "../domain/ports.js"
+import type { SearchOptions } from "../domain/ports.js"
 import type { SparseVector } from "../domain/sparse.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
 import { QueryProject } from "./query-project.js"
@@ -183,6 +184,53 @@ it.effect("QueryProject.queryProject returns hybrid-ranked results via the selec
     expect(results.length).toBeGreaterThan(0)
     expect(results[0].file).toBe("src/handler.ts")
     expect(results.every((result) => result.score >= 0 && result.score <= 1)).toBe(true)
+  }).pipe(Effect.provide(hybridLayer), Effect.scoped),
+)
+
+it.effect("QueryProject groups results by file on request", () =>
+  Effect.gen(function* () {
+    // Five matching chunks in one file, listed before the only match in another file.
+    const texts = [...Array.from({ length: 5 }, () => "parse request parse request"), "parse"]
+    yield* indexFixture(
+      texts.map((text, idx) =>
+        makeChunk({
+          id: `c${idx}`,
+          idx,
+          text,
+          file: idx < 5 ? "src/parser.ts" : "src/other.ts",
+          startLine: idx * 10 + 1,
+          endLine: idx * 10 + 5,
+        }),
+      ),
+      texts.map(() => makeEmbedding(0.1)),
+    )
+    const project = yield* QueryProject
+    const query = (options: SearchOptions) =>
+      Effect.map(
+        project.queryProject("parse request", { noContent: true, ...options }),
+        ({ results }) => results,
+      )
+
+    const chunks = yield* query({ topK: 2 })
+    expect(chunks.map(({ file }) => file)).toEqual(["src/parser.ts", "src/parser.ts"])
+    expect(chunks[0]).not.toHaveProperty("otherRanges")
+
+    const files = yield* query({ topK: 2, groupByFile: true })
+    expect(files.map(({ rank, file }) => [rank, file])).toEqual([
+      [1, "src/parser.ts"],
+      [2, "src/other.ts"],
+    ])
+    const [{ startLine, score, otherRanges }] = files
+    expect({ startLine, score }).toEqual({
+      startLine: chunks[0]?.startLine,
+      score: chunks[0]?.score,
+    })
+    expect(otherRanges).toHaveLength(3)
+    expect(otherRanges?.[0]).toEqual({
+      startLine: chunks[1]?.startLine,
+      endLine: chunks[1]?.endLine,
+    })
+    expect(files[1]).not.toHaveProperty("otherRanges")
   }).pipe(Effect.provide(hybridLayer), Effect.scoped),
 )
 

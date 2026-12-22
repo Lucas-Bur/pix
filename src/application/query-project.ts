@@ -11,7 +11,13 @@ import {
   type AllStoreErrors,
 } from "../domain/errors.js"
 import { ConfigStore, Embedder, IndexStore, Reranker, SparseEmbedder } from "../domain/ports.js"
-import type { ChunkMetadata, SearchOptions, SearchResponse, SearchResult } from "../domain/ports.js"
+import type {
+  ChunkMetadata,
+  LineRange,
+  SearchOptions,
+  SearchResponse,
+  SearchResult,
+} from "../domain/ports.js"
 import {
   type EvidenceRouterConfig,
   resolveProductionProfile,
@@ -60,6 +66,33 @@ export const filterResults = <T extends Pick<SearchResult, "file">>(
     if (onlyFilter && !onlyFilter.ignores(r.file)) return false
     return true
   })
+}
+
+/** Further matches listed per file. In a small project every chunk ranks, relevant or not. */
+const MAX_OTHER_RANGES = 3
+
+/**
+ * Keep the best chunk of each file and attach the line ranges of its next matches. Stops at the
+ * first file beyond `topK`, so only chunks ranked above it are listed.
+ */
+const groupByFile = <T extends Pick<SearchResult, "file"> & LineRange>(
+  ranked: readonly T[],
+  topK: number,
+): (T & Pick<SearchResult, "otherRanges">)[] => {
+  const files = new Map<string, { readonly best: T; readonly otherRanges: LineRange[] }>()
+  for (const result of ranked) {
+    const { startLine, endLine } = result
+    const known = files.get(result.file)
+    if (!known) {
+      if (files.size >= topK) break
+      files.set(result.file, { best: result, otherRanges: [] })
+    } else if (known.otherRanges.length < MAX_OTHER_RANGES) {
+      known.otherRanges.push({ startLine, endLine })
+    }
+  }
+  return [...files.values()].map(({ best, otherRanges }) =>
+    otherRanges.length > 0 ? { ...best, otherRanges } : best,
+  )
 }
 
 const fuseResults = (
@@ -245,11 +278,8 @@ const make = Effect.gen(function* () {
         ]
       })
 
-      const topK = options?.topK
-      const finalResults =
-        topK != null
-          ? ranked.slice(0, Math.max(0, Math.min(Math.floor(topK), ranked.length)))
-          : ranked
+      const topK = Math.max(0, Math.floor(options?.topK ?? ranked.length))
+      const finalResults = options?.groupByFile ? groupByFile(ranked, topK) : ranked.slice(0, topK)
 
       const hydratedResults = options?.noContent
         ? finalResults

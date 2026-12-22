@@ -13,6 +13,7 @@ test("a query request applies transport-independent defaults", () => {
     ignorePath: [],
     onlyPath: [],
     maxCharacters: undefined,
+    groupByFile: true,
     noContent: false,
     profile: "compatibility",
   })

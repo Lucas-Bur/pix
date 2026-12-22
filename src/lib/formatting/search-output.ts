@@ -9,8 +9,15 @@ export const formatBytes = (bytes: number): string => {
 }
 
 /** Format a result's file location as metadata string */
-const formatResultMetadata = (result: SearchResult): string =>
-  `${result.file}:${result.startLine}-${result.endLine}`
+const formatResultMetadata = ({
+  file,
+  startLine,
+  endLine,
+  otherRanges = [],
+}: SearchResult): string => {
+  const others = otherRanges.map((range) => `${range.startLine}-${range.endLine}`).join(", ")
+  return `${file}:${startLine}-${endLine}${others && `, also ${others}`}`
+}
 
 const formatScores = ({ score, rerankScore }: SearchResult): string =>
   rerankScore === undefined
@@ -52,6 +59,7 @@ export const toJsonOutput = (
     file: r.file,
     startLine: r.startLine,
     endLine: r.endLine,
+    ...(r.otherRanges && { otherRanges: r.otherRanges }),
     ...buildContentFields(r, ctxLines, noContent),
   }))
 
