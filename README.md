@@ -27,8 +27,9 @@ pix index
 pix bench
 ```
 
-Pix starts and stops the server for the selected preset. It reuses `llama-server` on PATH and can
-download the portable build on Windows x64. The first run downloads the selected weights. See the
+Pix starts and stops the server for the selected preset. It uses `llama-server` on PATH or downloads the
+official build for Linux, macOS on Apple silicon, or Windows, including CUDA libraries for NVIDIA GPUs on
+Linux. The first run also downloads the selected weights. See the
 [local model presets and manual server commands](./docs/llama-cpp.md#use-a-local-llama-server).
 
 The first index downloads both the Dense model and the pinned OpenSearch learned Sparse document model

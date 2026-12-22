@@ -1,14 +1,10 @@
-import { execFile, spawn } from "node:child_process"
-import { createHash, randomUUID } from "node:crypto"
-import { createReadStream, createWriteStream } from "node:fs"
-import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { spawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:net"
 import { availableParallelism } from "node:os"
-import { delimiter, join, resolve } from "node:path"
-import { Readable } from "node:stream"
-import { pipeline } from "node:stream/promises"
+import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
-import { promisify } from "node:util"
 
 import { Effect, Redacted } from "effect"
 
@@ -16,12 +12,9 @@ import type { ChannelDevice } from "../domain/device.js"
 import { ModelLoadError } from "../domain/errors.js"
 import { LLAMA_SPARSE_DOCUMENT_MODEL, LLAMA_SPARSE_DOCUMENT_REVISION } from "../domain/sparse.js"
 import { modelDirectory } from "../lib/model-directory.js"
+import { ensurePinnedFile, pathExists, verifyFile } from "../lib/pinned-file.js"
+import { findLlamaServer } from "./llama-binary.js"
 
-const release = "b13559"
-const archiveHashes = {
-  vulkan: "4d21c498e36e6ae685ad5a42deffb3b1824957e4fce7b522069fa341ee137031",
-  cpu: "12006875947be52fd210d0b764162e86838ad7624d6e837f9978f5da8a8c8344",
-}
 const hf = "https://huggingface.co/"
 
 /** One GGUF file pix can serve, downloaded directly or converted from a pinned checkpoint. */
@@ -94,41 +87,13 @@ const artifacts: Readonly<Record<string, Artifact>> = {
   },
 }
 
-const exists = (path: string) =>
-  access(path).then(
-    () => true,
-    () => false,
-  )
-
-const verifyFile = async (path: string, expected: string, signal: AbortSignal) => {
-  const hash = createHash("sha256")
-  for await (const chunk of createReadStream(path, { signal })) hash.update(chunk)
-  if (hash.digest("hex") !== expected) throw new Error(`Unexpected SHA-256 for ${path}`)
-}
-
-/** Fetch a pinned file once. It only reaches `path` after its hash matched. */
-const ensureDownload = async (path: string, url: string, hash: string, signal: AbortSignal) => {
-  if (await exists(path)) return
-  const temporary = `${path}.${randomUUID()}.part`
-  try {
-    const response = await fetch(url, { signal })
-    if (!response.ok || !response.body)
-      throw new Error(`Download failed (${response.status}): ${url}`)
-    await pipeline(Readable.fromWeb(response.body), createWriteStream(temporary), { signal })
-    await verifyFile(temporary, hash, signal)
-    await rename(temporary, path)
-  } finally {
-    await rm(temporary, { force: true })
-  }
-}
-
 /** Download the model, converting a checkpoint once, and return the paths of both files. */
 const ensureModel = async (root: string, artifact: Artifact, signal: AbortSignal) => {
   const file = join(root, artifact.name)
   const { checkpoint } = artifact
   const source = checkpoint ? join(root, checkpoint.name) : file
-  await ensureDownload(source, hf + artifact.source, artifact.hash, signal)
-  if (checkpoint && !(await exists(file))) {
+  await ensurePinnedFile(source, hf + artifact.source, artifact.hash, signal)
+  if (checkpoint && !(await pathExists(file))) {
     const { maskedLanguageModelToGguf, readSafetensors } =
       await import("../lib/sparse/masked-lm-gguf.js")
     const gguf = maskedLanguageModelToGguf(readSafetensors(await readFile(source)), checkpoint)
@@ -142,46 +107,6 @@ const ensureModel = async (root: string, artifact: Artifact, signal: AbortSignal
     }
   }
   return { file, source }
-}
-
-const findBinary = async (root: string, signal: AbortSignal) => {
-  const windows = process.platform === "win32"
-  const executable = windows ? "llama-server.exe" : "llama-server"
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-    if (!dir) continue
-    const path = resolve(dir, executable)
-    if (await exists(path)) return path
-  }
-  if (!windows || process.arch !== "x64") {
-    throw new Error(
-      "Install llama-server on PATH or configure an existing server with --server-url.",
-    )
-  }
-  const vulkan = await exists(
-    join(process.env.SystemRoot ?? "C:\\Windows", "System32", "vulkan-1.dll"),
-  )
-  const flavor = vulkan ? "vulkan" : "cpu"
-  const directory = join(root, vulkan ? `llama-${release}` : `llama-${release}-cpu`)
-  const binary = join(directory, executable)
-  if (await exists(binary)) return binary
-  const archive = join(root, `llama-${flavor}.zip`)
-  const url = `https://github.com/ggml-org/llama.cpp/releases/download/${release}/llama-${release}-bin-win-${flavor}-x64.zip`
-  await ensureDownload(archive, url, archiveHashes[flavor], signal)
-  const temporary = `${directory}.${randomUUID()}.part`
-  await mkdir(temporary)
-  try {
-    await promisify(execFile)("tar.exe", ["-xf", archive, "-C", temporary], {
-      windowsHide: true,
-      signal,
-    })
-    await access(join(temporary, executable))
-    await rename(temporary, directory).catch(async (error: unknown) => {
-      if (!(await exists(binary))) throw error
-    })
-  } finally {
-    await rm(temporary, { force: true, recursive: true })
-  }
-  return binary
 }
 
 const localPort = () =>
@@ -214,7 +139,7 @@ export const startManagedLlama = (model: string, useCpu = false) =>
       try: async (signal) => {
         const root = modelDirectory()
         await mkdir(root, { recursive: true })
-        const binary = await findBinary(root, signal)
+        const binary = await findLlamaServer(root, signal)
         const { file, source } = await ensureModel(root, artifact, signal)
         return { binary, file, source, port: await localPort() }
       },
