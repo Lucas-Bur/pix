@@ -5,14 +5,19 @@ import { Effect } from "effect"
 
 import type { Chunk } from "../../../src/domain/chunk.js"
 import { DEFAULT_CONFIG } from "../../../src/domain/config.js"
-import type { Identifier } from "../../../src/domain/identifier.js"
-import type { Bm25Index, ChunkingOptions } from "../../../src/domain/ports.js"
-import { getExtension } from "../../../src/lib/config/extension.js"
-import { extractIdentifiers } from "../../../src/lib/parsing/identifier-extractor.js"
+import {
+  IdentifierExtractor,
+  type Bm25Index,
+  type ChunkingOptions,
+} from "../../../src/domain/ports.js"
 import { buildExtensionRegistry } from "../../../src/lib/registry.js"
 import { buildBm25Index } from "../../../src/lib/retrieval/bm25.js"
-import { buildIdentifierIndex } from "../../../src/lib/retrieval/identifier-index.js"
+import {
+  buildIdentifierIndex,
+  joinFileIdentifiers,
+} from "../../../src/lib/retrieval/identifier-index.js"
 import { chunkTextWithRegistry } from "../../../src/services/chunker.js"
+import { IdentifierExtractorLive } from "../../../src/services/identifier-extractor.js"
 import type { ChunkIdentifiers } from "../evaluation/metrics.js"
 import type { CorpusManifest } from "./manifest.js"
 import { listCorpusFiles } from "./repository.js"
@@ -36,42 +41,26 @@ export const prepareCorpus = (
     const startedAt = performance.now()
     const registry = buildExtensionRegistry(DEFAULT_CONFIG.skipExtensions)
     const files = yield* listCorpusFiles(repositoryPath, manifest)
-    const chunksByFile = yield* Effect.forEach(
+    const { extractIdentifiers } = yield* IdentifierExtractor
+    const preparedFiles = yield* Effect.forEach(
       files,
       (file) =>
-        Effect.tryPromise({
-          try: () => readFile(path.join(repositoryPath, ...file.split("/")), "utf8"),
-          catch: (cause) => new Error(`Could not read benchmark source ${file}`, { cause }),
-        }).pipe(
-          Effect.flatMap((text) => chunkTextWithRegistry(text, file, registry, chunkingOptions)),
-        ),
+        Effect.gen(function* () {
+          const text = yield* Effect.tryPromise({
+            try: () => readFile(path.join(repositoryPath, ...file.split("/")), "utf8"),
+            catch: (cause) => new Error(`Could not read benchmark source ${file}`, { cause }),
+          })
+          const chunks = yield* chunkTextWithRegistry(text, file, registry, chunkingOptions)
+          return { chunks, identifiers: yield* extractIdentifiers(file, text, chunks) }
+        }),
       { concurrency: DEFAULT_CONFIG.chunkConcurrency },
     )
-    const chunks = chunksByFile.flat()
-    const identifiers: Identifier[] = []
-    const identifiersByChunk = new Map<number, ReadonlySet<string>>()
-
-    for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
-      const chunk = chunks[chunkIndex]
-      const entry = registry[getExtension(chunk.file)]
-      const parser = entry?.parser
-      const mapKind = entry?.mapKind
-      const extracted =
-        parser && mapKind
-          ? yield* Effect.try({
-              try: () => extractIdentifiers(parser, mapKind, chunk.text, chunkIndex),
-              catch: (cause) =>
-                new Error(
-                  `Identifier extraction failed for ${chunk.file}:${chunk.startLine}-${chunk.endLine}`,
-                  { cause },
-                ),
-            })
-          : []
-      identifiers.push(...extracted)
-      identifiersByChunk.set(
-        chunkIndex,
-        new Set(extracted.map((identifier) => identifier.name.toLowerCase())),
-      )
+    const chunks = preparedFiles.flatMap((file) => file.chunks)
+    const identifiers = joinFileIdentifiers(preparedFiles)
+    const identifiersByChunk = new Map<number, Set<string>>()
+    for (const { name, chunkIndex } of identifiers) {
+      const names = identifiersByChunk.get(chunkIndex) ?? new Set()
+      identifiersByChunk.set(chunkIndex, names.add(name.toLowerCase()))
     }
 
     return {
@@ -81,4 +70,4 @@ export const prepareCorpus = (
       identifiersByChunk,
       preparationDurationMs: performance.now() - startedAt,
     }
-  })
+  }).pipe(Effect.provide(IdentifierExtractorLive))
