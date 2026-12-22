@@ -9,6 +9,7 @@ const result = (file: string, score: number, dense: number, extra?: Partial<Resu
   rank: 1,
   score,
   channels: { dense },
+  pathWeight: 1,
   file,
   startLine: 1,
   endLine: 2,
@@ -90,4 +91,22 @@ test("a file whose best chunk differs between nested projects appears once when 
   ]
   expect(locations(responses)).toEqual([[1, "/work", "docs/a.md"]])
   expect(mergeProjects({ query: "test", groupByFile: false }, responses)).toHaveLength(2)
+})
+
+test("path weights apply once to the scores of the merged results", () => {
+  const merge = (pathWeight: number) =>
+    mergeProjects({ query: "test" }, [
+      response("/a", [result("a.test.ts", 0.9 * pathWeight, 0.9, { pathWeight })]),
+      response("/b", [result("b.ts", 0.8, 0.8), result("c.ts", 0.1, 0.1)]),
+    ])
+  const [best] = merge(1)
+  expect(best?.file).toBe("a.test.ts")
+  const weighted = merge(0.8)
+  expect(weighted.map(({ rank, file }) => [rank, file])).toEqual([
+    [1, "b.ts"],
+    [2, "a.test.ts"],
+    [3, "c.ts"],
+  ])
+  expect(weighted[1]?.score).toBeCloseTo(best!.score * 0.8)
+  expect(weighted[1]).not.toHaveProperty("pathWeight")
 })

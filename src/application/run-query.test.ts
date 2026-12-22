@@ -124,6 +124,7 @@ const projectsLayer = (requests: QueryRequest[], identities: Readonly<Record<str
             rank,
             score: 1 / rank,
             channels: { dense: (root === "/notes" ? 0.8 : 0.4) / rank },
+            pathWeight: 1,
             file: `${rank}.md`,
             startLine: 1,
             endLine: 1,

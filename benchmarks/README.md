@@ -303,7 +303,7 @@ channel rankings are reused for every fusion experiment:
 - a fixed five-channel `1/1/1/1/1` RRF baseline, equal-weight combinations and ablations
 - the historical RRF routing (`rrf`)
 - `production`, the fusion a product query with the selected Dense model uses, with the weights from
-  `resolveRouterConfig`. The "current Production router" of the guardrails below is a different
+  `resolveRouterConfig` and the default `pathWeights`. The "current Production router" of the guardrails below is a different
   baseline: it always uses the general `PRODUCTION_COMPATIBILITY_CONFIG`
 - `grep`, the text search baseline described above
 - a coarse relative weight grid with 1,023 raw configurations followed by bounded 0.1-step refinement

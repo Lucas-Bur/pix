@@ -31,9 +31,10 @@ import {
 } from "../lib/retrieval/evidence-router.js"
 import { groupByFile } from "../lib/retrieval/group-by-file.js"
 import { rankIdentity } from "../lib/retrieval/identity.js"
+import { applyPathWeights } from "../lib/retrieval/path-weights.js"
 import { routeAndFuse } from "../lib/retrieval/route-and-fuse.js"
 
-interface RankedResult extends Omit<ProjectSearchResult, "rank"> {
+interface RankedResult extends Omit<ProjectSearchResult, "rank" | "pathWeight"> {
   readonly startOffset: number
   readonly endOffset: number
   readonly contentHash: string
@@ -207,18 +208,18 @@ const make = Effect.gen(function* () {
       const results = Object.values(rankings).some((list) => list.length > 0)
         ? fuseResults(rankings, evidence, routerConfig, entryMap)
         : []
-      const filtered = filterResults(results, options)
+      const weighted = applyPathWeights(filterResults(results, options), config.pathWeights)
 
       const settings = config.reranker
       const ranked = yield* Effect.gen(function* () {
-        if (!settings) return filtered
-        const shortlist = filtered.slice(0, settings.candidates)
+        if (!settings) return weighted
+        const shortlist = weighted.slice(0, settings.candidates)
         const sources = yield* Effect.forEach(shortlist, (result) => loadSource(result, 0))
         const available = sources.flatMap(({ text }, index) =>
           text === null ? [] : [{ text, result: shortlist[index]! }],
         )
         // A single match needs its score as well, to be comparable to matches of other projects.
-        if (available.length === 0) return filtered
+        if (available.length === 0) return weighted
         const order = yield* reranker.rank(
           settings,
           queryText,
@@ -231,7 +232,7 @@ const make = Effect.gen(function* () {
             const { index: candidate, score: rerankScore } = order[next++]!
             return { ...available[candidate]!.result, rerankScore }
           }),
-          ...filtered.slice(shortlist.length),
+          ...weighted.slice(shortlist.length),
         ]
       })
 

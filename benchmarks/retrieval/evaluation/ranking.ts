@@ -1,3 +1,4 @@
+import { DEFAULT_CONFIG } from "../../../src/domain/config.js"
 import type { RankedChunk } from "../../../src/domain/ports.js"
 import {
   CHANNEL_NAMES,
@@ -15,6 +16,7 @@ import {
 } from "../../../src/lib/retrieval/evidence-router.js"
 import { fuseRankings } from "../../../src/lib/retrieval/fusion.js"
 import { rankIdentity } from "../../../src/lib/retrieval/identity.js"
+import { applyPathWeights } from "../../../src/lib/retrieval/path-weights.js"
 import { routeAndFuse } from "../../../src/lib/retrieval/route-and-fuse.js"
 import type { PreparedCorpus } from "../corpus/prepare.js"
 import { HISTORICAL_RRF_BASELINE_CONFIG } from "./baseline.js"
@@ -105,17 +107,24 @@ export const rankLexicalChannels = (
   bm25: rankBm25(query, corpus.bm25Index),
 })
 
-/** Fuse precomputed channel rankings the way a product query with this Dense model does. */
+/**
+ * Fuse precomputed channel rankings and apply the default path weights the way a product query with
+ * this Dense model does.
+ */
 export const fuseProduction = (
   query: string,
   rankings: ChannelRankings,
   termCoverage: QueryTermCoverage,
   model: string,
+  chunks: PreparedCorpus["chunks"],
 ): readonly RankedChunk[] =>
-  routeAndFuse(
-    rankings,
-    buildRoutingEvidence(query, rankings, termCoverage),
-    resolveRouterConfig(model),
+  applyPathWeights(
+    routeAndFuse(
+      rankings,
+      buildRoutingEvidence(query, rankings, termCoverage),
+      resolveRouterConfig(model),
+    ).map((ranked) => ({ ...ranked, file: chunks[ranked.chunkIndex]!.file })),
+    DEFAULT_CONFIG.pathWeights,
   )
 
 /** Fuse precomputed channel rankings with equal weights or the historical RRF routing. */

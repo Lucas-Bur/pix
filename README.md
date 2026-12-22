@@ -112,7 +112,7 @@ flowchart LR
   dense --> fusion
   sparse --> fusion
   fusion["Fusion (DBSF)<br/>normalize the scores of each ranking,<br/>multiply by its weight, add up"]
-  fusion --> filter["Path filters"]
+  fusion --> filter["Path filters<br/>and path weights"]
   filter --> rerank["Reranker, optional<br/>reorders the best 20"]
   rerank --> group["Best chunk per file,<br/>first 5 files"]
   group --> source["Load the source text<br/>of these results"]

@@ -79,6 +79,13 @@ const VectorSearchConfigSchema = Schema.Struct({
   turboQuantThreshold: Schema.Finite,
 })
 
+const PathWeightSchema = Schema.Struct({
+  /** Gitignore-style patterns. Unlike in `ignoredPaths`, upper and lower case differ. */
+  paths: Schema.Array(Schema.String),
+  /** Factor for the fused score. Zero is not allowed, because it would hide files. */
+  weight: Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(1)),
+})
+
 /**
  * Runtime schema for persisted project configuration. Defines the structure and validation rules
  * for `.pix/config.json`.
@@ -99,6 +106,8 @@ export const ConfigSchema = Schema.Struct({
   reranker: Schema.optionalKey(RerankerConfigSchema),
   sparseEmbedder: SparseEmbedderConfigSchema,
   vectorSearch: VectorSearchConfigSchema,
+  /** Rank some files lower at query time. The last matching entry decides, no match means 1. */
+  pathWeights: Schema.Array(PathWeightSchema),
 })
 
 /** Domain config type inferred from ConfigSchema. */
@@ -169,4 +178,7 @@ export const DEFAULT_CONFIG: Config = {
     mode: "exact",
     turboQuantThreshold: 50_000,
   },
+  // Lowering test files moved answers in production code up, but also answers in tests down, see
+  // benchmarks/BASELINE.md.
+  pathWeights: [],
 }

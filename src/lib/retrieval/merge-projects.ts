@@ -28,7 +28,8 @@ const dropFoundByOthers = <A extends Location>(
 /**
  * Rank the results of several projects together. The fused scores of a project only compare its own
  * chunks, so an unrelated project also has a best result with a high score. The raw channel scores
- * are fused again over the results of all projects instead.
+ * are fused again over the results of all projects instead, and the path weights applied to the new
+ * scores.
  */
 export const mergeProjects = (
   { query, groupByFile = QUERY_DEFAULTS.groupByFile }: QueryRequest,
@@ -61,7 +62,12 @@ export const mergeProjects = (
     rankings,
     buildRoutingEvidence(query, rankings),
     resolveRouterConfig(responses[0]!.dense.model),
-  ).map(({ chunkIndex, score }) => ({ ...candidates[chunkIndex]!, score }))
+  )
+    .map(({ chunkIndex, score }) => {
+      const candidate = candidates[chunkIndex]!
+      return { ...candidate, score: score * candidate.pathWeight }
+    })
+    .sort((left, right) => right.score - left.score)
 
   const isReranked = responses.every(
     ({ results }) => results.length === 0 || results[0]!.rerankScore !== undefined,
@@ -75,6 +81,9 @@ export const mergeProjects = (
   }
   // Both projects may consider another chunk of the file the best one.
   return (groupByFile ? dropFoundByOthers(merged, path) : merged).map(
-    ({ channels: _channels, ...result }, index) => ({ ...result, rank: index + 1 }),
+    ({ channels: _channels, pathWeight: _pathWeight, ...result }, index) => ({
+      ...result,
+      rank: index + 1,
+    }),
   )
 }

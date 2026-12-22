@@ -282,6 +282,7 @@ it.effect("pix query --root names the project of each result", () => {
               rank: 1,
               score: 1,
               channels: { dense: root === "/notes" ? 0.9 : 0.1 },
+              pathWeight: 1,
               file: "a.md",
               startLine: 1,
               endLine: 2,
@@ -306,6 +307,7 @@ it.effect("pix query --root names the project of each result", () => {
       expect(data).not.toHaveProperty("root")
       expect(data).toMatchObject({ results: [{ root: "/notes", file: "a.md" }, { root: "/api" }] })
       expect(JSON.stringify(data)).not.toContain("channels")
+      expect(JSON.stringify(data)).not.toContain("pathWeight")
     })
     const lines = (yield* Ref.get(ref)).flatMap((entry) =>
       entry._tag === "text" ? [entry.message] : [],

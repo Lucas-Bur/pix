@@ -130,7 +130,7 @@ const QueryResultSchema = Schema.Struct({
   score: Schema.Finite.pipe(
     Schema.annotate({
       description:
-        "Fused retrieval score, roughly 0 to 1. Defines the order unless rerankScore is present.",
+        "Fused retrieval score after path weights, roughly 0 to 1. Defines the order unless rerankScore is present.",
     }),
   ),
   rerankScore: Schema.optional(
@@ -164,10 +164,12 @@ const QueryResultSchema = Schema.Struct({
   contextAfter: Schema.Union([Schema.String, Schema.Null]),
 })
 
-/** Result with the raw channel scores that make it comparable to results of other projects. */
+/** Result with the raw channel scores and path weight that `mergeProjects` needs to score it again. */
 const ProjectQueryResultSchema = Schema.Struct({
   ...QueryResultSchema.fields,
   channels: ChannelScoresSchema,
+  /** Factor already contained in `score`. */
+  pathWeight: Schema.Finite,
 })
 
 /** Result of one project with the raw scores that make it comparable to other projects. */

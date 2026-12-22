@@ -160,7 +160,7 @@ on the CPU took two to five times as long while another program was busy. Set `L
 ### Optional reranker
 
 Reranking starts off. `pix config --reranker llama.cpp` starts the BGE Reranker v2 M3 on the first
-query that has a shortlist to rerank. Pix fuses the retrieval channels, applies path filters,
+query that has a shortlist to rerank. Pix fuses the retrieval channels, applies path filters and [path weights](./guide.md#path-weights),
 reranks up to 20 candidates by default, then applies the requested result limit. This works
 with every Dense model. To use your own rank-pooling server instead:
 
