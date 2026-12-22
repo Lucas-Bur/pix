@@ -30,6 +30,10 @@ Both identifier channels consume a pre-built two-map index persisted in `.pix/in
 
 The map shape uses plain `Record` (not `Map`) for direct JSON serialization at the storage boundary, consistent with `Bm25Index`.
 
+A query names an identifier if it consists of nothing else, or if it contains the name in a spelling that
+prose does not use: `runQuery`, `HTTPException`, or `max_size`. Every word in backticks counts too, so
+`` `tokenize()` `` names `tokenize`. Plain words of a question do not count.
+
 `chunkIndex` here is **global** — the chunk's persisted SQLite `ordinal` (and equivalently its position in `phase1.chunks` at index time), NOT the per-file `idx` field the chunker assigns. The query-time scorers resolve `chunkIndex` against `entryMap`, which is keyed by the same ordinal. Mixing the two scopes silently biases identity/camelcase matches toward whichever file was indexed first, since two different files' chunks (both at per-file `idx 0`) would otherwise collide on global index 0.
 
 `IdentifierKind` is a language-agnostic three-category vocabulary: `"function" | "type" | "value"`. Each tree-sitter grammar's specific node types (e.g. `function_declaration`, `class_declaration`, `variable_declarator`) are mapped onto this vocabulary at extraction time via a per-language `mapKind` table.

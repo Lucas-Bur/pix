@@ -258,11 +258,7 @@ describe("retrieval benchmark fixture", () => {
       corpus.bm25Index,
       corpus.identifierIndex,
     )
-    const partial = buildQueryTermCoverage(
-      "loadProjectConfiguration missing",
-      corpus.bm25Index,
-      corpus.identifierIndex,
-    )
+    const partial = buildQueryTermCoverage("load missing", corpus.bm25Index, corpus.identifierIndex)
 
     expect(complete.bm25Idf).toBe(1)
     expect(complete.identity).toBe(1)
