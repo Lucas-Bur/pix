@@ -140,7 +140,7 @@ Measure the question types with pix and grep. This needs an embedding model but 
 vp run bench:retrieval:question-types
 ```
 
-The first run took about four minutes on a laptop GPU, later runs about one minute because the index
+The first run took about four minutes on a laptop GPU, later runs almost two minutes because the index
 is cached. It writes `benchmarks/results/question-types-*.json` and a Markdown report with the quality
 by type and the rank of the answer for each question. `PIX_BENCH_MODELS` selects the model.
 
@@ -212,9 +212,10 @@ to keep development runs fast.
 
 The first run clones repositories into `benchmarks/.cache/repos` and downloads missing Hugging Face
 models. Dense and Sparse use the production embedders and their automatic device selection.
-The maximum embedding batch size is two; unusually long chunks run individually. Each benchmark model
-run creates a fresh migrated in-memory SQLite index and computes its Dense and Sparse vectors once.
-The production adapters own persistence and ranking; no benchmark embedding or Sparse cache exists.
+The maximum embedding batch size is two; unusually long chunks run individually. Dense and Sparse
+vectors are kept in one SQLite database per corpus below `benchmarks/.cache/retrieval/v2`. Its name
+depends on the chunks and the model settings, so a changed chunker computes new vectors. Rankings are
+computed in every run, so a changed scorer always takes effect.
 Limit an exploratory run with comma-separated environment variables:
 
 ```powershell

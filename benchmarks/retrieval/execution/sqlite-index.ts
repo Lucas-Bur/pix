@@ -7,7 +7,6 @@ import { ConfigStore, IndexStore, SparseEmbedder } from "../../../src/domain/por
 import { SparseEmbedderBase } from "../../../src/services/sparse-embedder.js"
 import { SqliteIndexStoreBase } from "../../../src/services/sqlite-index-store.js"
 import { sqliteIndexDatabaseLayer } from "../../../src/services/sqlite-index-store/client.js"
-import { ensureBenchmarkCacheTable } from "./benchmark-cache.js"
 
 const sqliteBenchmarkLayer = (databasePath: string) =>
   Layer.merge(SqliteIndexStoreBase, SparseEmbedderBase).pipe(
@@ -29,10 +28,4 @@ export const withSqliteBenchmarkStore = <A, E>(
   effect: Effect.Effect<A, E, IndexStore | SparseEmbedder | SqlClient.SqlClient>,
   databasePath = ":memory:",
 ): Effect.Effect<A, E | Error> =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient
-      yield* ensureBenchmarkCacheTable(sql)
-      return yield* effect
-    }).pipe(Effect.provide(sqliteBenchmarkLayer(databasePath))),
-  )
+  Effect.scoped(effect.pipe(Effect.provide(sqliteBenchmarkLayer(databasePath))))
