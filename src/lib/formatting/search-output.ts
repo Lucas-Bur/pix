@@ -61,10 +61,23 @@ export const toQueryOutput = (response: QueryResponse): QueryOutput => ({
   ...(response.warnings.length > 0 && { warnings: response.warnings }),
 })
 
+const TRUNCATION_MARK = " [...]"
+
+/** Leave out the context lines and, if that is not enough, the end of the text. */
+const shortenResult = (result: SearchResult, maxChars: number): SearchResult | undefined => {
+  const withoutContext = { ...result, contextBefore: null, contextAfter: null }
+  if (result.text === null || result.text.length <= maxChars) return withoutContext
+  const textBudget = maxChars - TRUNCATION_MARK.length
+  if (textBudget <= 0) return undefined
+  // Half of a surrogate pair, such as an emoji, is not valid in JSON for every client.
+  const text = result.text.slice(0, textBudget).replace(/[\uD800-\uDBFF]$/u, "")
+  return { ...withoutContext, text: `${text}${TRUNCATION_MARK}` }
+}
+
 /**
  * Apply a character budget to search results. Returns results in rank order capped by the budget.
- * The last result may be truncated to fit the remaining budget. Character count includes file path,
- * line numbers, chunk text, and context lines.
+ * The last result may lose its context lines and the end of its text to fit the remaining budget.
+ * Character count includes file path, line numbers, chunk text, and context lines.
  */
 export const applyCharBudget = (
   results: readonly SearchResult[],
@@ -72,33 +85,17 @@ export const applyCharBudget = (
 ): { results: readonly SearchResult[]; truncated: boolean } => {
   if (!maxChars || maxChars <= 0) return { results, truncated: false }
 
-  const budgeted: SearchResult[] = []
   let remaining = maxChars
-  let truncated = false
-
-  for (const result of results) {
-    const indicator = " [...]"
+  for (const [index, result] of results.entries()) {
     const metadata = `${formatResultMetadata(result)}\n`
-    const text = result.text ?? ""
-    const formatted = `${metadata}${text}${result.contextBefore ? `\n${result.contextBefore}` : ""}${result.contextAfter ? `\n${result.contextAfter}` : ""}`
-    const chars = formatted.length
-
-    if (chars <= remaining) {
-      budgeted.push(result)
-      remaining -= chars
-    } else {
-      truncated = true
-      const textBudget = remaining - metadata.length - indicator.length
-      if (textBudget <= 0) break
-      budgeted.push({
-        ...result,
-        text: `${text.slice(0, textBudget)}${indicator}`,
-        contextBefore: null,
-        contextAfter: null,
-      })
-      break
+    const context = [result.contextBefore, result.contextAfter].filter(Boolean)
+    const chars = [`${metadata}${result.text ?? ""}`, ...context].join("\n").length
+    if (chars > remaining) {
+      const last =
+        remaining < metadata.length ? undefined : shortenResult(result, remaining - metadata.length)
+      return { results: [...results.slice(0, index), ...(last ? [last] : [])], truncated: true }
     }
+    remaining -= chars
   }
-
-  return { results: budgeted, truncated }
+  return { results, truncated: false }
 }

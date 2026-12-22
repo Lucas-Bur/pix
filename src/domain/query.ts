@@ -191,7 +191,7 @@ const QueryWarningSchema = Schema.Union([
     omittedResults: Schema.Finite,
   }).annotate({
     description:
-      "The response reached maxCharacters. The text of the last result can be cut, and omittedResults further results are missing. Search without source text to get all locations.",
+      "The response reached maxCharacters. The last result can lack context lines or the end of its text, and omittedResults further results are missing. Search without source text to get all locations.",
   }),
 ])
 

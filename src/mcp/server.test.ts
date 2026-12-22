@@ -263,6 +263,9 @@ it.effect("the MCP query tool returns the message of a failure as plain text", (
 
 it.effect("the MCP query tool limits the source text and says what it left out", () => {
   const applicationLayer = testLayer({
+    contents: {
+      ".pix/aliases.json": JSON.stringify({ short: { options: { maxCharacters: 10_000 } } }),
+    },
     projectRegistryLayer: Layer.mock(ProjectRegistry, {
       resolve: () => Effect.succeed([{ root: "/notes", directory: "" }]),
     }),
@@ -312,6 +315,9 @@ it.effect("the MCP query tool limits the source text and says what it left out",
         { text: expect.stringMatching(/ \[\.\.\.\]$/u) },
       ],
       warnings: [{ _tag: "TextTruncated", maxCharacters: 20_000, omittedResults: 1 }],
+    })
+    expect(yield* search({ includeText: true, alias: "short" })).toMatchObject({
+      warnings: [{ _tag: "TextTruncated", maxCharacters: 10_000, omittedResults: 2 }],
     })
     const locations = yield* search({})
     expect(locations).toMatchObject({ results: [{}, {}, {}, { file: "4.md" }] })

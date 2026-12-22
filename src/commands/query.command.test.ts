@@ -329,5 +329,18 @@ it.effect("pix query --max-characters truncates the text", () => {
     yield* expectJsonEntry(ref, (data) =>
       expect(resultsOf(data)[0]?.text).toMatch(/^export .* \[\.\.\.\]$/u),
     )
+    yield* expectLogEntry(ref, {
+      severity: "warn",
+      messageIncludes: "Output limited to 30 characters, 0 further",
+    })
+  })
+})
+
+it.effect("pix query does not claim that nothing was found when the limit left it out", () => {
+  const { ref, effect } = runQuery(["--max-characters", "1", "--top", "1", "test"])
+  return Effect.gen(function* () {
+    yield* effect
+    yield* expectLogEntry(ref, { severity: "warn", messageIncludes: "1 further result(s)" })
+    expect(JSON.stringify(yield* Ref.get(ref))).not.toContain("No results found")
   })
 })

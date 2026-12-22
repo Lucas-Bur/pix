@@ -18,11 +18,14 @@ const formatWarning = (warning: QueryWarning): string =>
 
 const renderResults = (d: typeof Display.Service, response: QueryResponse): Effect.Effect<void> =>
   Effect.gen(function* () {
-    const { root, excludedRepositories, results } = response
+    const { root, excludedRepositories, results, warnings } = response
     yield* d.json(toQueryOutput(response))
 
     if (results.length === 0) {
-      yield* d.log("No results found", "warn")
+      // A tiny character limit can leave out every result. The warning already says so.
+      if (!warnings.some(({ _tag }) => _tag === "TextTruncated")) {
+        yield* d.log("No results found", "warn")
+      }
     } else {
       if (root !== undefined) yield* d.log(`Paths are relative to ${root}`, "info")
       yield* Effect.forEach(results, (result) => d.text(formatResult(result)))

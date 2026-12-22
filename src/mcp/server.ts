@@ -44,7 +44,7 @@ const queryParameters = Schema.Struct({
   includeText: Schema.optional(
     Schema.Boolean.pipe(
       Schema.annotate({
-        description: `Return the source text of each result as well (default: false). Five results take about 2,000 tokens with text and 200 without. Results beyond ${MAX_CHARACTERS} characters are left out.`,
+        description: `Return the source text of each result as well (default: false). Five results take about 2,000 tokens with text and 200 without. Results beyond ${MAX_CHARACTERS} characters are left out by default.`,
       }),
     ),
   ),
