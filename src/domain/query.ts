@@ -140,6 +140,11 @@ const QueryWarningSchema = Schema.TaggedStruct("TopKClamped", {
 
 /** Structured response shared by CLI and MCP query adapters. */
 export const QueryResponseSchema = Schema.Struct({
+  root: Schema.String.pipe(
+    Schema.annotate({
+      description: "Absolute path of the searched project. Every file is relative to it.",
+    }),
+  ),
   indexRefresh: QueryIndexRefreshSchema,
   results: Schema.Array(QueryResultSchema),
   validationErrors: Schema.Array(ChunkValidationErrorSchema),

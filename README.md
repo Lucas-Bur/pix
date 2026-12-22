@@ -61,12 +61,19 @@ not run the document transformer.
 | `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--profile`) | `--json`  |
 | `pix mcp`                    | Run the host-managed MCP stdio server with the same retrieval options as `pix query`                                                                                                           | —         |
 | `pix server status\|stop`    | Show or stop the background process that keeps models loaded                                                                                                                                   | `--json`  |
+| `pix project list\|name`     | List indexed projects, or name the current one for `--project`                                                                                                                                 | `--json`  |
 | `pix status`                 | Show index statistics                                                                                                                                                                          | `--json`  |
 | `pix reset`                  | Delete index files (chunks + vectors)                                                                                                                                                          | `--json`  |
 
 All one-shot commands support the global `--json` flag before or after a subcommand for structured
 output on stdout — ideal for piping to AI agents.
-Use the global `-C DIRECTORY` (`--cwd`) flag to run any command, including `pix mcp`, in another project.
+Pix works from any subdirectory of a project: it uses the closest directory with a `.pix` folder inside the Git
+checkout. `pix init` creates a separate project in the current directory. In JSON output, `root` names the project
+that the paths belong to.
+
+Use the global `-C DIRECTORY` (`--cwd`) flag to run any command, including `pix mcp`, in another directory, or
+`--project NAME` (`-P`) for a project that was indexed before. `pix project list` shows all names, and
+`pix project name NAME` changes the name of the current project.
 Run `pix --help` or `pix <command> --help` for descriptions, accepted formats, defaults, and examples.
 Files that contain a private key or a recognizable access token (AWS, GitHub, GitLab, Slack) stay out of the
 index. `pix index` names them. The regular expressions are in `secretPatterns` in `.pix/config.json`. After

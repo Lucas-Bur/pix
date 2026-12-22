@@ -34,3 +34,7 @@ export const embeddingCacheFile = (options: CacheLocationOptions = {}): string |
   if (configured === "off") return null
   return configured || userCachePath("embeddings-1.db", options)
 }
+
+/** Per-user directory with one small file for each indexed project. */
+export const projectRegistryDirectory = (options: CacheLocationOptions = {}): string =>
+  userCachePath("projects", options)

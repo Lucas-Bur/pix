@@ -161,6 +161,7 @@ it.effect("pix query --json on empty index returns empty array", () => {
     expect(entries.some((e) => e._tag === "spinner")).toBe(true)
     yield* expectJsonEntry(ref, (data) => {
       expect(data).toEqual({
+        root: process.cwd(),
         indexRefresh: {
           kind: "full",
           processedFiles: 0,

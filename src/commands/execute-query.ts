@@ -12,6 +12,7 @@ const renderResults = (
   warnings: QueryResponse["warnings"],
   ctxLines: number,
   noContent: boolean,
+  root: string,
   indexRefresh: {
     readonly kind: "full" | "incremental" | "none"
     readonly processedFiles: number
@@ -24,6 +25,7 @@ const renderResults = (
     const { results, validationErrors } = response
 
     yield* d.json({
+      root,
       indexRefresh,
       results: toJsonOutput(results, ctxLines, noContent),
       ...(validationErrors.length > 0 && { validationErrors }),
@@ -33,6 +35,7 @@ const renderResults = (
     if (results.length === 0) {
       yield* d.log("No results found", "warn")
     } else {
+      yield* d.log(`Paths are relative to ${root}`, "info")
       yield* Effect.forEach(results, (result) => d.text(formatResult(result, noContent)))
     }
   })
@@ -65,6 +68,7 @@ export const executeQuery = (request: QueryRequest, copy: boolean) =>
       response.warnings,
       normalized.contextLines,
       normalized.noContent,
+      response.root,
       response.indexRefresh,
     )
   })
