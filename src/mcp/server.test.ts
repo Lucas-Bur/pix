@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
 import { expect, it } from "@effect/vitest"
 import {
   Cause,
@@ -26,6 +30,7 @@ import { IndexProject } from "../application/index-project.js"
 import { QueryProject } from "../application/query-project.js"
 import { ConfigValidationError } from "../domain/errors.js"
 import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
+import McpLayer from "../layers/mcp-layer.js"
 import { pixMcpTools, pixMcpStdioLayer } from "./server.js"
 
 const defaultApplicationLayer = testLayer({
@@ -253,42 +258,47 @@ it.effect("the MCP query tool applies a saved alias and names the known ones oth
 )
 
 /** Run the stdio server and exchange single JSON-RPC lines with it, like a host process. */
-const startStdioServer = Effect.gen(function* () {
-  const stdin = yield* Queue.make<Uint8Array, Cause.Done<void>>()
-  const stdout = yield* Queue.make<string | Uint8Array, Cause.Done<void>>()
-  const responses = yield* Queue.make<string, Cause.Done<void>>()
-  const serverLayer = pixMcpStdioLayer("test", defaultApplicationLayer).pipe(
-    Layer.provide(defaultApplicationLayer),
-    Layer.provide(
-      Stdio.layerTest({
-        stdin: Stream.fromQueue(stdin),
-        stdout: () => Sink.fromQueue(stdout),
-      }),
-    ),
-  )
-  const fiber = yield* Layer.launch(serverLayer).pipe(Effect.forkChild)
-  yield* Stream.fromQueue(stdout).pipe(
-    Stream.map((chunk) => (typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk)),
-    Stream.decodeText(),
-    Stream.splitLines,
-    Stream.runForEach((line) => Queue.offer(responses, line)),
-    Effect.forkChild,
-  )
-  const send = (message: object) =>
-    Queue.offer(
-      stdin,
-      new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n"),
+const startStdioServer = (
+  layer: Layer.Layer<never, unknown, Stdio.Stdio> = pixMcpStdioLayer(
+    "test",
+    defaultApplicationLayer,
+  ).pipe(Layer.provide(defaultApplicationLayer)),
+) =>
+  Effect.gen(function* () {
+    const stdin = yield* Queue.make<Uint8Array, Cause.Done<void>>()
+    const stdout = yield* Queue.make<string | Uint8Array, Cause.Done<void>>()
+    const responses = yield* Queue.make<string, Cause.Done<void>>()
+    const serverLayer = layer.pipe(
+      Layer.provide(
+        Stdio.layerTest({
+          stdin: Stream.fromQueue(stdin),
+          stdout: () => Sink.fromQueue(stdout),
+        }),
+      ),
     )
-  const receive = Queue.take(responses).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(McpSchema.JsonRpcResponse))),
-    Effect.timeout("2 seconds"),
-  )
-  return { send, receive, stdin, fiber }
-})
+    const fiber = yield* Layer.launch(serverLayer).pipe(Effect.forkChild)
+    yield* Stream.fromQueue(stdout).pipe(
+      Stream.map((chunk) => (typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk)),
+      Stream.decodeText(),
+      Stream.splitLines,
+      Stream.runForEach((line) => Queue.offer(responses, line)),
+      Effect.forkChild,
+    )
+    const send = (message: object) =>
+      Queue.offer(
+        stdin,
+        new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n"),
+      )
+    const receive = Queue.take(responses).pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(McpSchema.JsonRpcResponse))),
+      Effect.timeout("2 seconds"),
+    )
+    return { send, receive, stdin, fiber }
+  })
 
 it.effect("stdio serves the first tool call without a handshake and stops on EOF", () =>
   Effect.gen(function* () {
-    const { send, receive, stdin, fiber } = yield* startStdioServer
+    const { send, receive, stdin, fiber } = yield* startStdioServer()
     yield* send({
       id: 1,
       method: "tools/call",
@@ -318,7 +328,7 @@ it.effect.each(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"])(
   "stdio serves clients that start with a %s handshake",
   (protocolVersion) =>
     Effect.gen(function* () {
-      const { send, receive } = yield* startStdioServer
+      const { send, receive } = yield* startStdioServer()
       yield* send({
         id: 1,
         method: "initialize",
@@ -354,6 +364,47 @@ it.effect.each(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"])(
         result: { content: [{ type: "text", text: expect.stringContaining('"rank":1') }] },
       })
     }),
+)
+
+it.effect("the production server starts with an unreadable config and names it in the query", () =>
+  Effect.gen(function* () {
+    const previous = process.cwd()
+    const directory = mkdtempSync(join(tmpdir(), "pix-mcp-"))
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        process.chdir(previous)
+        rmSync(directory, { recursive: true, force: true })
+      }),
+    )
+    mkdirSync(join(directory, ".pix"))
+    writeFileSync(join(directory, ".pix", "config.json"), "{ broken")
+    process.chdir(directory)
+
+    const { send, receive } = yield* startStdioServer(McpLayer)
+    yield* send({
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "pix-test", version: "1.0.0" },
+      },
+    })
+    expect(yield* receive).toMatchObject({ id: 1, result: { serverInfo: { name: "pix" } } })
+    yield* send({ method: "notifications/initialized" })
+    yield* send({
+      id: 2,
+      method: "tools/call",
+      params: { name: "query", arguments: { query: "test" } },
+    })
+    expect(yield* receive).toMatchObject({
+      id: 2,
+      result: {
+        isError: true,
+        content: [{ text: expect.stringContaining(".pix/config.json") }],
+      },
+    })
+  }).pipe(Effect.scoped),
 )
 
 it.live("the MCP server serializes overlapping query executions", () =>

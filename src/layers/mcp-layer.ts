@@ -1,4 +1,4 @@
-import { NodeServices, NodeStdio } from "@effect/platform-node"
+import { NodeServices } from "@effect/platform-node"
 import { Layer } from "effect"
 
 import { IndexProjectLive } from "../application/index-project.js"
@@ -16,11 +16,11 @@ const SearchLive = commandLayer(
   FullInfraLayer,
 ).pipe(Layer.provide(McpDisplayLive))
 
-/** Complete long-running stdio MCP server layer. */
+/** Complete long-running MCP server layer. The command provides `Stdio`. */
 const McpLayer = pixMcpStdioLayer(VERSION, SearchLive).pipe(
-  Layer.provide(Layer.merge(QueryAliasStoreLive, ProjectRegistryLive)),
-  Layer.provide(NodeServices.layer),
-  Layer.provide(NodeStdio.layer),
+  Layer.provide(
+    Layer.merge(QueryAliasStoreLive, ProjectRegistryLive).pipe(Layer.provide(NodeServices.layer)),
+  ),
 )
 
 export default McpLayer
