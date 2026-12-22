@@ -18,8 +18,7 @@ const userCachePath = (
 
 /**
  * Per-user directory for model weights, tokenizers, and the portable llama.cpp build. All projects
- * share it. It stays outside of the projects because one set of models takes several hundred
- * megabytes, and because ONNX Runtime cannot load models that OneDrive keeps as reparse points.
+ * share it, because one set of models takes several hundred megabytes.
  */
 export const modelDirectory = (options: CacheLocationOptions = {}): string =>
   (options.env ?? process.env).PIX_MODEL_DIR || userCachePath("models", options)

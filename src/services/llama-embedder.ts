@@ -15,15 +15,14 @@ const timeout = "30 seconds"
 /** Provide the Dense port from llama-server, with an optional runtime origin override. */
 export const llamaEmbedderLayer = (
   config: Config["embedder"],
-  server: NonNullable<Config["embedder"]["llamaServer"]>,
+  server: Config["embedder"]["llamaServer"],
   verify = false,
   apiKey?: Redacted.Redacted<string>,
   device: ChannelDevice = { device: "external", fallbacks: [] },
 ) => {
-  const { model, dtype } = config
+  const { model } = config
   const { dimensions: dims, maxInputTokens, queryPrefix = "" } = server
   const baseUrl = new URL(server.url).origin
-  const batchSize = Math.max(1, Math.floor(config.batchSize))
   const modelLayer = OpenAiEmbeddingModel.layer({
     model,
     config: { encoding_format: "float" },
@@ -85,23 +84,13 @@ export const llamaEmbedderLayer = (
               model,
               actualTokens,
               limit: maxInputTokens,
-              scope: "input",
             })
           }
         })
 
-      const batchFor = (batchSize: number) => (texts: readonly string[]) =>
+      const batch = (texts: readonly string[]) =>
         Effect.gen(function* () {
           if (texts.length === 0) return []
-          if (texts.length > batchSize) {
-            return yield* new TokenLimitError({
-              message: `Dense batch for "${model}" has ${texts.length} inputs. The maximum is ${batchSize}.`,
-              model,
-              actualTokens: texts.length,
-              limit: batchSize,
-              scope: "batch",
-            })
-          }
           yield* Effect.forEach(texts, checkInput, { concurrency: 8, discard: true })
           const { embeddings } = yield* provider.embedMany(texts).pipe(
             noRedirect,
@@ -124,22 +113,12 @@ export const llamaEmbedderLayer = (
                 }),
               )
             }
-            return Effect.succeed({ vector: values, dims, dtype })
+            return Effect.succeed({ vector: values, dims })
           })
         })
 
-      const bound = (size: number) => {
-        const batch = batchFor(size)
-        return {
-          limits: { model, hardTokenLimit: maxInputTokens, maxInputTokens },
-          countTokens,
-          embed: (text: string) =>
-            batch([queryPrefix + text]).pipe(Effect.map((vectors) => vectors[0]!)),
-          batch: (texts: readonly string[], limit = size) => batchFor(limit)(texts),
-        }
-      }
       if (verify) {
-        yield* batchFor(1)(["pix embedding check"]).pipe(
+        yield* batch(["pix embedding check"]).pipe(
           Effect.mapError(
             (cause) =>
               new ModelLoadError({
@@ -151,10 +130,12 @@ export const llamaEmbedderLayer = (
         )
       }
       return {
-        ...bound(batchSize),
         settingsIdentity: denseSettingsIdentity(config),
+        limits: { model, maxInputTokens },
+        countTokens,
+        embed: (text) => batch([queryPrefix + text]).pipe(Effect.map((vectors) => vectors[0]!)),
+        batch,
         getDevice: Effect.succeed(device),
-        createForDevice: (options) => Effect.succeed(bound(options.batchSize ?? batchSize)),
       }
     }),
   ).pipe(Layer.provide(modelLayer), Layer.provide(FetchHttpClient.layer))

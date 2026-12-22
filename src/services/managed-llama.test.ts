@@ -6,7 +6,7 @@ import { expect, it } from "@effect/vitest"
 import { Effect, Redacted } from "effect"
 import { afterEach, vi } from "vitest"
 
-import { LLAMA_SPARSE_DOCUMENT_MODEL } from "../domain/sparse.js"
+import { SPARSE_DOCUMENT_MODEL } from "../domain/sparse.js"
 import { modelDirectory } from "../lib/model-directory.js"
 import { startManagedLlama } from "./managed-llama.js"
 
@@ -171,12 +171,14 @@ it.effect("reports unsupported presets and platforms before downloading", () =>
     vi.stubEnv("PATH", "")
     vi.stubGlobal(
       "process",
-      Object.create(process, { platform: { value: "linux" }, arch: { value: "riscv64" } }),
+      Object.create(process, { platform: { value: "darwin" }, arch: { value: "x64" } }),
     )
     const unknown = yield* Effect.flip(Effect.scoped(startManagedLlama("unknown")))
     expect(unknown.message).toContain("No managed GGUF preset")
     const unsupported = yield* Effect.flip(Effect.scoped(startManagedLlama("f2llm-v2-80m")))
-    expect(unsupported.message).toContain("no portable build for linux-riscv64")
+    expect(unsupported.message).toContain(
+      "pix cannot install llama-server on Intel Macs, because llama.cpp publishes no build for them. Install llama.cpp yourself (brew install llama.cpp)",
+    )
     expect(fetch).not.toHaveBeenCalled()
   }),
 )
@@ -229,7 +231,7 @@ it.effect("converts the Sparse checkpoint once and serves per-token output in pa
     useFakeWindows()
     const fetch = vi.fn(async (_url: string) => new Response("asset"))
     vi.stubGlobal("fetch", fetch)
-    const start = Effect.scoped(startManagedLlama(LLAMA_SPARSE_DOCUMENT_MODEL))
+    const start = Effect.scoped(startManagedLlama(SPARSE_DOCUMENT_MODEL))
     const { source } = yield* start
     expect(source).toBe(join(modelDirectory(), "opensearch-sparse-doc-v2-mini.safetensors"))
     expect(fake.args.join(" ")).toContain("opensearch-sparse-doc-v2-mini-f32.gguf")

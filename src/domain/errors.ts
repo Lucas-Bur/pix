@@ -31,28 +31,6 @@ export class ConfigValidationError extends Data.TaggedError("ConfigValidationErr
   }>
 }> {}
 
-/** Setting that contradicts another one and needs a decision. */
-interface ConfigConflict {
-  readonly field: string
-  readonly currentValue: string
-  readonly validOptions: readonly string[]
-  readonly reason: string
-}
-
-/** Config has coupled-rule conflicts that require human/agent input to resolve (e.g. unknown model). */
-export class ConfigHealError extends Data.TaggedError("ConfigHealError")<{
-  readonly message: string
-  readonly conflicts: ReadonlyArray<ConfigConflict>
-}> {
-  constructor({ conflicts }: { readonly conflicts: ReadonlyArray<ConfigConflict> }) {
-    const reasons = conflicts.map(
-      ({ field, reason, validOptions }) =>
-        `${reason}. Set ${field} in .pix/config.json to one of: ${validOptions.join(", ")}`,
-    )
-    super({ conflicts, message: reasons.join("\n") })
-  }
-}
-
 /** Config model differs from the model the index was built with. Re-index required. */
 export class ModelMismatchError extends Data.TaggedError("ModelMismatchError")<{
   readonly message: string
@@ -93,6 +71,11 @@ export class StoreError extends Data.TaggedError("StoreError")<{
   readonly cause?: unknown
 }> {}
 
+/** A stored or requested vector does not have the dimensions of the index. */
+export class VectorDecodeError extends Data.TaggedError("VectorDecodeError")<{
+  readonly message: string
+}> {}
+
 // === Processing errors ===
 
 /** Embedding model could not be downloaded or loaded. */
@@ -108,13 +91,12 @@ export class InferenceError extends Data.TaggedError("InferenceError")<{
   readonly cause?: unknown
 }> {}
 
-/** Input or batch exceeded a model-aware token budget before inference. */
+/** Input exceeded a model-aware token budget before inference. */
 export class TokenLimitError extends Data.TaggedError("TokenLimitError")<{
   readonly message: string
   readonly model: string
   readonly actualTokens: number
   readonly limit: number
-  readonly scope: "input" | "batch"
 }> {}
 
 /** A source chunk could not be safely split below the configured token limit. */
@@ -153,7 +135,6 @@ export type AllConfigErrors =
   | ConfigNotFoundError
   | ConfigMalformedError
   | ConfigValidationError
-  | ConfigHealError
 
 /** All index store error types. */
 export type AllStoreErrors = StoreError | DiskFullError | NoIndexError

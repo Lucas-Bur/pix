@@ -185,8 +185,8 @@ it.effect("reopens a migrated file database with its committed data", () => {
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         return yield* Effect.result(sql`
-          INSERT INTO index_meta (id, model, dims, dtype, last_index)
-          VALUES (1, 'missing-tokens', 384, 'fp32', 1)
+          INSERT INTO index_meta (id, model, dims, last_index)
+          VALUES (1, 'missing-tokens', 384, 1)
         `)
       }),
     )

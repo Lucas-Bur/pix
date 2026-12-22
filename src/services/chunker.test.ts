@@ -485,7 +485,7 @@ it.effect("Chunker splits a long line without counting the rest of the file for 
         return text.split(",").length
       })
     const embedder = {
-      limits: { model: "test", hardTokenLimit: 500, maxInputTokens: 500 },
+      limits: { model: "test", maxInputTokens: 500 },
       countTokens: count,
     }
 

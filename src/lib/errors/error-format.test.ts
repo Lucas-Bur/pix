@@ -1,6 +1,6 @@
 import { expect, test } from "@effect/vitest"
 
-import { ConfigHealError, ModelMismatchError } from "../../domain/errors.js"
+import { ModelMismatchError } from "../../domain/errors.js"
 import { errorText, formatError } from "./error-format.js"
 
 const expectError = (
@@ -120,20 +120,7 @@ test("formatError names the underlying error and leaves out stack traces", () =>
   })
 })
 
-test("config conflicts and model mismatches explain how to continue", () => {
-  const conflict = new ConfigHealError({
-    conflicts: [
-      {
-        field: "embedder.model",
-        currentValue: "x",
-        validOptions: ["a", "b"],
-        reason: 'Unknown model "x"',
-      },
-    ],
-  })
-  expect(formatError(conflict).message).toBe(
-    'Unknown model "x". Set embedder.model in .pix/config.json to one of: a, b',
-  )
+test("model mismatches name both models", () => {
   const mismatch = new ModelMismatchError({ configModel: "new", indexModel: "old" })
   expect(formatError(mismatch)).toMatchObject({
     code: "MODEL_MISMATCH",

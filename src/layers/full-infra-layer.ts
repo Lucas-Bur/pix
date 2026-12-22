@@ -13,11 +13,7 @@ import { SparseEmbedderLive } from "../services/sparse-embedder.js"
 import { EmbedderLayer } from "./embedder-layer.js"
 import { IndexStoreLayer } from "./index-store-layer.js"
 
-/**
- * Full infrastructure layer for the index command. Provides: Scanner, ContentExtractor, Chunker,
- * Embedder, IndexStore, EmbeddingCache, IdentifierExtractor, ConfigStore, ModelRegistry,
- * DeviceDetection, FileSystem (via NodeServices)
- */
+/** Full infrastructure layer for commands that index or search. */
 export const FullInfraLayer = Layer.mergeAll(
   IndexStoreLayer,
   EmbeddingCacheLive,

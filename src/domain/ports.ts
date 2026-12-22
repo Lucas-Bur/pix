@@ -2,10 +2,8 @@ import { Context, Effect, Option } from "effect"
 
 import type { Chunk, Embedding } from "./chunk.js"
 import type { Config } from "./config.js"
-import type { ChannelDevice, DeviceType, IndexDevices } from "./device.js"
+import type { ChannelDevice, IndexDevices } from "./device.js"
 import type { IndexDiagnostic } from "./diagnostics.js"
-import type { EmbeddingDtype } from "./dtype.js"
-import type { DtypeMismatchError, IndexMeta, VectorDecodeError } from "./dtype.js"
 import type {
   AllConfigErrors,
   ClipboardError,
@@ -14,9 +12,6 @@ import type {
   AliasValidationError,
   ChunkValidationError,
   ConfigError,
-  ConfigMalformedError,
-  ConfigNotFoundError,
-  ConfigValidationError,
   DiskFullError,
   InteractiveError,
   NoIndexError,
@@ -26,12 +21,12 @@ import type {
   InferenceError,
   TokenLimitError,
   AllProcessorErrors,
+  VectorDecodeError,
 } from "./errors.js"
 import type { IdentifierIndexMaps } from "./identifier-index.js"
 import type { Identifier } from "./identifier.js"
-import type { FileManifestEntry, IndexContract, StoredChunk } from "./index-data.js"
+import type { FileManifestEntry, IndexContract, IndexMeta, StoredChunk } from "./index-data.js"
 import type { ModelServerStatus } from "./model-server.js"
-import type { ModelInfo, ModelTokenLimits } from "./models.js"
 import type { RegisteredProject } from "./project.js"
 import type { QueryAlias } from "./query-alias.js"
 import type { ProjectQueryResponse, QueryRequest, SavedQueryOptions } from "./query.js"
@@ -82,56 +77,16 @@ export interface ScannedFile {
 
 // === ConfigStore Port ===
 
-/** A conflict found during config heal — a field value that violates a coupled rule. */
-export interface HealConflict {
-  /** Dotted path to the conflicting field (e.g. "embedder.dtype"). */
-  readonly field: string
-  /** The invalid value currently in the config. */
-  readonly currentValue: string
-  /** Valid values the user/agent can choose from. */
-  readonly validOptions: readonly string[]
-  /** Human-readable explanation of why this is a conflict. */
-  readonly reason: string
-  /** True if the conflict was auto-resolved with a default value. */
-  readonly healed: boolean
-  /** The value applied if healed (undefined if not healed). */
-  readonly healedValue?: string
-}
-
-/** Result of healConfig — the healed config plus a list of all conflicts found. */
-interface HealPlan {
-  readonly config: Config
-  readonly conflicts: ReadonlyArray<HealConflict>
-}
-
 /** Port for reading/writing `.pix/config.json`. */
 export class ConfigStore extends Context.Service<
   ConfigStore,
   {
-    /** Read and heal config in memory. Fails on unhealable conflicts (unknown model). */
+    /** Read the config. Defaults fill missing fields. */
     readonly readConfig: Effect.Effect<Config, AllConfigErrors>
-    /** Read and heal config, returning a full plan with all conflicts (including unhealed). */
-    readonly healConfig: Effect.Effect<
-      HealPlan,
-      ConfigError | ConfigNotFoundError | ConfigMalformedError | ConfigValidationError
-    >
     readonly writeConfig: (config: Config) => Effect.Effect<void, ConfigError | DiskFullError>
     readonly configExists: Effect.Effect<boolean>
   }
 >()("ConfigStore") {}
-
-// === ModelRegistry Port ===
-
-/** Port for querying embedding model metadata (dtypes, dims, defaults). */
-export class ModelRegistry extends Context.Service<
-  ModelRegistry,
-  {
-    /** Look up model info by HuggingFace model identifier. Returns Option.none if unknown. */
-    readonly get: (id: string) => Effect.Effect<Option.Option<ModelInfo>>
-    /** List all registered model IDs. */
-    readonly list: Effect.Effect<readonly string[]>
-  }
->()("ModelRegistry") {}
 
 // === Scanner Port ===
 
@@ -217,52 +172,12 @@ export class IdentifierExtractor extends Context.Service<
 
 // === Embedder Port ===
 
-/** Configuration for creating an embedder for a specific device. */
-export interface EmbedderDeviceConfig {
-  readonly device: DeviceType
-  readonly model: string
-  readonly dtype: EmbeddingDtype
-  readonly dims: number
-  readonly hardTokenLimit?: number
-  readonly maxInputTokens?: number
-  readonly batchSize?: number
-}
-
-/** Token limits reported by a loaded embedding adapter. */
-export interface EmbeddingLimits extends ModelTokenLimits {
+/** Token limit of an embedding model. */
+export interface EmbeddingLimits {
   /** Model identifier used for diagnostics. */
   readonly model: string
-}
-
-/** An embedder instance bound to a specific device configuration. */
-export interface BoundEmbedder {
-  readonly limits: EmbeddingLimits
-  /** Count one input with special tokens and truncation disabled. */
-  readonly countTokens: (text: string) => Effect.Effect<number, ModelLoadError | InferenceError>
-  readonly embed: (
-    text: string,
-  ) => Effect.Effect<Embedding, ModelLoadError | InferenceError | TokenLimitError>
-  readonly batch: (
-    texts: readonly string[],
-    batchLimit?: number,
-  ) => Effect.Effect<ReadonlyArray<Embedding>, ModelLoadError | InferenceError | TokenLimitError>
-}
-
-/** Configuration for creating a sparse embedder bound to one benchmark device and batch size. */
-export interface SparseDeviceConfig {
-  readonly device: DeviceType
-  readonly batchSize: number
-}
-
-/** A sparse embedder instance bound to a specific device and batch size. */
-export interface BoundSparseEmbedder {
-  readonly limits: EmbeddingLimits
-  /** Count one input with special tokens and truncation disabled. */
-  readonly countTokens: (text: string) => Effect.Effect<number, ModelLoadError | InferenceError>
-  /** Encode a batch of source chunks into learned sparse vectors. */
-  readonly batch: (
-    texts: readonly string[],
-  ) => Effect.Effect<ReadonlyArray<SparseVector>, ModelLoadError | InferenceError | TokenLimitError>
+  /** Largest input including special tokens. */
+  readonly maxInputTokens: number
 }
 
 /** Port for creating vector embeddings from text. */
@@ -284,14 +199,9 @@ export class Embedder extends Context.Service<
     /** Batch-embed texts. Fails with ModelLoadError or InferenceError. */
     readonly batch: (
       texts: readonly string[],
-      batchLimit?: number,
     ) => Effect.Effect<readonly Embedding[], ModelLoadError | InferenceError | TokenLimitError>
     /** Device that runs the model, or `undefined` while a lazily loaded runtime has not started. */
     readonly getDevice: Effect.Effect<ChannelDevice | undefined>
-    /** Create a fresh embedder instance for a specific device (used by benchmark). */
-    readonly createForDevice: (
-      cfg: EmbedderDeviceConfig,
-    ) => Effect.Effect<BoundEmbedder, ModelLoadError>
   }
 >()("Embedder") {}
 
@@ -335,10 +245,6 @@ export class SparseEmbedder extends Context.Service<
     ) => Effect.Effect<readonly SparseVector[], ModelLoadError | InferenceError | TokenLimitError>
     /** Device that runs the document model, or `undefined` while the model has not been loaded. */
     readonly getDevice: Effect.Effect<ChannelDevice | undefined>
-    /** Create a fresh sparse encoder for an explicit device and batch size (used by benchmark). */
-    readonly createForDevice: (
-      cfg: SparseDeviceConfig,
-    ) => Effect.Effect<BoundSparseEmbedder, ModelLoadError>
     /** Load and hash-verify the complete static query-IDF table for index persistence. */
     readonly loadIdf: Effect.Effect<readonly SparseTerm[], ModelLoadError>
     /** Tokenize a query for SQLite's persisted static IDF lookup. */
@@ -347,20 +253,6 @@ export class SparseEmbedder extends Context.Service<
     ) => Effect.Effect<SparseQuery, ModelLoadError | InferenceError>
   }
 >()("SparseEmbedder") {}
-
-// === DeviceDetection Port ===
-
-/** Port for detecting available embedding compute devices. */
-export class DeviceDetection extends Context.Service<
-  DeviceDetection,
-  {
-    /** Test all devices independently and return the working devices in priority order. */
-    readonly detectAll: (
-      model: string,
-      dtype: EmbeddingDtype,
-    ) => Effect.Effect<readonly DeviceType[], never>
-  }
->()("DeviceDetection") {}
 
 // === IndexStore Port ===
 
@@ -539,7 +431,7 @@ export class IndexStore extends Context.Service<
     /** Load all index data needed for hybrid search (chunks + vectors + BM25 + identifiers). */
     readonly loadSearchData: Effect.Effect<
       SearchData,
-      StoreError | NoIndexError | DtypeMismatchError | VectorDecodeError
+      StoreError | NoIndexError | VectorDecodeError
     >
     /** Rank active chunks through SQLite vector search without loading vectors into JavaScript. */
     readonly searchDense: (

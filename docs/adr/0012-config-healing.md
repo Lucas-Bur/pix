@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR 0031](./0031-llama-cpp-only.md)
 
 ## Context
 

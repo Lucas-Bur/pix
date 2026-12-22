@@ -10,33 +10,26 @@ const expectLeft = <A>(result: Result.Result<unknown, A>): A => {
 }
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
-import { ONNX_CONFIG } from "../domain/config.js"
+import { DEFAULT_CONFIG } from "../domain/config.js"
 import { ConfigStore } from "../domain/ports.js"
 import { ConfigStoreLive } from "./config-store.js"
-import { ModelRegistryLive } from "./models.js"
 
 const makeLayer = (contents?: FileTree) =>
-  Layer.provideMerge(
-    Layer.provideMerge(ConfigStoreLive, memoryFsLayer(contents ?? {})),
-    ModelRegistryLive,
-  )
+  Layer.provideMerge(ConfigStoreLive, memoryFsLayer(contents ?? {}))
 
 it.effect("ConfigStore.writeConfig creates .pix config and self-ignore files", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const fs = yield* FileSystem
-    yield* store.writeConfig(ONNX_CONFIG)
+    yield* store.writeConfig(DEFAULT_CONFIG)
     expect(yield* fs.readFileString(".pix/.gitignore")).toBe("*\n")
     const config = yield* store.readConfig
-    expect(config.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
+    expect(config.embedder.model).toBe("f2llm-v2-80m")
     expect(config.chunkTokens).toBeUndefined()
     expect(config.overlapLines).toBe(10)
     expect(config.skipExtensions).toEqual([])
-    expect(config.embedder.batchSize).toBe(16)
-    expect(config.sparseEmbedder.model).toBe(
-      "raul3820/opensearch-neural-sparse-encoding-doc-v3-distill-onnx",
-    )
-    expect(config.sparseEmbedder.batchSize).toBe(2)
+    expect(config.embedder.batchSize).toBe(4)
+    expect(config.sparseEmbedder.batchSize).toBe(8)
     expect(config.sparseEmbedder.device).toBe("auto")
     expect(config.ignoredPaths).toEqual([
       ".pix",
@@ -78,7 +71,7 @@ it.effect("ConfigStore.configExists returns false when no config", () =>
 it.effect("ConfigStore.configExists returns true when config exists", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
-    yield* store.writeConfig(ONNX_CONFIG)
+    yield* store.writeConfig(DEFAULT_CONFIG)
     const exists = yield* store.configExists
     expect(exists).toBe(true)
   }).pipe(Effect.provide(makeLayer())),
@@ -92,7 +85,7 @@ it.effect("readConfig returns ConfigMalformedError for invalid JSON", () =>
   }).pipe(Effect.provide(makeLayer({ ".pix/config.json": "not json" }))),
 )
 
-it.effect("readConfig heals missing embedder with defaults (was validation error pre-heal)", () =>
+it.effect("readConfig fills a missing embedder with defaults", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const config = yield* store.readConfig
@@ -102,8 +95,8 @@ it.effect("readConfig heals missing embedder with defaults (was validation error
 )
 
 const invalidConfig = {
-  ...ONNX_CONFIG,
-  embedder: { ...ONNX_CONFIG.embedder, device: "cuda!" },
+  ...DEFAULT_CONFIG,
+  embedder: { ...DEFAULT_CONFIG.embedder, device: "cuda!" },
 }
 
 it.effect("readConfig returns ConfigValidationError for an invalid secret pattern", () =>
@@ -113,7 +106,7 @@ it.effect("readConfig returns ConfigValidationError for an invalid secret patter
   }).pipe(
     Effect.provide(
       makeLayer({
-        ".pix/config.json": JSON.stringify({ ...ONNX_CONFIG, secretPatterns: ["("] }),
+        ".pix/config.json": JSON.stringify({ ...DEFAULT_CONFIG, secretPatterns: ["("] }),
       }),
     ),
   ),
@@ -142,8 +135,8 @@ it.effect("readConfig rejects a non-positive sparse batch size", () =>
     Effect.provide(
       makeLayer({
         ".pix/config.json": JSON.stringify({
-          ...ONNX_CONFIG,
-          sparseEmbedder: { ...ONNX_CONFIG.sparseEmbedder, batchSize: 0 },
+          ...DEFAULT_CONFIG,
+          sparseEmbedder: { ...DEFAULT_CONFIG.sparseEmbedder, batchSize: 0 },
         }),
       }),
     ),
@@ -154,17 +147,16 @@ it.effect("readConfig passes through a valid config", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const config = yield* store.readConfig
-    expect(config.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
+    expect(config.embedder.model).toBe("f2llm-v2-80m")
   }).pipe(Effect.provide(makeLayer({ ".pix/config.json": makeConfigJson() }))),
 )
 
-it.effect("readConfig heals missing embedder key with defaults", () =>
+it.effect("readConfig fills missing embedder fields with defaults", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const config = yield* store.readConfig
     expect(config.embedder.model).toBe("f2llm-v2-80m")
     expect(config.embedder.device).toBe("auto")
-    expect(config.embedder.dtype).toBe("q8")
     expect(config.embedder.batchSize).toBe(4)
   }).pipe(
     Effect.provide(
@@ -173,40 +165,37 @@ it.effect("readConfig heals missing embedder key with defaults", () =>
   ),
 )
 
-it.effect("readConfig keeps a project with its own Dense model off the llama.cpp defaults", () =>
+it.effect("readConfig takes missing server settings from the preset of the model", () =>
   Effect.gen(function* () {
-    const { embedder, sparseEmbedder } = yield* (yield* ConfigStore).readConfig
-    expect(embedder).toEqual(ONNX_CONFIG.embedder)
-    expect(sparseEmbedder).toEqual(ONNX_CONFIG.sparseEmbedder)
-  }).pipe(
-    Effect.provide(
-      makeLayer({
-        ".pix/config.json": JSON.stringify({ embedder: { model: ONNX_CONFIG.embedder.model } }),
-      }),
-    ),
-  ),
-)
-
-it.effect("readConfig heals partial embedder with defaults", () =>
-  Effect.gen(function* () {
-    const store = yield* ConfigStore
-    const config = yield* store.readConfig
-    expect(config.embedder.model).toBe("Xenova/bge-small-en-v1.5")
-    expect(config.embedder.device).toBe("auto")
-    expect(config.embedder.dtype).toBe("fp32")
-    expect(config.embedder.batchSize).toBe(16)
+    const { embedder } = yield* (yield* ConfigStore).readConfig
+    expect(embedder.llamaServer).toMatchObject({ dimensions: 384, url: "http://127.0.0.1:8137" })
+    expect(embedder.llamaServer.queryPrefix).toBeUndefined()
   }).pipe(
     Effect.provide(
       makeLayer({
         ".pix/config.json": JSON.stringify({
-          embedder: { model: "Xenova/bge-small-en-v1.5" },
+          embedder: { model: "bekko-a25m", llamaServer: { url: "http://127.0.0.1:8137" } },
         }),
       }),
     ),
   ),
 )
 
-it.effect("readConfig still fails on bad type (not healable)", () =>
+it.effect("readConfig rejects another model without its server settings", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip((yield* ConfigStore).readConfig)
+    expect(error._tag).toBe("ConfigValidationError")
+    expect(error.message).toContain(
+      'embedder.model: Unknown GGUF preset "other". Available presets: f2llm-v2-80m',
+    )
+  }).pipe(
+    Effect.provide(
+      makeLayer({ ".pix/config.json": JSON.stringify({ embedder: { model: "other" } }) }),
+    ),
+  ),
+)
+
+it.effect("readConfig still fails on bad type", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const result = expectLeft(yield* Effect.result(store.readConfig))
@@ -216,109 +205,11 @@ it.effect("readConfig still fails on bad type (not healable)", () =>
   ),
 )
 
-it.effect("readConfig heals unsupported dtype with model defaultDtype", () =>
-  Effect.gen(function* () {
-    const store = yield* ConfigStore
-    const config = yield* store.readConfig
-    expect(config.embedder.dtype).toBe("fp32")
-    expect(config.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
-  }).pipe(
-    Effect.provide(
-      makeLayer({
-        ".pix/config.json": makeConfigJson({ embedder: { dtype: "q4" } }),
-      }),
-    ),
-  ),
-)
-
-it.effect("healConfig returns healed dtype as a conflict", () =>
-  Effect.gen(function* () {
-    const store = yield* ConfigStore
-    const result = yield* store.healConfig
-    expect(result.config.embedder.dtype).toBe("fp32")
-    expect(result.conflicts).toHaveLength(1)
-    expect(result.conflicts[0].field).toBe("embedder.dtype")
-    expect(result.conflicts[0].currentValue).toBe("q4")
-    expect(result.conflicts[0].healed).toBe(true)
-    expect(result.conflicts[0].healedValue).toBe("fp32")
-  }).pipe(
-    Effect.provide(
-      makeLayer({
-        ".pix/config.json": makeConfigJson({ embedder: { dtype: "q4" } }),
-      }),
-    ),
-  ),
-)
-
-it.effect("readConfig fails with ConfigHealError on unknown model", () =>
-  Effect.gen(function* () {
-    const store = yield* ConfigStore
-    const result = expectLeft(yield* Effect.result(store.readConfig))
-    expect(result._tag).toBe("ConfigHealError")
-    if (result._tag === "ConfigHealError") {
-      expect(result.conflicts).toHaveLength(1)
-      expect(result.conflicts[0].field).toBe("embedder.model")
-      expect(result.conflicts[0].currentValue).toBe("foo/bar")
-      expect(result.conflicts[0].validOptions).toContain("Xenova/all-MiniLM-L6-v2")
-    }
-  }).pipe(
-    Effect.provide(
-      makeLayer({
-        ".pix/config.json": makeConfigJson({ embedder: { model: "foo/bar" } }),
-      }),
-    ),
-  ),
-)
-
-it.effect("healConfig returns plan with unhealed conflict for unknown model", () =>
-  Effect.gen(function* () {
-    const store = yield* ConfigStore
-    const plan = yield* store.healConfig
-    expect(plan.conflicts).toHaveLength(1)
-    expect(plan.conflicts[0].field).toBe("embedder.model")
-    expect(plan.conflicts[0].healed).toBe(false)
-    expect(plan.conflicts[0].validOptions).toContain("Xenova/all-MiniLM-L6-v2")
-  }).pipe(
-    Effect.provide(
-      makeLayer({
-        ".pix/config.json": makeConfigJson({ embedder: { model: "foo/bar" } }),
-      }),
-    ),
-  ),
-)
-
-it.effect("healConfig returns plan with healed conflict for unsupported dtype", () =>
-  Effect.gen(function* () {
-    const store = yield* ConfigStore
-    const plan = yield* store.healConfig
-    expect(plan.conflicts).toHaveLength(1)
-    expect(plan.conflicts[0].field).toBe("embedder.dtype")
-    expect(plan.conflicts[0].healed).toBe(true)
-    expect(plan.conflicts[0].healedValue).toBe("fp32")
-    expect(plan.config.embedder.dtype).toBe("fp32")
-  }).pipe(
-    Effect.provide(
-      makeLayer({
-        ".pix/config.json": makeConfigJson({ embedder: { dtype: "q4" } }),
-      }),
-    ),
-  ),
-)
-
-it.effect("healConfig returns empty conflicts for valid config", () =>
-  Effect.gen(function* () {
-    const store = yield* ConfigStore
-    const plan = yield* store.healConfig
-    expect(plan.conflicts).toHaveLength(0)
-    expect(plan.config.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
-  }).pipe(Effect.provide(makeLayer({ ".pix/config.json": makeConfigJson() }))),
-)
-
 it.effect("ConfigStore.readConfig uses the main checkout in a new worktree", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     expect((yield* store.readConfig).overlapLines).toBe(3)
-    yield* store.writeConfig(ONNX_CONFIG)
+    yield* store.writeConfig(DEFAULT_CONFIG)
     expect((yield* store.readConfig).overlapLines).toBe(10)
   }).pipe(
     Effect.provide(

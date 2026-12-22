@@ -10,9 +10,9 @@ import { Effect, Redacted } from "effect"
 
 import type { ChannelDevice } from "../domain/device.js"
 import { ModelLoadError } from "../domain/errors.js"
-import { LLAMA_SPARSE_DOCUMENT_MODEL, LLAMA_SPARSE_DOCUMENT_REVISION } from "../domain/sparse.js"
+import { SPARSE_DOCUMENT_MODEL, SPARSE_DOCUMENT_REVISION } from "../domain/sparse.js"
 import { modelDirectory } from "../lib/model-directory.js"
-import { DownloadError, ensurePinnedFile, pathExists, verifyFile } from "../lib/pinned-file.js"
+import { ensurePinnedFile, pathExists, verifyFile } from "../lib/pinned-file.js"
 import { findLlamaServer } from "./llama-binary.js"
 
 const hf = "https://huggingface.co/"
@@ -71,9 +71,9 @@ const artifacts: Readonly<Record<string, Artifact>> = {
     hash: "e186a244ed455b4ab66ec64339ce7427a6ae13f5c0b5e544de96e50f0f8b3673",
     pooling: "rank",
   },
-  [LLAMA_SPARSE_DOCUMENT_MODEL]: {
+  [SPARSE_DOCUMENT_MODEL]: {
     name: "opensearch-sparse-doc-v2-mini-f32.gguf",
-    source: `${LLAMA_SPARSE_DOCUMENT_MODEL}/resolve/${LLAMA_SPARSE_DOCUMENT_REVISION}/model.safetensors`,
+    source: `${SPARSE_DOCUMENT_MODEL}/resolve/${SPARSE_DOCUMENT_REVISION}/model.safetensors`,
     hash: "d90a4233e0ca352cf73d6c3adf3c41fac7fee9a49ccd9ee3e806a86c1e05368a",
     pooling: "none",
     // The JSON response takes longer than the inference, so parallel requests triple the throughput.
@@ -127,14 +127,10 @@ const localPort = () =>
 export const startManagedLlama = (model: string, useCpu = false) =>
   Effect.gen(function* () {
     const artifact = artifacts[model]
-    const alternative =
-      artifact?.pooling === "rank"
-        ? ""
-        : "\nTo work without llama.cpp, run: pix config --backend onnx --sparse onnx"
     const fail = (cause: unknown) =>
       new ModelLoadError({
         model,
-        message: `Could not start ${model}: ${cause instanceof Error ? cause.message : String(cause)}${cause instanceof DownloadError ? "" : alternative}`,
+        message: `Could not start ${model}: ${cause instanceof Error ? cause.message : String(cause)}`,
         cause,
       })
     if (!artifact) return yield* fail("No managed GGUF preset exists for this model")

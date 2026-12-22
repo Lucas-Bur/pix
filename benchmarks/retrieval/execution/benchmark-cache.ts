@@ -3,8 +3,9 @@ import path from "node:path"
 import { Effect, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 
-import { ONNX_CONFIG } from "../../../src/domain/config.js"
+import { DEFAULT_CONFIG } from "../../../src/domain/config.js"
 import type { ChannelRankings } from "../../../src/domain/retrieval.js"
+import { SPARSE_CONTRACT } from "../../../src/domain/sparse.js"
 import { contentHash } from "../../../src/lib/content-hash.js"
 import type { CorpusManifest, QueryKind } from "../corpus/manifest.js"
 
@@ -67,8 +68,7 @@ export const benchmarkCachePaths = (
   manifest: CorpusManifest,
   model: string,
   dims: number,
-  dtype: string,
-  chunkTokens = ONNX_CONFIG.chunkTokens,
+  chunkTokens = DEFAULT_CONFIG.chunkTokens,
 ): BenchmarkCachePaths => {
   const identity = JSON.stringify({
     cacheVersion: CACHE_VERSION,
@@ -83,18 +83,11 @@ export const benchmarkCachePaths = (
     },
     model,
     dims,
-    dtype,
     chunk: {
       tokens: chunkTokens,
-      overlap: ONNX_CONFIG.overlapLines,
+      overlap: DEFAULT_CONFIG.overlapLines,
     },
-    sparse: {
-      model: ONNX_CONFIG.sparseEmbedder.model,
-      modelRevision: ONNX_CONFIG.sparseEmbedder.modelRevision,
-      queryModel: ONNX_CONFIG.sparseEmbedder.queryModel,
-      queryRevision: ONNX_CONFIG.sparseEmbedder.queryRevision,
-      idfContentHash: ONNX_CONFIG.sparseEmbedder.idfContentHash,
-    },
+    sparse: SPARSE_CONTRACT,
   })
   const cacheKey = contentHash(identity)
   return {

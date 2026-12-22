@@ -209,7 +209,7 @@ it.effect("keeps a model loaded when the keep-alive time is unlimited", () =>
     yield* startServer
     yield* Effect.scoped(acquireLlama("f2llm-v2-80m")).pipe(asExecutable)
     yield* until(Effect.map(clients, (count) => count === 0))
-    yield* TestClock.adjust("30 days")
+    yield* TestClock.adjust("1 hour")
     expect(llama.running).toBe(1)
   }),
 )

@@ -16,7 +16,7 @@ import {
 } from "./commands/alias.js"
 import { benchCommand } from "./commands/bench.js"
 import { clearCacheCommand, makeCacheCommand } from "./commands/cache.js"
-import { healCommand, makeConfigCommand } from "./commands/config.js"
+import { makeConfigCommand } from "./commands/config.js"
 import { indexCommand } from "./commands/index-cmd.js"
 import { initCommand } from "./commands/init.js"
 import { mcpCommand } from "./commands/mcp.js"
@@ -29,15 +29,13 @@ import {
 import { makeQueryCommand } from "./commands/query.js"
 import { resetCommand } from "./commands/reset.js"
 import { serverCommand } from "./commands/server.js"
-import { setupCommand, showConfigCommand } from "./commands/settings.js"
+import { showConfigCommand } from "./commands/settings.js"
 import { statusCommand } from "./commands/status.js"
 import { loadLayer } from "./layers/load-layer.js"
 import { VERSION } from "./version.js"
 
 const aliasLayer = loadLayer(() => import("./layers/alias-layer.js").then((m) => m.AliasLayer))
-const configHealLayer = loadLayer(() =>
-  import("./layers/config-heal-layer.js").then((m) => m.ConfigHealLayer),
-)
+const configLayer = loadLayer(() => import("./layers/config-layer.js").then((m) => m.ConfigLayer))
 const projectLayer = loadLayer(() =>
   import("./layers/project-layer.js").then((m) => m.ProjectLayer),
 )
@@ -75,11 +73,9 @@ export const pixCommand = rootCommand.pipe(
     benchCommand.pipe(
       Command.provide(loadLayer(() => import("./layers/bench-layer.js").then((m) => m.BenchLayer))),
     ),
-    makeConfigCommand([
-      showConfigCommand.pipe(Command.provide(configHealLayer)),
-      setupCommand.pipe(Command.provide(configHealLayer)),
-      healCommand.pipe(Command.provide(configHealLayer)),
-    ]).pipe(Command.provide(configHealLayer)),
+    makeConfigCommand([showConfigCommand.pipe(Command.provide(configLayer))]).pipe(
+      Command.provide(configLayer),
+    ),
     makeAliasCommand([
       aliasAddCommand.pipe(Command.provide(aliasLayer)),
       aliasListCommand.pipe(Command.provide(aliasLayer)),

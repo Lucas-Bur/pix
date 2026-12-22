@@ -14,7 +14,7 @@ const url = "http://127.0.0.1:8080"
 export const DEFAULT_LLAMA_EMBEDDING_MODEL = "f2llm-v2-80m"
 
 /** Server settings of the default Dense preset. */
-export const DEFAULT_LLAMA_SERVER: NonNullable<Config["embedder"]["llamaServer"]> = {
+export const DEFAULT_LLAMA_SERVER: Config["embedder"]["llamaServer"] = {
   url,
   artifact: "F2LLM-v2-80M.Q8_0.gguf:last:v1",
   dimensions: 320,
@@ -23,10 +23,7 @@ export const DEFAULT_LLAMA_SERVER: NonNullable<Config["embedder"]["llamaServer"]
 }
 
 /** Settings for the exact GGUF artifacts evaluated in the staged retrieval benchmark. */
-export const LLAMA_EMBEDDING_PRESETS = new Map<
-  string,
-  NonNullable<Config["embedder"]["llamaServer"]>
->([
+export const LLAMA_EMBEDDING_PRESETS = new Map<string, Config["embedder"]["llamaServer"]>([
   [DEFAULT_LLAMA_EMBEDDING_MODEL, DEFAULT_LLAMA_SERVER],
   [
     "bekko-a25m",
@@ -59,10 +56,7 @@ export const LLAMA_EMBEDDING_PRESETS = new Map<
 ])
 
 /** Whether the selected Dense configuration requests a pix-owned server. */
-export const managesDense = (
-  model: string,
-  server: NonNullable<Config["embedder"]["llamaServer"]>,
-) => {
+export const managesDense = (model: string, server: Config["embedder"]["llamaServer"]) => {
   const preset = LLAMA_EMBEDDING_PRESETS.get(model)
   return server.managed ?? (preset?.artifact === server.artifact && preset.url === server.url)
 }
@@ -70,3 +64,7 @@ export const managesDense = (
 /** Whether the optional reranker should launch a pix-owned rank-pooling server. */
 export const managesReranker = (settings: NonNullable<Config["reranker"]>) =>
   settings.managed ?? settings.url === DEFAULT_RERANKER.url
+
+/** Error text for a model that is not a preset. */
+export const unknownPreset = (model: string) =>
+  `Unknown GGUF preset "${model}". Available presets: ${[...LLAMA_EMBEDDING_PRESETS.keys()].join(", ")}`

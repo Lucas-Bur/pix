@@ -6,7 +6,7 @@ import {
   SqliteIndexStoreLive,
 } from "../services/sqlite-index-store.js"
 
-/** IndexStore, ConfigStore and ModelRegistry. Creates the index database when it is missing. */
+/** IndexStore and ConfigStore. Creates the index database when it is missing. */
 export const IndexStoreLayer = SqliteIndexStoreLive.pipe(Layer.provide(NodeServices.layer))
 
 /** The same for status and reset, which leave a directory without an index unchanged. */

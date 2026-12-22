@@ -8,12 +8,13 @@ import {
   makeConfigJson,
   makeStoredChunk,
 } from "../../tests/test-utils/fixtures.js"
-import { TEST_INDEX_CONTRACT, TEST_SPARSE_CONTRACT } from "../../tests/test-utils/fixtures.js"
+import { TEST_INDEX_CONTRACT } from "../../tests/test-utils/fixtures.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
-import { ONNX_CONFIG } from "../domain/config.js"
+import { DEFAULT_CONFIG } from "../domain/config.js"
 import { ModelMismatchError, NoIndexError } from "../domain/errors.js"
 import { ConfigStore, Embedder, IndexStore, SparseEmbedder } from "../domain/ports.js"
 import type { SearchOptions } from "../domain/ports.js"
+import { SPARSE_CONTRACT } from "../domain/sparse.js"
 import type { SparseVector } from "../domain/sparse.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
 import { QueryProject } from "./query-project.js"
@@ -21,48 +22,22 @@ import { QueryProject } from "./query-project.js"
 const nonZeroEmbedder = Layer.succeed(Embedder, {
   limits: {
     model: "test-model",
-    hardTokenLimit: 512,
     maxInputTokens: 512,
   },
   countTokens: () => Effect.succeed(1),
   embed: () =>
     Effect.succeed({
-      vector: new Float32Array(384).fill(0.15),
-      dims: 384,
-      dtype: "fp32" as const,
+      vector: new Float32Array(320).fill(0.15),
+      dims: 320,
     }),
   batch: (texts: readonly string[]) =>
     Effect.succeed(
       texts.map(() => ({
-        vector: new Float32Array(384).fill(0.15),
-        dims: 384,
-        dtype: "fp32" as const,
+        vector: new Float32Array(320).fill(0.15),
+        dims: 320,
       })),
     ),
   getDevice: Effect.succeed(undefined),
-  createForDevice: () =>
-    Effect.succeed({
-      limits: {
-        model: "test-model",
-        hardTokenLimit: 512,
-        maxInputTokens: 512,
-      },
-      countTokens: () => Effect.succeed(1),
-      embed: () =>
-        Effect.succeed({
-          vector: new Float32Array(384).fill(0.15),
-          dims: 384,
-          dtype: "fp32" as const,
-        }),
-      batch: (texts: readonly string[]) =>
-        Effect.succeed(
-          texts.map(() => ({
-            vector: new Float32Array(384).fill(0.15),
-            dims: 384,
-            dtype: "fp32" as const,
-          })),
-        ),
-    }),
 })
 
 const hybridLayer = testLayer({
@@ -120,7 +95,7 @@ it.effect(
       const options = { topK: 1, noContent: true }
       expect((yield* project.queryProject("hello", options)).results[0]?.file).toBe(first.file)
       yield* store.writeConfig({
-        ...ONNX_CONFIG,
+        ...DEFAULT_CONFIG,
         reranker: { url: "http://127.0.0.1:8091", candidates: 2, managed: false },
       })
       expect((yield* project.queryProject("hello", options)).results[0]).toMatchObject({
@@ -129,7 +104,7 @@ it.effect(
         file: second.file,
         text: null,
       })
-      yield* store.writeConfig(ONNX_CONFIG)
+      yield* store.writeConfig(DEFAULT_CONFIG)
       const [fused] = (yield* project.queryProject("hello", options)).results
       expect(fused).toMatchObject({ rank: 1, file: first.file })
       expect(fused).not.toHaveProperty("rerankScore")
@@ -273,28 +248,16 @@ it.effect("QueryProject includes Sparse with the promoted router", () =>
         contents: { ".pix/config.json": makeConfigJson() },
         embedderLayer: nonZeroEmbedder,
         sparseEmbedderLayer: Layer.succeed(SparseEmbedder, {
-          contract: TEST_SPARSE_CONTRACT,
+          contract: SPARSE_CONTRACT,
           limits: {
-            model: TEST_SPARSE_CONTRACT.model,
-            hardTokenLimit: 512,
+            model: SPARSE_CONTRACT.model,
             maxInputTokens: 512,
           },
           countTokens: () => Effect.succeed(1),
           batch: (texts) => Effect.succeed(texts.map(() => ({ terms: [] }))),
-          createForDevice: () =>
-            Effect.succeed({
-              limits: {
-                model: TEST_SPARSE_CONTRACT.model,
-                hardTokenLimit: 512,
-                maxInputTokens: 512,
-              },
-              countTokens: () => Effect.succeed(1),
-              batch: (texts: readonly string[]) =>
-                Effect.succeed(texts.map(() => ({ terms: [] as const }))),
-            }),
           getDevice: Effect.succeed(undefined),
           loadIdf: Effect.succeed([{ tokenId: 7, weight: 2 }]),
-          tokenizeQuery: () => Effect.succeed({ tokenIds: [7], contract: TEST_SPARSE_CONTRACT }),
+          tokenizeQuery: () => Effect.succeed({ tokenIds: [7], contract: SPARSE_CONTRACT }),
         }),
       }),
     ),
@@ -362,8 +325,8 @@ it.effect(
       )
 
       yield* (yield* ConfigStore).writeConfig({
-        ...ONNX_CONFIG,
-        embedder: { ...ONNX_CONFIG.embedder, model: "Xenova/bge-small-en-v1.5" },
+        ...DEFAULT_CONFIG,
+        embedder: { ...DEFAULT_CONFIG.embedder, model: "bekko-a25m" },
       })
 
       const exit = yield* Effect.exit(

@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted. The ONNX encoder was replaced in [ADR 0024](./0024-sparse-on-llama-cpp.md) and removed in
+[ADR 0031](./0031-llama-cpp-only.md).
 
 ## Context
 

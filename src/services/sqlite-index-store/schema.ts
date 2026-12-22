@@ -3,7 +3,6 @@ import { Model } from "effect/schema"
 
 import { IndexDevicesSchema } from "../../domain/device.js"
 import { IndexDiagnosticSchema } from "../../domain/diagnostics.js"
-import { EmbeddingDtypeSchema } from "../../domain/dtype.js"
 
 const invalidVector = (value: unknown, message: string): SchemaIssue.InvalidValue =>
   new SchemaIssue.InvalidValue({ message }, value, { reportInput: true })
@@ -50,7 +49,6 @@ export class IndexMetaRow extends Model.Class<IndexMetaRow>("IndexMetaRow")({
   id: Schema.Finite,
   model: Schema.String,
   dims: Schema.Finite,
-  dtype: EmbeddingDtypeSchema,
   lastIndex: Schema.Finite,
   chunkTokens: Schema.Finite,
   quantized: Schema.Literals([0, 1]),

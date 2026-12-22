@@ -2,8 +2,8 @@
 
 ## Status
 
-Accepted. Pix installs llama.cpp itself, so new projects run Dense (F2LLM) and Sparse on it. ONNX stays
-available for existing projects and for machines without a llama.cpp build.
+Accepted. Pix installs llama.cpp itself, so new projects run Dense (F2LLM) and Sparse on it. ONNX was
+removed in [ADR 0031](./0031-llama-cpp-only.md).
 
 ## Context
 

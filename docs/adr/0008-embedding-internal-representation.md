@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The `dtype` setting and ONNX Runtime were removed in [ADR 0031](./0031-llama-cpp-only.md).
 
 ## Context
 

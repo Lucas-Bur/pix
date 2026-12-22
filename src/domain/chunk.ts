@@ -1,7 +1,5 @@
 import { Schema } from "effect"
 
-import type { EmbeddingDtype } from "./dtype.js"
-
 /** Shared source-location fields for working and persisted chunks. */
 export const ChunkLocationSchema = Schema.Struct({
   id: Schema.String,
@@ -34,6 +32,4 @@ export interface Embedding {
    * scoring.
    */
   readonly dims: number
-  /** Storage precision used for this embedding (e.g. "fp32"). */
-  readonly dtype: EmbeddingDtype
 }

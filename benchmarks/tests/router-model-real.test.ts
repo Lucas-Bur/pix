@@ -7,7 +7,7 @@ import { Effect } from "effect"
 import { runRealRouterModelComparison } from "../retrieval/evaluation/subsample-evidence.js"
 
 const repositoryId = process.env.PIX_BENCH_CORPUS_SIZE_REPO ?? "t3code"
-const model = process.env.PIX_BENCH_MODELS ?? "Xenova/all-MiniLM-L6-v2"
+const model = process.env.PIX_BENCH_MODELS ?? "f2llm-v2-80m"
 
 it.effect("runs the real multiplicative vs log-linear router comparison", () =>
   Effect.gen(function* () {

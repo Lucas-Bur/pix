@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { buildSparseQueryTokenIds, ownTokenWeights, poolSparseLogits } from "./encoding.js"
+import { buildSparseQueryTokenIds, ownTokenWeights } from "./encoding.js"
 
 describe("sparse encoding", () => {
   it("weighs own tokens by their best positive logit and skips special tokens", () => {
@@ -22,24 +22,6 @@ describe("sparse encoding", () => {
       ],
     })
     expect(() => ownTokenWeights([1, 2], [[1, 1]], head, new Set())).toThrow(RangeError)
-  })
-
-  it("max-pools positive logits and removes special tokens", () => {
-    const vectors = poolSparseLogits(
-      new Float32Array([0, 1, -1, 2, 0, 3, 4, 1]),
-      [1, 2, 4],
-      [1, 1],
-      new Set([3]),
-    )
-
-    expect(vectors).toEqual([
-      {
-        terms: [
-          { tokenId: 1, weight: Math.log1p(Math.log1p(3)) },
-          { tokenId: 2, weight: Math.log1p(Math.log1p(4)) },
-        ],
-      },
-    ])
   })
 
   it("builds deterministic unique query token IDs", () => {

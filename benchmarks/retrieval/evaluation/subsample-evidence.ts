@@ -1,9 +1,7 @@
-import { Effect } from "effect"
+import { Effect, type Scope } from "effect"
 
-import { ONNX_CONFIG } from "../../../src/domain/config.js"
-import type { EmbeddingDtype } from "../../../src/domain/dtype.js"
-import type { BoundEmbedder } from "../../../src/domain/ports.js"
-import { IndexStore, SparseEmbedder } from "../../../src/domain/ports.js"
+import { DEFAULT_CONFIG } from "../../../src/domain/config.js"
+import { Embedder, IndexStore, SparseEmbedder } from "../../../src/domain/ports.js"
 import type { EvidenceRouterParameters } from "../../../src/domain/retrieval.js"
 import {
   buildQueryTermCoverage,
@@ -11,6 +9,7 @@ import {
   routeWithEvidence,
 } from "../../../src/lib/retrieval/evidence-router.js"
 import { fuseRankings } from "../../../src/lib/retrieval/fusion.js"
+import { createTokenAwareChunking } from "../../../src/lib/token-count.js"
 import type { QueryKind } from "../corpus/manifest.js"
 import type { CorpusManifest } from "../corpus/manifest.js"
 import { prepareCorpus, type PreparedCorpus } from "../corpus/prepare.js"
@@ -22,6 +21,7 @@ import {
 import { withSqliteBenchmarkStore } from "../execution/sqlite-index.js"
 import {
   embedSparseTexts,
+  embedQueries,
   embedTexts,
   persistBenchmarkCorpus,
   resolveModelContext,
@@ -63,8 +63,7 @@ interface SubSampleContext {
   readonly manifest: CorpusManifest
   readonly model: string
   readonly dims: number
-  readonly dtype: EmbeddingDtype
-  readonly embedder: BoundEmbedder
+  readonly embedder: typeof Embedder.Service
   readonly maxTokens: number
   readonly corpus: PreparedCorpus
 }
@@ -74,7 +73,7 @@ const prepareSubSampleContext = (
   repositoryId: string,
   model: string,
   maxTokensOverride?: number,
-): Effect.Effect<SubSampleContext, Error> =>
+): Effect.Effect<SubSampleContext, Error, Scope.Scope> =>
   Effect.gen(function* () {
     const manifests = yield* loadCorpusManifests()
     const manifest = manifests.find((entry) => entry.id === repositoryId)
@@ -82,19 +81,27 @@ const prepareSubSampleContext = (
       return yield* Effect.fail(new Error(`Unknown benchmark repository ${repositoryId}`))
     const resolved = yield* resolveModelContext(model)
     const repositoryPath = yield* prepareRepository(manifest)
-    const corpus = yield* prepareCorpus(repositoryPath, manifest, {
-      maxTokens: maxTokensOverride ?? resolved.maxTokens,
-      overlapLines: ONNX_CONFIG.overlapLines,
-      countTokens: resolved.embedder.countTokens,
-      onDiagnostic: () => Effect.void,
-    })
+    const { corpus, maxTokens } = yield* withSqliteBenchmarkStore(
+      Effect.gen(function* () {
+        const chunking = createTokenAwareChunking(
+          maxTokensOverride,
+          resolved.embedder,
+          yield* SparseEmbedder,
+        )
+        const corpus = yield* prepareCorpus(repositoryPath, manifest, {
+          ...chunking,
+          overlapLines: DEFAULT_CONFIG.overlapLines,
+          onDiagnostic: () => Effect.void,
+        })
+        return { corpus, maxTokens: chunking.maxTokens }
+      }),
+    )
     return {
       manifest,
       model,
-      dims: resolved.info.dims,
-      dtype: resolved.info.defaultDtype,
+      dims: resolved.dims,
       embedder: resolved.embedder,
-      maxTokens: maxTokensOverride ?? resolved.maxTokens,
+      maxTokens,
       corpus,
     }
   })
@@ -137,14 +144,12 @@ const buildSubSampleSamples = (
       context.model,
       context.embedder,
     )
-    const queryVectors = yield* embedTexts(
+    const queryVectors = yield* embedQueries(
       queries.map((entry) => entry.query),
       context.model,
       context.embedder,
     )
     return yield* withSqliteBenchmarkStore(
-      context.model,
-      context.dtype,
       Effect.gen(function* () {
         const store = yield* IndexStore
         const sparseEmbedder = yield* SparseEmbedder
@@ -163,7 +168,6 @@ const buildSubSampleSamples = (
           sparseVectors,
           context.model,
           context.dims,
-          context.dtype,
           context.maxTokens,
           sparseEmbedder.contract,
           yield* sparseEmbedder.loadIdf,
@@ -180,7 +184,6 @@ const buildSubSampleSamples = (
           const dense = yield* store.searchDense({
             vector: queryVectors[queryIndex]!,
             dims: context.dims,
-            dtype: context.dtype,
           })
           const sparse = yield* store.searchSparse(sparseQueries[queryIndex]!)
           samples.push({
@@ -347,7 +350,7 @@ export const runRealCorpusSizeSweep = (
       ),
     )
     return { ...sweep, perSizeSamples }
-  })
+  }).pipe(Effect.scoped)
 
 /** Real multiplicative vs log-linear comparison output with excluded-holdout scores. */
 export interface RealRouterModelComparison {
@@ -404,7 +407,7 @@ export const runRealRouterModelComparison = (
       developmentSamples: development.length,
       validationSamples: validation.length,
     }
-  })
+  }).pipe(Effect.scoped)
 
 /** Per-chunk-token-size sweep result row. */
 export interface ChunkingSweepRow {
@@ -459,4 +462,4 @@ export const runChunkingSweep = (
       )
     }
     return rows
-  })
+  }).pipe(Effect.scoped)

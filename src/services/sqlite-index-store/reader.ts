@@ -23,7 +23,7 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     Request: Schema.Void,
     Result: IndexMetaRow,
     execute: () => sql`
-      SELECT id, model, dims, dtype, last_index, chunk_tokens, quantized, diagnostics, devices
+      SELECT id, model, dims, last_index, chunk_tokens, quantized, diagnostics, devices
       FROM index_meta WHERE id = 1
     `,
   })

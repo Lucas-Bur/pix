@@ -9,14 +9,14 @@ import { EmbedderLayer } from "./embedder-layer.js"
 
 vi.mock("../services/config-store.js", async () => {
   const { Effect, Layer } = await import("effect")
-  const { ONNX_CONFIG } = await import("../domain/config.js")
+  const { DEFAULT_CONFIG } = await import("../domain/config.js")
   const { ConfigStore } = await import("../domain/ports.js")
   return {
     ConfigStoreLive: Layer.succeed(ConfigStore, {
       readConfig: Effect.succeed({
-        ...ONNX_CONFIG,
+        ...DEFAULT_CONFIG,
         embedder: {
-          ...ONNX_CONFIG.embedder,
+          ...DEFAULT_CONFIG.embedder,
           model: "external-model",
           llamaServer: {
             url: "http://127.0.0.1:8137",
@@ -28,7 +28,6 @@ vi.mock("../services/config-store.js", async () => {
         },
       }),
       configExists: Effect.succeed(true),
-      healConfig: Effect.die("unexpected heal"),
       writeConfig: () => Effect.die("unexpected write"),
     }),
   }
@@ -60,15 +59,8 @@ it.effect("uses a single lazy backend for an externally configured Dense model",
     yield* embedder.prepare ?? Effect.void
     expect(yield* embedder.countTokens("sample")).toBe(2)
     expect((yield* embedder.embed("sample")).dims).toBe(2)
-    expect(yield* embedder.batch(["sample"], 1)).toHaveLength(1)
+    expect(yield* embedder.batch(["sample"])).toHaveLength(1)
     expect(yield* embedder.getDevice).toEqual({ device: "external", fallbacks: [] })
-    const bound = yield* embedder.createForDevice({
-      device: "cpu",
-      model: "external-model",
-      dtype: "q8",
-      dims: 2,
-    })
-    expect(yield* bound.batch(["sample"])).toHaveLength(1)
     expect(probes).toBe(1)
   }).pipe(
     Effect.provide(EmbedderLayer),

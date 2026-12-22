@@ -23,7 +23,6 @@ import {
   ProjectRegistry,
   ContentExtractor,
   IdentifierExtractor,
-  ModelRegistry,
   type IndexOptions,
   type ChunkEntry,
   type ScannedFile,
@@ -38,7 +37,7 @@ import { chunkCacheKey, decodeChunks, encodeChunks } from "../lib/chunk-cache.js
 import { getExtension } from "../lib/config/extension.js"
 import { mergeConfig } from "../lib/config/validation.js"
 import { contentHash } from "../lib/content-hash.js"
-import { checkDenseSettings } from "../lib/embedder/resolve.js"
+import { checkDenseSettings } from "../lib/dense-settings.js"
 import {
   decodeDense,
   decodeSparse,
@@ -269,7 +268,6 @@ const make = Effect.gen(function* () {
   const d = yield* Display
   const extractor = yield* ContentExtractor
   const identifierExtractor = yield* IdentifierExtractor
-  const modelRegistry = yield* ModelRegistry
 
   interface IndexContext {
     readonly eff: ReturnType<typeof mergeConfig>
@@ -312,13 +310,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const config = yield* ensureConfig(configStore)
       const eff = mergeConfig(opts, config)
-      const server = config.embedder.llamaServer
       yield* checkDenseSettings(config.embedder, embedder.settingsIdentity)
-      const dims =
-        server?.dimensions ??
-        (yield* modelRegistry.get(config.embedder.model)).pipe(
-          Option.match({ onNone: () => 0, onSome: (info) => info.dims }),
-        )
       const { maxTokens, countTokens } = createTokenAwareChunking(
         eff.chunkTokens,
         embedder,
@@ -341,8 +333,7 @@ const make = Effect.gen(function* () {
       const start = yield* Clock.currentTimeMillis
       const contract: IndexContract = {
         model: denseModelIdentity(config.embedder),
-        dims,
-        dtype: config.embedder.dtype,
+        dims: config.embedder.llamaServer.dimensions,
         chunkTokens: maxTokens,
         sparseContract: sparseEmbedder.contract,
       }
@@ -581,16 +572,16 @@ const make = Effect.gen(function* () {
   ) =>
     Effect.gen(function* () {
       const { contract } = ctx
-      const { model, dims, dtype, sparseContract } = contract
+      const { model, dims, sparseContract } = contract
       const dense: VectorChannel<Embedding> = {
         label: "Dense",
         batchSize: ctx.eff.batchSize,
-        keyOf: (hash) => embeddingCacheKey(hash, model, dims, dtype),
-        embed: (texts) => embedder.batch(texts, ctx.eff.batchSize),
+        keyOf: (hash) => embeddingCacheKey(hash, model, dims),
+        embed: embedder.batch,
         encode: ({ vector }) => encodeDense(vector),
         decode: (bytes) => {
           const vector = decodeDense(bytes, dims)
-          return vector && { vector, dims, dtype }
+          return vector && { vector, dims }
         },
         known: new Map(),
       }
@@ -606,10 +597,9 @@ const make = Effect.gen(function* () {
       if (Option.isSome(ctx.snapshot)) {
         const { entries, meta } = ctx.snapshot.value
         for (const { contentHash: hash, vector, sparseVector } of entries) {
-          dense.known.set(embeddingCacheKey(hash, meta.model, meta.dims, meta.dtype), {
+          dense.known.set(embeddingCacheKey(hash, meta.model, meta.dims), {
             vector,
             dims: meta.dims,
-            dtype: meta.dtype,
           })
           if (ctx.sparseContractMatches) sparse.known.set(sparse.keyOf(hash), sparseVector)
         }
@@ -647,7 +637,7 @@ const make = Effect.gen(function* () {
               const { stored } = chunk
               if ("entry" in chunk) {
                 const { vector, sparseVector } = chunk.entry
-                return [stored, { vector, dims, dtype }, sparseVector]
+                return [stored, { vector, dims }, sparseVector]
               }
               const hash = stored.contentHash
               return [

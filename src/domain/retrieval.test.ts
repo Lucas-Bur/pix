@@ -63,5 +63,5 @@ it("fits the router to the Dense model and falls back to the general settings", 
     sparse: 0.25,
   })
   expect(resolveRouterConfig("qwen3-embedding-0.6b").baseWeights.identity).toBe(0.3)
-  expect(resolveRouterConfig("Xenova/all-MiniLM-L6-v2")).toBe(PRODUCTION_COMPATIBILITY_CONFIG)
+  expect(resolveRouterConfig("other-model")).toBe(PRODUCTION_COMPATIBILITY_CONFIG)
 })
