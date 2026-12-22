@@ -12,10 +12,22 @@ pix bench --batch-size 1 --batch-size 4 --batch-size 16
 ```
 
 Pix starts a server on a free loopback port and stops it when the CLI or MCP process exits. Pix
-looks for `llama-server` on PATH first. On Windows x64 it can use or fetch the portable b13559
-build in the model directory. Other platforms use a system installation. Use `Get-Command llama-server` in
-PowerShell to check PATH. The downloaded build is local to pix and has its DLLs alongside the
-executable.
+looks for `llama-server` on PATH first. Without one, it downloads the official b13559 release once into the
+model directory, checks its SHA-256, and picks the build for the machine:
+
+| Platform               | Build                                                  | Download |
+| ---------------------- | ------------------------------------------------------ | -------: |
+| Linux x64, arm64       | CUDA 13 with its libraries, if `nvidia-smi` reports it |   650 MB |
+| Linux x64, arm64       | Vulkan, otherwise                                      |    30 MB |
+| macOS on Apple silicon | Metal                                                  |    17 MB |
+| Windows x64, arm64     | Vulkan, or CPU without a Vulkan driver                 |    30 MB |
+
+Each build falls back to the CPU when it finds no usable GPU. `pix status` shows the active device. The Linux
+builds need glibc 2.34 and `libgomp1`. The CUDA build needs only the NVIDIA driver, also under WSL2. After
+adding a GPU driver, delete the `llama-b13559-*` directory so that pix chooses again. Intel Macs need
+their own `llama-server` on PATH.
+
+llama.cpp is MIT-licensed. The CUDA libraries in its release fall under the NVIDIA CUDA Toolkit EULA.
 
 The model directory is `~/.cache/pix/models`, or `%LOCALAPPDATA%\pix\models` on Windows. All projects of a
 user share it. `PIX_MODEL_DIR` selects another one.
@@ -25,9 +37,9 @@ the chosen server running and pass its origin explicitly:
 
 ```powershell
 $models = "$env:LOCALAPPDATA\pix\models"
-& $models\llama-b13559\llama-server.exe -m $models\f2llm-v2-80m-mrad-q8_0.gguf --alias f2llm-v2-80m --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
-& $models\llama-b13559\llama-server.exe -m $models\bekko-embedding-v1-a25m-Q8_0.gguf --alias bekko-a25m --host 127.0.0.1 --port 8080 --embeddings --pooling mean --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
-& $models\llama-b13559\llama-server.exe -m $models\qwen3-embedding-0.6b-q8_0.gguf --alias qwen3-embedding-0.6b --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
+& $models\llama-b13559-vulkan\llama-server.exe -m $models\f2llm-v2-80m-mrad-q8_0.gguf --alias f2llm-v2-80m --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
+& $models\llama-b13559-vulkan\llama-server.exe -m $models\bekko-embedding-v1-a25m-Q8_0.gguf --alias bekko-a25m --host 127.0.0.1 --port 8080 --embeddings --pooling mean --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
+& $models\llama-b13559-vulkan\llama-server.exe -m $models\qwen3-embedding-0.6b-q8_0.gguf --alias qwen3-embedding-0.6b --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
 pix config --backend llama.cpp --model f2llm-v2-80m --server-url http://127.0.0.1:8080
 ```
 
@@ -121,7 +133,7 @@ with either Dense backend. To use your own rank-pooling server instead:
 
 ```powershell
 $models = "$env:LOCALAPPDATA\pix\models"
-& $models\llama-b13559\llama-server.exe -m $models\bge-reranker-v2-m3-Q4_K_M.gguf --host 127.0.0.1 --port 8091 --reranking --pooling rank --parallel 1 -c 2048 -b 2048 -ub 2048
+& $models\llama-b13559-vulkan\llama-server.exe -m $models\bge-reranker-v2-m3-Q4_K_M.gguf --host 127.0.0.1 --port 8091 --reranking --pooling rank --parallel 1 -c 2048 -b 2048 -ub 2048
 pix config --reranker llama.cpp --reranker-url http://127.0.0.1:8091
 ```
 

@@ -313,7 +313,8 @@ it.effect("(yield* BenchProject).bench finds chunks from files", () => {
 it.effect("(yield* BenchProject).prepareCorpus shuffles chunks", () =>
   Effect.gen(function* () {
     let orderDiffers = false
-    for (let i = 0; i < 5; i++) {
+    // The fixture has few chunks, so two shuffles often agree by chance.
+    for (let i = 0; i < 50; i++) {
       const corpus1 = yield* (yield* BenchProject).prepareCorpus(defaultBenchOpts)
       const corpus2 = yield* (yield* BenchProject).prepareCorpus(defaultBenchOpts)
 
