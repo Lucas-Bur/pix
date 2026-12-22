@@ -9,6 +9,7 @@ import type { Config } from "../domain/config.js"
 import { NoIndexError, StoreError, VectorDecodeError } from "../domain/errors.js"
 import {
   fitsContract,
+  INDEX_CONTENT_VERSION,
   type IndexContract,
   type IndexMeta,
   type StoredChunk,
@@ -106,6 +107,7 @@ const toIndexMeta = (row: IndexMetaRow): IndexMeta => ({
   dims: row.dims,
   lastIndex: row.lastIndex,
   chunkTokens: row.chunkTokens,
+  contentVersion: row.contentVersion,
   diagnostics: row.diagnostics,
   devices: row.devices,
 })
@@ -140,15 +142,18 @@ const make = (directory: string | null) =>
         dims,
         lastIndex,
         chunkTokens,
+        contentVersion,
         quantized,
         diagnostics,
         devices,
       }) => sql`
       INSERT INTO index_meta (
-        id, model, dims, last_index, chunk_tokens, quantized, diagnostics, devices
+        id, model, dims, last_index, chunk_tokens, content_version, quantized, diagnostics,
+        devices
       )
       VALUES (
-        ${id}, ${model}, ${dims}, ${lastIndex}, ${chunkTokens}, ${quantized}, ${diagnostics}, ${devices}
+        ${id}, ${model}, ${dims}, ${lastIndex}, ${chunkTokens}, ${contentVersion}, ${quantized},
+        ${diagnostics}, ${devices}
       )
     `,
     })
@@ -522,6 +527,7 @@ const make = (directory: string | null) =>
             dims: input.dims,
             lastIndex: yield* Clock.currentTimeMillis,
             chunkTokens: input.chunkTokens,
+            contentVersion: INDEX_CONTENT_VERSION,
             quantized: 0,
             diagnostics: input.diagnostics ?? [],
             devices: input.devices ?? {},

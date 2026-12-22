@@ -121,7 +121,7 @@ for a `.git` directory and returns them as `excludedRepositories`. Linked worktr
 
 ### IndexStore
 
-Owns `.pix/index.db`, which contains active chunks and Float32 Dense embedding BLOBs, learned Sparse metadata/IDF/postings, file observations, BM25, identifier postings, the resolved chunk-token contract, and Effect SQL migration history. All vectors are computed before one short SQLite transaction replaces the index, so inference never holds the write lock. Dense and Sparse inference run at the same time. Editable config and aliases remain files. Changing the resolved chunk-token contract forces all source files through chunking again. File paths are stored and printed relative to the project root, so a copied `.pix` stays reusable in another checkout.
+Owns `.pix/index.db`, which contains active chunks and Float32 Dense embedding BLOBs, learned Sparse metadata/IDF/postings, file observations, BM25, identifier postings, the resolved chunk-token contract, and Effect SQL migration history. All vectors are computed before one short SQLite transaction replaces the index, so inference never holds the write lock. Dense and Sparse inference run at the same time. Editable config and aliases remain files. A changed chunk-token limit or `INDEX_CONTENT_VERSION` sends all source files through chunking again; vectors of unchanged chunks are reused. Raise the version whenever chunks, words, or identifiers are derived differently. File paths are stored and printed relative to the project root, so a copied `.pix` stays reusable in another checkout.
 
 ### Core Scope
 

@@ -2,7 +2,7 @@ import { Option, Schema } from "effect"
 
 import { ChunkLocationSchema, type Chunk } from "../domain/chunk.js"
 import { IndexDiagnosticSchema, type IndexDiagnostic } from "../domain/diagnostics.js"
-import { VERSION } from "../version.js"
+import { INDEX_CONTENT_VERSION } from "../domain/index-data.js"
 import { chunkId } from "./chunk-id.js"
 import { getExtension } from "./config/extension.js"
 
@@ -29,10 +29,10 @@ export interface ChunkedFile {
 
 /**
  * Cache key for the chunks of one file. `contract` names everything that decides about token
- * counts. The pix version is part of the key because a release can change the chunker.
+ * counts. The content version is part of the key because a release can change the chunker.
  */
 export const chunkCacheKey = (contract: string, file: string, fileHash: string): string =>
-  ["chunks", VERSION, contract, getExtension(file), fileHash].join("\u0000")
+  ["chunks", INDEX_CONTENT_VERSION, contract, getExtension(file), fileHash].join("\u0000")
 
 /** Encode boundaries, or `null` for skipped chunks because their message names the file. */
 export const encodeChunks = ({ chunks, diagnostics }: ChunkedFile): Uint8Array | null =>

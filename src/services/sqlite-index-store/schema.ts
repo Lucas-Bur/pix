@@ -51,6 +51,7 @@ export class IndexMetaRow extends Model.Class<IndexMetaRow>("IndexMetaRow")({
   dims: Schema.Finite,
   lastIndex: Schema.Finite,
   chunkTokens: Schema.Finite,
+  contentVersion: Schema.Finite,
   quantized: Schema.Literals([0, 1]),
   diagnostics: Schema.fromJsonString(Schema.Array(IndexDiagnosticSchema)),
   devices: Schema.fromJsonString(IndexDevicesSchema),

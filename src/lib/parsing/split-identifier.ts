@@ -20,6 +20,6 @@ export const splitIdentifier = (name: string): readonly string[] => {
   // Pre-split acronym boundaries (e.g. "XMLHttp" → "XML Http"), then
   // delegate to the shared tokenize pipeline. The tokenize regex also
   // handles lowercase→uppercase and digit→uppercase boundaries.
-  const split = name.replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+  const split = name.normalize("NFC").replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, "$1 $2")
   return tokenize(split)
 }

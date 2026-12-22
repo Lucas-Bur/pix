@@ -38,4 +38,17 @@ describe("tokenize", () => {
   it("splits snake_case", () => {
     expect(tokenize("snake_case")).toEqual(["snake", "case"])
   })
+
+  it("keeps letters outside of a-z inside of a word", () => {
+    expect(tokenize("Rückläufer prüfen, größePrüfen")).toEqual([
+      "rückläufer",
+      "prüfen",
+      "größe",
+      "prüfen",
+    ])
+  })
+
+  it("treats composed and decomposed umlauts as the same word", () => {
+    expect(tokenize("pru\u0308fen")).toEqual(tokenize("pr\u00fcfen"))
+  })
 })

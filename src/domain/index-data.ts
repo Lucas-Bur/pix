@@ -25,12 +25,21 @@ const FileManifestEntrySchema = Schema.Struct({
 /** Persisted source-file observation inferred from FileManifestEntrySchema. */
 export type FileManifestEntry = typeof FileManifestEntrySchema.Type
 
+/**
+ * Counts changes to how files are split into chunks, words, and identifiers. Raise it with such a
+ * change. Pix then builds existing indexes again and reuses the vectors of unchanged chunks.
+ *
+ * - 1: Words keep letters outside of a-z.
+ */
+export const INDEX_CONTENT_VERSION = 1
+
 /** Runtime schema for index metadata persisted in `.pix/index.db`. */
 const IndexMetaSchema = Schema.Struct({
   dims: Schema.Finite,
   model: Schema.String,
   lastIndex: Schema.Finite,
   chunkTokens: Schema.Finite,
+  contentVersion: Schema.Finite,
   diagnostics: Schema.Array(IndexDiagnosticSchema),
   devices: IndexDevicesSchema,
 })
@@ -48,14 +57,15 @@ export interface IndexContract {
   readonly sparseContract: SparseContract
 }
 
-/** Whether a stored index was built with the given settings. */
+/** Whether a stored index was built with the given settings and by the current code. */
 export const fitsContract = (
   index: {
-    readonly meta: Omit<IndexContract, "sparseContract">
+    readonly meta: Omit<IndexContract, "sparseContract"> & Pick<IndexMeta, "contentVersion">
     readonly sparseContract: SparseContract
   },
   contract: IndexContract,
 ): boolean =>
+  index.meta.contentVersion === INDEX_CONTENT_VERSION &&
   index.meta.model === contract.model &&
   index.meta.dims === contract.dims &&
   index.meta.chunkTokens === contract.chunkTokens &&

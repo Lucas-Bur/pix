@@ -19,7 +19,7 @@ export type IdentifierIndex = IdentifierIndexMaps
  */
 export const rankIdentity = (queryText: string, index: IdentifierIndex): readonly RankedChunk[] => {
   if (queryText === "") return []
-  const chunks = index.exact[queryText.toLowerCase()]
+  const chunks = index.exact[queryText.normalize("NFC").toLowerCase()]
   if (chunks === undefined) return []
   return chunks.map((chunkIndex) => ({ chunkIndex, score: 1.0 }))
 }
