@@ -104,8 +104,8 @@ Set the MCP process working directory to the project root, or start `pix mcp -C 
 `.pix/config.json`. Use `pix config` to change those project settings and `pix config --json`
 to inspect them. Restart the MCP process after Dense settings change. Reranker settings take
 effect on the next search, with the current index.
-The host must support MCP `2026-07-28`. Requests carry their own protocol and client metadata,
-and clients can discover tools without an initialization handshake.
+The server supports all MCP versions from `2024-11-05` to `2026-07-28`. Older hosts agree on a version in the
+initialization handshake, and hosts with `2026-07-28` send it with every request.
 
 The server exposes `query`, `status`, `index`, `alias_list`, `alias_add`, `alias_remove`, and
 `alias_run`. Queries through saved aliases share the same retrieval options as the CLI. Reset, cache clearing,

@@ -185,8 +185,9 @@ start their own llama-server. See ADR-0026.
 
 ### MCP Server
 
-`pix mcp` runs an Effect v4 MCP server over stdio using stateless MCP `2026-07-28`. Each request
-carries its own protocol and client metadata. The MCP host owns the process lifecycle: open stdin keeps
+`pix mcp` runs an Effect v4 MCP server over stdio. `MCP_PROTOCOLS` in `src/mcp/server.ts`
+lists the supported versions: stateless `2026-07-28`, where each request carries its own metadata, and
+`2024-11-05` to `2025-11-25` with an initialization handshake. The MCP host owns the process lifecycle: open stdin keeps
 the process alive and EOF interrupts the server scope. The server builds indexing, SQLite, and
 embedding layers once per process and serializes overlapping query tool calls with a semaphore.
 SQLite remains usable from separate CLI processes; its WAL-backed connection does not hold a

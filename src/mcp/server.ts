@@ -146,12 +146,24 @@ export const PixMcpToolsLive = McpServer.toolkit(PixToolkit).pipe(
   Layer.provideMerge(QueryToolHandlersLive),
 )
 
+/**
+ * Newest version first. Clients up to 2025-11-25 agree on a version in an `initialize` handshake,
+ * newer ones send it with every request.
+ */
+const MCP_PROTOCOLS = [
+  McpProtocol.v2026_07_28,
+  McpProtocol.v2025_11_25,
+  McpProtocol.v2025_06_18,
+  McpProtocol.v2025_03_26,
+  McpProtocol.v2024_11_05,
+] as const
+
 /** Build the stdio MCP layer while leaving application services and `Stdio` injectable. */
 export const pixMcpStdioLayer = (version: string) =>
   McpServer.layerStdio({
     name: "pix",
     version,
-    protocols: [McpProtocol.v2026_07_28],
+    protocols: MCP_PROTOCOLS,
     registrations: PixMcpToolsLive,
     onStdinEnd: "interrupt",
   }).pipe(Layer.provide(Layer.succeed(Logger.LogToStderr)(true)))
