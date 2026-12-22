@@ -13,6 +13,7 @@ import { startManagedLlama } from "./managed-llama.js"
 const fake = vi.hoisted(() => ({
   files: new Set<string>(),
   args: [] as string[],
+  apiKey: undefined as string | undefined,
   stopped: vi.fn(),
   corrupt: false,
   exitCode: null as number | null,
@@ -76,8 +77,9 @@ vi.mock("node:child_process", () => ({
     fake.files.add(join(args[3]!, "llama-server.exe"))
     callback(null)
   },
-  spawn: (_file: string, args: string[]) => {
+  spawn: (_file: string, args: string[], { env }: { env: NodeJS.ProcessEnv }) => {
     fake.args = args
+    fake.apiKey = env.LLAMA_API_KEY
     const stderr = new PassThrough()
     stderr.write(fake.log)
     const child = Object.assign(new EventEmitter(), {
@@ -134,9 +136,9 @@ it.effect("provisions the pinned Windows assets and owns the server until its sc
           `${url}/health`,
           expect.objectContaining({ redirect: "error" }),
         )
-        expect(fake.args).toEqual(
-          expect.arrayContaining(["--embeddings", "last", "-ngl", "0", Redacted.value(apiKey)]),
-        )
+        expect(fake.args).toEqual(expect.arrayContaining(["--embeddings", "last", "-ngl", "0"]))
+        expect(fake.apiKey).toBe(Redacted.value(apiKey))
+        expect(fake.args).not.toContain(fake.apiKey)
         expect(fake.stopped).not.toHaveBeenCalled()
       }),
     )

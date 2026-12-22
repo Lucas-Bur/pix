@@ -1,4 +1,6 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
@@ -157,5 +159,57 @@ it.live("starts its own llama-server when the shared one is off or cannot run", 
     vi.stubEnv("PIX_KEEP_ALIVE", "0")
     yield* lease.pipe(asExecutable)
     expect([llama.started, llama.running]).toEqual([3, 0])
+  }),
+)
+
+it.live("does not wait for a server that accepts connections but never answers", () =>
+  Effect.gen(function* () {
+    const silent = createServer(() => {})
+    yield* Effect.promise(() => new Promise<void>((done) => silent.listen(0, "127.0.0.1", done)))
+    const { port } = silent.address() as AddressInfo
+    yield* Effect.promise(() =>
+      writeFile(
+        join(directory, `server-${VERSION}.json`),
+        JSON.stringify({ url: `http://127.0.0.1:${port}`, token: "old" }),
+      ),
+    )
+    const lease = yield* Effect.scoped(acquireLlama("f2llm-v2-80m")).pipe(
+      asExecutable,
+      Effect.timeout("8 seconds"),
+      Effect.ensuring(Effect.sync(() => silent.closeAllConnections())),
+      Effect.ensuring(Effect.sync(() => silent.close())),
+    )
+    expect(lease.url).toBe("http://127.0.0.1:1")
+  }),
+)
+
+it.live("starts its own llama-server when the model directory cannot be created", () =>
+  Effect.gen(function* () {
+    const file = join(directory, "file")
+    yield* Effect.promise(() => writeFile(file, ""))
+    vi.stubEnv("PIX_MODEL_DIR", join(file, "models"))
+    yield* Effect.scoped(acquireLlama("f2llm-v2-80m")).pipe(asExecutable)
+    expect(llama.started).toBe(1)
+  }),
+)
+
+// Windows and root ignore the permission bits of a directory.
+it.live.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "reports a model directory it cannot write to instead of acting as if a server runs",
+  () =>
+    Effect.gen(function* () {
+      yield* Effect.promise(() => chmod(directory, 0o500))
+      expect(yield* Effect.isFailure(run)).toBe(true)
+    }).pipe(Effect.ensuring(Effect.promise(() => chmod(directory, 0o700)))),
+)
+
+it.effect("keeps a model loaded when the keep-alive time is unlimited", () =>
+  Effect.gen(function* () {
+    vi.stubEnv("PIX_KEEP_ALIVE", "Infinity")
+    yield* startServer
+    yield* Effect.scoped(acquireLlama("f2llm-v2-80m")).pipe(asExecutable)
+    yield* until(Effect.map(clients, (count) => count === 0))
+    yield* TestClock.adjust("30 days")
+    expect(llama.running).toBe(1)
   }),
 )

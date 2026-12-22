@@ -1,6 +1,6 @@
 import { Effect, Exit, Scope, Semaphore } from "effect"
 
-import type { InferenceError } from "../domain/errors.js"
+import { InferenceError } from "../domain/errors.js"
 
 /**
  * Share one resource, such as a model server, that can disappear while pix runs. An
@@ -31,11 +31,7 @@ export const makeRestartable = <A, E, R>(acquire: Effect.Effect<A, E, R>) =>
         const used = yield* open
         return yield* run(used.value).pipe(
           Effect.catchIf(
-            (error): error is InferenceError =>
-              typeof error === "object" &&
-              error !== null &&
-              "_tag" in error &&
-              error._tag === "InferenceError",
+            (error): error is InferenceError => error instanceof InferenceError,
             () =>
               Effect.gen(function* () {
                 // Parallel calls fail together. Only the first one replaces the resource.

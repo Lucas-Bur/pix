@@ -5,9 +5,19 @@ import { createServer, request, type IncomingMessage, type ServerResponse } from
 import { join, resolve } from "node:path"
 import { text } from "node:stream/consumers"
 
-import { Deferred, Effect, FiberSet, Layer, Option, RcMap, Redacted, Schema } from "effect"
+import {
+  Deferred,
+  Duration,
+  Effect,
+  FiberSet,
+  Layer,
+  Option,
+  RcMap,
+  Redacted,
+  Schema,
+} from "effect"
 
-import { ModelLoadError } from "../domain/errors.js"
+import { ModelLoadError, StoreError } from "../domain/errors.js"
 import {
   LeaseReplySchema,
   LeaseRequestSchema,
@@ -98,7 +108,7 @@ const askServer = (endpoint: ModelServerEndpoint, path: "/status" | "/stop") =>
     const { line, close } = yield* call(endpoint, path)
     close()
     return yield* decodeStatus(line)
-  })
+  }).pipe(Effect.timeout("2 seconds"))
 
 const removeEndpoint = (token: string) =>
   Effect.gen(function* () {
@@ -115,8 +125,14 @@ const claimEndpoint = (endpoint: ModelServerEndpoint) =>
   Effect.gen(function* () {
     for (let attempt = 0; attempt < 20; attempt++) {
       const created = yield* Effect.tryPromise(() =>
-        writeFile(endpointFile(), JSON.stringify(endpoint), { mode: 0o600, flag: "wx" }),
-      ).pipe(Effect.isSuccess)
+        writeFile(endpointFile(), JSON.stringify(endpoint), { mode: 0o600, flag: "wx" }).then(
+          () => true,
+          (error: NodeJS.ErrnoException) => {
+            if (error.code === "EEXIST") return false
+            throw error
+          },
+        ),
+      )
       if (created) return true
       const owner = yield* readEndpoint
       if (Option.isSome(owner)) {
@@ -146,7 +162,7 @@ const serveModels = Effect.gen(function* () {
       const { model, useCpu } = decodeKey(key)
       return startManagedLlama(model, useCpu)
     },
-    idleTimeToLive: `${keepAliveMinutes()} minutes`,
+    idleTimeToLive: Duration.minutes(keepAliveMinutes()),
   })
   const load = (key: string) =>
     RcMap.get(models, key).pipe(Effect.tapError(() => RcMap.invalidate(models, key)))
@@ -199,7 +215,7 @@ const serveModels = Effect.gen(function* () {
   const { url } = yield* listen((request, response) => {
     run(handle(request, response))
   })
-  yield* Effect.promise(() => mkdir(modelDirectory(), { recursive: true }))
+  yield* Effect.tryPromise(() => mkdir(modelDirectory(), { recursive: true }))
   if (!(yield* claimEndpoint({ url, token }))) return
   yield* Effect.addFinalizer(() => removeEndpoint(token))
 
@@ -211,10 +227,16 @@ const serveModels = Effect.gen(function* () {
     }
   })
   yield* Effect.raceFirst(unused, Deferred.await(stop))
-}).pipe(Effect.scoped)
+}).pipe(
+  Effect.scoped,
+  Effect.mapError(
+    ({ cause }) =>
+      new StoreError({ message: `Could not write ${endpointFile()}: ${String(cause)}`, cause }),
+  ),
+)
 
 const spawnServer = (entry: string) =>
-  Effect.promise(async () => {
+  Effect.tryPromise(async () => {
     const directory = resolve(modelDirectory())
     await mkdir(directory, { recursive: true })
     const child = spawn(process.execPath, [entry, "server", "run"], {
@@ -243,7 +265,9 @@ const leaseModel = (entry: string, model: string, useCpu: boolean) =>
     for (let attempt = 0; attempt < 200; attempt++) {
       const endpoint = yield* readEndpoint
       if (Option.isSome(endpoint) && endpoint.value.token !== deadToken) {
-        const answer = yield* call(endpoint.value, "/lease", encodeKey({ model, useCpu })).pipe(
+        // A lease waits for downloads, so only the status shows in time that nobody answers.
+        const answer = yield* askServer(endpoint.value, "/status").pipe(
+          Effect.andThen(call(endpoint.value, "/lease", encodeKey({ model, useCpu }))),
           Effect.tap(({ close }) => Effect.addFinalizer(() => Effect.sync(close))),
           Effect.flatMap(({ line }) => decodeReply(line)),
           Effect.option,
@@ -256,7 +280,7 @@ const leaseModel = (entry: string, model: string, useCpu: boolean) =>
       yield* Effect.sleep("50 millis")
     }
     return undefined
-  })
+  }).pipe(Effect.catchTag("UnknownError", () => Effect.undefined))
 
 /**
  * Provide a llama-server for the caller's scope. The pix executable shares one per model through a

@@ -1,9 +1,14 @@
 import { expect, test } from "@effect/vitest"
+import { afterEach, vi } from "vitest"
 
 import { DownloadError, openDownload } from "./pinned-file.js"
 
 const url = "https://example.com/model.gguf"
-const open = (fetchUrl: typeof fetch) => openDownload(url, new AbortController().signal, fetchUrl)
+const open = (fetchUrl: typeof fetch) => {
+  vi.stubGlobal("fetch", fetchUrl)
+  return openDownload(url, new AbortController().signal)
+}
+afterEach(() => vi.unstubAllGlobals())
 
 test("a failed download names the address and the reason behind 'fetch failed'", async () => {
   const failure = open(() =>

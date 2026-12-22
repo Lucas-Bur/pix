@@ -136,7 +136,7 @@ Changing only the query prefix keeps cached document vectors. CLI and MCP use th
 `.pix/config.json` relative to the project working directory. Restart a running MCP process
 after a Dense settings change so it can bind the updated backend. `pix bench` tests the selected
 llama.cpp server or probes ONNX devices. With llama.cpp the first-batch timing excludes server
-startup and `--device` applies to Sparse. The first learned Sparse build caches the pinned IDF
+startup, and `--device` has no effect on that channel. The first learned Sparse build caches the pinned IDF
 file. `pix index` reports elapsed time for Dense startup, scan and chunk preparation, and
 embedding plus persistence.
 
