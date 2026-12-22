@@ -98,12 +98,13 @@ it.effect("ProjectRegistry.resolve finds projects by directory and name", () =>
       inProject(work, (registry) => registry.resolve(value)).pipe(
         Effect.provideService(StartDirectory, join(work, "src")),
       )
-    expect(yield* resolve("lib")).toBe(work)
-    expect(yield* resolve("generated")).toBe(join(work, "src", "generated"))
-    expect(yield* resolve("../notes")).toBe(join(work, "notes"))
-    expect(yield* resolve("../notes/deep")).toBe(join(work, "notes", "deep"))
-    expect(yield* resolve(join(work, "drafts"))).toBe(join(work, "drafts"))
-    expect(yield* resolve("api")).toBe(join(root, "api"))
+    const whole = (project: string) => ({ root: project, directory: "" })
+    expect(yield* resolve("lib")).toEqual({ root: work, directory: "src/lib" })
+    expect(yield* resolve("generated")).toEqual(whole(join(work, "src", "generated")))
+    expect(yield* resolve("../notes")).toEqual(whole(join(work, "notes")))
+    expect(yield* resolve("../notes/deep")).toEqual(whole(join(work, "notes", "deep")))
+    expect(yield* resolve(join(work, "drafts"))).toEqual(whole(join(work, "drafts")))
+    expect(yield* resolve("api")).toEqual(whole(join(root, "api")))
     expect((yield* Effect.flip(resolve("missing"))).message).toContain(
       '"missing" is neither a directory nor a name',
     )

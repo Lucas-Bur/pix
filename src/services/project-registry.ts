@@ -91,10 +91,12 @@ const make = (directory: string) =>
         const directory = path.resolve(yield* StartDirectory, directoryOrName)
         const info = yield* Effect.option(fs.stat(directory))
         if (Option.isSome(info) && info.value.type === "Directory") {
-          return yield* findSearchRoot(yield* fs.realPath(directory))
+          const named = yield* fs.realPath(directory)
+          const root = yield* findSearchRoot(named)
+          return { root, directory: path.relative(root, named).replaceAll("\\", "/") }
         }
         const matches = findProjects(yield* list, directoryOrName)
-        if (matches.length === 1) return matches[0]!.root
+        if (matches.length === 1) return { root: matches[0]!.root, directory: "" }
         return yield* new StoreError({
           message:
             matches.length === 0

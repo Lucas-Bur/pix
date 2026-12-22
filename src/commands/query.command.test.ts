@@ -271,7 +271,9 @@ it.effect("pix query --root names the project of each result", () => {
   const { ref, layer } = silentDisplay()
   const requests: unknown[] = []
   const projects = Layer.merge(
-    Layer.mock(ProjectRegistry, { resolve: (name) => Effect.succeed(`/${name}`) }),
+    Layer.mock(ProjectRegistry, {
+      resolve: (name) => Effect.succeed({ root: `/${name}`, directory: "" }),
+    }),
     Layer.succeed(ProjectSearch, {
       search: (root, request) => {
         requests.push([root, request.onlyPath])

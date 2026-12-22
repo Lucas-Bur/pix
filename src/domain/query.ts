@@ -27,7 +27,7 @@ export const QueryOptionsSchema = Schema.Struct({
     Int.pipe(
       Schema.annotate({
         description:
-          "Maximum number of results to return: files, or source chunks when groupByFile is false.",
+          "Maximum number of results to return, from 1 to 100: files, or source chunks when groupByFile is false.",
       }),
     ),
   ),
@@ -93,7 +93,7 @@ export const QueryRequestSchema = Schema.Struct({
     Schema.Array(Schema.String).pipe(
       Schema.annotate({
         description:
-          "Projects to search together instead of the current one: directories or names of indexed projects. A new directory is indexed first.",
+          "Projects to search together instead of the current one: directories, relative to the start directory of the server, or names of indexed projects. A directory inside a project limits the search to it. A new project is indexed first.",
       }),
     ),
   ),
