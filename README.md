@@ -61,7 +61,7 @@ not run the document transformer.
 | `pix config show`            | Show the project settings read by the CLI and MCP                                                                                                                                           | `--json`  |
 | `pix index`                  | Scan, chunk, embed, and store project files                                                                                                                                                 | `--json`  |
 | `pix query "<text>" [flags]` | Five-channel evidence-routed search with DBSF compatibility fusion (`--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--root`) | `--json`  |
-| `pix mcp`                    | Run the host-managed MCP stdio server with the same retrieval options as `pix query`                                                                                                        | —         |
+| `pix mcp`                    | Run the host-managed MCP stdio server                                                                                                                                                       | —         |
 | `pix server status\|stop`    | Show or stop the background process that keeps models loaded                                                                                                                                | `--json`  |
 | `pix project list\|name`     | List indexed projects, or name the current one for `--project` and `--root`                                                                                                                 | `--json`  |
 | `pix status`                 | Show index statistics                                                                                                                                                                       | `--json`  |
@@ -140,12 +140,15 @@ effect on the next search, with the current index.
 The server supports all MCP versions from `2024-11-05` to `2026-07-28`. Older hosts agree on a version in the
 initialization handshake, and hosts with `2026-07-28` send it with every request.
 
-The server exposes `query`, `project_list`, `status`, `index`, `alias_list`, `alias_add`, `alias_remove`, and
-`alias_run`. The first query of a project indexes it, which can take longer than some hosts wait. Pix
-reports progress every two seconds to hosts that ask for it. For other hosts, run
-`pix index` once before, or repeat the query: finished work is kept. Queries through saved aliases share the same retrieval options as the CLI. Reset, cache clearing,
-initialization, and config healing are intentionally not exposed through MCP.
-The `alias_list` tool returns structured content as `{ "aliases": [...] }`.
+The server exposes two tools. `query` searches and returns files with line ranges, plus the source text with
+`includeText`. It accepts `roots`, `top`, `onlyPath`, `ignorePath`, and the name of a saved `alias`.
+`project_list` names the projects for `roots`. Everything else, such as saving aliases, changing settings, or
+showing the index status, is done with the CLI. The server tells agents about it and about the aliases that
+existed when it started.
+
+The first query of a project indexes it, which can take longer than some hosts wait. Pix reports progress every
+two seconds to hosts that ask for it. For other hosts, run `pix index` once before, or repeat the query: finished
+work is kept.
 
 After installing pix globally, add it to any MCP client. In Claude Code, one command does it. `--scope project`
 writes a `.mcp.json` that the whole team can use:

@@ -7,39 +7,25 @@ import {
   type QueryPlan,
 } from "../application/run-query.js"
 import { Clipboard, Display } from "../domain/ports.js"
-import { normalizeQueryRequest, type QueryResponse } from "../domain/query.js"
+import type { QueryResponse } from "../domain/query.js"
 import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
-import { formatResult, toJsonOutput } from "../lib/formatting/search-output.js"
+import { formatResult, toQueryOutput } from "../lib/formatting/search-output.js"
 
-const renderResults = (
-  d: typeof Display.Service,
-  { root, excludedRepositories, indexRefresh, results, validationErrors, warnings }: QueryResponse,
-  ctxLines: number,
-  noContent: boolean,
-): Effect.Effect<void> =>
+const renderResults = (d: typeof Display.Service, response: QueryResponse): Effect.Effect<void> =>
   Effect.gen(function* () {
-    yield* d.json({
-      ...(root !== undefined && { root }),
-      ...(excludedRepositories && { excludedRepositories }),
-      indexRefresh,
-      results: toJsonOutput(results, ctxLines, noContent),
-      ...(validationErrors.length > 0 && { validationErrors }),
-      ...(warnings.length > 0 && { warnings }),
-    })
+    const { root, excludedRepositories, results } = response
+    yield* d.json(toQueryOutput(response))
 
     if (results.length === 0) {
       yield* d.log("No results found", "warn")
     } else {
       if (root !== undefined) yield* d.log(`Paths are relative to ${root}`, "info")
-      yield* Effect.forEach(results, (result) => d.text(formatResult(result, noContent)))
+      yield* Effect.forEach(results, (result) => d.text(formatResult(result)))
     }
     yield* Effect.forEach(formatExcludedRepositories(excludedRepositories ?? []), (line) =>
       d.log(line, "info"),
     )
   })
-
-const formatClipboardResults = (results: QueryResponse["results"], noContent: boolean): string =>
-  results.map((result) => formatResult(result, noContent)).join("\n\n")
 
 /**
  * Execute a planned query and present it through the CLI adapter. `projectLayer` is only built to
@@ -53,7 +39,6 @@ export const executeQuery = <ROut, E, RIn>(
 ) =>
   Effect.gen(function* () {
     const d = yield* Display
-    const normalized = normalizeQueryRequest(plan.request)
     const response = yield* d.spinner(
       "Searching...",
       Effect.gen(function* () {
@@ -68,9 +53,9 @@ export const executeQuery = <ROut, E, RIn>(
 
     if (copy && response.results.length > 0) {
       const clipboard = yield* Clipboard
-      yield* clipboard.copy(formatClipboardResults(response.results, normalized.noContent))
+      yield* clipboard.copy(response.results.map(formatResult).join("\n\n"))
       yield* d.log(`Copied ${response.results.length} result(s) to clipboard`, "success")
     }
 
-    yield* renderResults(d, response, normalized.contextLines, normalized.noContent)
+    yield* renderResults(d, response)
   })

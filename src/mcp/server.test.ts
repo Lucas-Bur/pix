@@ -22,7 +22,6 @@ import * as Stdio from "effect/Stdio"
 
 import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
-import { GetStatus } from "../application/get-status.js"
 import { IndexProject } from "../application/index-project.js"
 import { QueryProject } from "../application/query-project.js"
 import { DEFAULT_CONFIG } from "../domain/config.js"
@@ -32,20 +31,16 @@ import { PixMcpToolsLive, pixMcpStdioLayer } from "./server.js"
 const defaultApplicationLayer = testLayer({
   contents: {
     ...indexFixtures,
-    ".pix/aliases.json": JSON.stringify({ docs: { queryText: "test", options: {} } }),
+    ".pix/aliases.json": JSON.stringify({
+      docs: { queryText: "test", options: { top: 1, noContent: false } },
+    }),
   },
   indexSeed,
 })
 
 const makeTestClient = <E>(
   applicationLayer: Layer.Layer<
-    | ConfigStore
-    | IndexProject
-    | QueryProject
-    | GetStatus
-    | QueryAliasStore
-    | ProjectRegistry
-    | ProjectSearch,
+    ConfigStore | IndexProject | QueryProject | QueryAliasStore | ProjectRegistry | ProjectSearch,
     E
   >,
 ) =>
@@ -85,16 +80,7 @@ const makeTestClient = <E>(
 it.effect("the MCP server exposes the shared query tool through stateless discovery", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    expect(client.tools.map((tool) => tool.name)).toEqual([
-      "query",
-      "project_list",
-      "status",
-      "index",
-      "alias_list",
-      "alias_add",
-      "alias_remove",
-      "alias_run",
-    ])
+    expect(client.tools.map((tool) => tool.name)).toEqual(["query", "project_list"])
   }),
 )
 
@@ -103,8 +89,7 @@ it.effect("the MCP query tool publishes guidance and parameter descriptions", ()
     const client = yield* makeTestClient(defaultApplicationLayer)
     const queryTool = client.tools.find((tool) => tool.name === "query")
 
-    expect(queryTool?.description).toContain("Semantic discovery search")
-    expect(queryTool?.description).toContain("noContent=true")
+    expect(queryTool?.description).toContain("related to a concept")
     expect(queryTool?.annotations).toMatchObject({
       title: "Semantic Repository Discovery",
       readOnlyHint: true,
@@ -112,32 +97,41 @@ it.effect("the MCP query tool publishes guidance and parameter descriptions", ()
       idempotentHint: false,
       openWorldHint: false,
     })
-    expect(queryTool?.inputSchema).toMatchObject({
-      properties: {
-        query: {
-          description: expect.stringContaining("Natural-language description"),
-        },
-      },
-    })
+    expect(queryTool?.inputSchema).toMatchObject({ additionalProperties: false })
     expect(queryTool?.inputSchema).toHaveProperty(
-      "properties.noContent.anyOf.0.description",
-      expect.stringContaining("without loading source text"),
+      "properties.query.anyOf.0.description",
+      expect.stringContaining("Natural-language description"),
+    )
+    expect(queryTool?.inputSchema).toHaveProperty(
+      "properties.includeText.anyOf.0.description",
+      expect.stringContaining("source text"),
     )
   }),
 )
 
-it.effect("the MCP query tool returns the shared structured response", () =>
+it.effect("the MCP query tool returns locations, and the source text on request", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const response = yield* client.callTool({
-      name: "query",
-      arguments: { query: "test", top: 1, noContent: true },
+    const search = (args: Record<string, unknown>) =>
+      Effect.map(
+        client.callTool({ name: "query", arguments: { query: "test", top: 1, ...args } }),
+        ({ structuredContent }) => structuredContent,
+      )
+    expect(yield* search({})).toEqual({
+      root: process.cwd(),
+      indexRefresh: expect.objectContaining({ kind: "none" }),
+      results: [
+        {
+          rank: 1,
+          score: expect.any(Number),
+          file: expect.any(String),
+          startLine: expect.any(Number),
+          endLine: expect.any(Number),
+        },
+      ],
     })
-
-    expect(response.isError).not.toBe(true)
-    expect(response.structuredContent).toMatchObject({
-      indexRefresh: { kind: "none" },
-      results: [{ file: expect.any(String), text: null }],
+    expect(yield* search({ includeText: true })).toMatchObject({
+      results: [{ text: expect.any(String) }],
     })
   }),
 )
@@ -185,7 +179,7 @@ it.effect("the MCP server lists projects and searches several of them", () => {
     expect(listed.structuredContent).toEqual({ projects: [project] })
     const { structuredContent } = yield* client.callTool({
       name: "query",
-      arguments: { query: "test", roots: ["notes"], noContent: true },
+      arguments: { query: "test", roots: ["notes"] },
     })
     expect(structuredContent).toMatchObject({ results: [{ root: "/notes", file: "a.md" }] })
     expect(JSON.stringify(structuredContent)).not.toContain("channels")
@@ -197,111 +191,41 @@ it.effect("the MCP query tool reports invalid shared request parameters", () =>
     const client = yield* makeTestClient(defaultApplicationLayer)
     const response = yield* client.callTool({
       name: "query",
-      arguments: { top: 1 },
+      arguments: { query: 1 },
     })
 
     expect(response.isError).toBe(true)
     expect(response.content).toEqual([
       expect.objectContaining({
         type: "text",
-        text: expect.stringMatching(/Missing.*query|query.*Missing/s),
+        text: expect.stringMatching(/query/),
       }),
     ])
   }),
 )
 
-it.effect("the MCP status tool returns structured index metadata", () =>
+it.effect("the MCP query tool rejects unknown parameters instead of ignoring them", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const response = yield* client.callTool({ name: "status", arguments: {} })
-
-    expect(response.isError).not.toBe(true)
-    expect(response.structuredContent).toMatchObject({
-      chunks: 2,
-      files: 2,
-      model: "Xenova/all-MiniLM-L6-v2",
-    })
+    const response = yield* client.callTool({ name: "query", arguments: { query: "a", limit: 3 } })
+    expect(response.isError).toBe(true)
+    expect(JSON.stringify(response.content)).toContain("limit")
   }),
 )
 
-it.effect("the MCP index tool returns the shared structured refresh result", () =>
+it.effect("the MCP query tool applies a saved alias and names the known ones otherwise", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
-    const response = yield* client.callTool({ name: "index", arguments: {} })
-
-    expect(response.isError).not.toBe(true)
-    expect(response.structuredContent).toMatchObject({
-      success: true,
-      refresh: "none",
-      status: { chunks: 2, files: 2 },
+    const search = (args: Record<string, unknown>) =>
+      client.callTool({ name: "query", arguments: args })
+    expect((yield* search({ alias: "docs" })).structuredContent).toMatchObject({
+      results: [{ text: expect.any(String) }],
     })
-  }),
-)
-
-it.effect("the MCP alias_list tool returns saved aliases", () =>
-  Effect.gen(function* () {
-    const client = yield* makeTestClient(defaultApplicationLayer)
-    const response = yield* client.callTool({ name: "alias_list", arguments: {} })
-
-    expect(response.isError).not.toBe(true)
-    expect(response.structuredContent).toEqual({
-      aliases: [{ name: "docs", query: "test", options: {} }],
-    })
-  }),
-)
-
-it.effect("the MCP alias_add tool persists a shared query request", () =>
-  Effect.gen(function* () {
-    const client = yield* makeTestClient(defaultApplicationLayer)
-    const added = yield* client.callTool({
-      name: "alias_add",
-      arguments: { name: "architecture", query: "hexagonal ports", top: 3 },
-    })
-    const listed = yield* client.callTool({ name: "alias_list", arguments: {} })
-
-    expect(added.isError).not.toBe(true)
-    expect(added.structuredContent).toEqual({
-      name: "architecture",
-      query: "hexagonal ports",
-      options: { top: 3 },
-    })
-    expect(listed.structuredContent).toEqual({
-      aliases: [
-        { name: "architecture", query: "hexagonal ports", options: { top: 3 } },
-        { name: "docs", query: "test", options: {} },
-      ],
-    })
-  }),
-)
-
-it.effect("the MCP alias_remove tool removes a saved alias", () =>
-  Effect.gen(function* () {
-    const client = yield* makeTestClient(defaultApplicationLayer)
-    const removed = yield* client.callTool({
-      name: "alias_remove",
-      arguments: { name: "docs" },
-    })
-    const listed = yield* client.callTool({ name: "alias_list", arguments: {} })
-
-    expect(removed.isError).not.toBe(true)
-    expect(removed.structuredContent).toEqual({ removed: "docs" })
-    expect(listed.structuredContent).toEqual({ aliases: [] })
-  }),
-)
-
-it.effect("the MCP alias_run tool executes the saved query with shared overrides", () =>
-  Effect.gen(function* () {
-    const client = yield* makeTestClient(defaultApplicationLayer)
-    const response = yield* client.callTool({
-      name: "alias_run",
-      arguments: { aliasName: "docs", top: 1, noContent: true },
-    })
-
-    expect(response.isError).not.toBe(true)
-    expect(response.structuredContent).toMatchObject({
-      indexRefresh: { kind: "none" },
-      results: [{ text: null }],
-    })
+    expect(JSON.stringify(yield* search({ alias: "docs", includeText: false }))).not.toContain(
+      'text\\":',
+    )
+    expect(JSON.stringify(yield* search({ alias: "doc" }))).toContain("Saved aliases: docs.")
+    expect(JSON.stringify(yield* search({}))).toContain("The query has no search text")
   }),
 )
 
@@ -311,7 +235,7 @@ const startStdioServer = Effect.gen(function* () {
   const stdout = yield* Queue.make<string | Uint8Array, Cause.Done<void>>()
   const responses = yield* Queue.make<string, Cause.Done<void>>()
   const serverLayer = pixMcpStdioLayer("test").pipe(
-    Layer.provide(testLayer({ contents: indexFixtures, indexSeed })),
+    Layer.provide(defaultApplicationLayer),
     Layer.provide(
       Stdio.layerTest({
         stdin: Stream.fromQueue(stdin),
@@ -346,8 +270,8 @@ it.effect("stdio serves the first tool call without a handshake and stops on EOF
       id: 1,
       method: "tools/call",
       params: {
-        name: "status",
-        arguments: {},
+        name: "query",
+        arguments: { query: "test", top: 1 },
         _meta: {
           "io.modelcontextprotocol/protocolVersion": "2026-07-28",
           "io.modelcontextprotocol/clientInfo": { name: "pix-test", version: "1.0.0" },
@@ -357,7 +281,7 @@ it.effect("stdio serves the first tool call without a handshake and stops on EOF
     })
     expect(yield* receive).toMatchObject({
       id: 1,
-      result: { structuredContent: { chunks: 2, files: 2 } },
+      result: { structuredContent: { results: [{ rank: 1 }] } },
     })
 
     yield* Queue.end(stdin)
@@ -383,7 +307,12 @@ it.effect.each(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"])(
       })
       expect(yield* receive).toMatchObject({
         id: 1,
-        result: { protocolVersion, instructions: expect.stringContaining("project_list") },
+        result: {
+          protocolVersion,
+          instructions: expect.stringMatching(
+            /project_list.*pix --help.*docs \{"query":"test","top":1/s,
+          ),
+        },
       })
 
       yield* send({ method: "notifications/initialized" })
@@ -392,10 +321,14 @@ it.effect.each(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"])(
         id: 2,
         result: { tools: expect.arrayContaining([expect.objectContaining({ name: "query" })]) },
       })
-      yield* send({ id: 3, method: "tools/call", params: { name: "status", arguments: {} } })
+      yield* send({
+        id: 3,
+        method: "tools/call",
+        params: { name: "query", arguments: { query: "test" } },
+      })
       expect(yield* receive).toMatchObject({
         id: 3,
-        result: { content: [{ type: "text", text: expect.stringContaining('"chunks":2') }] },
+        result: { content: [{ type: "text", text: expect.stringContaining('"rank":1') }] },
       })
     }),
 )
@@ -441,31 +374,11 @@ it.live("the MCP server serializes overlapping query executions", () =>
           validationErrors: [],
         }),
     })
-    const statusLayer = Layer.succeed(GetStatus, {
-      getStatus: Effect.succeed({
-        chunks: 0,
-        files: 0,
-        model: "",
-        lastIndex: 0,
-        totalLines: 0,
-        byteSize: 0,
-        validationErrors: [],
-        diagnostics: [],
-        devices: {},
-      }),
-    })
-    const aliasLayer = Layer.succeed(QueryAliasStore, {
-      save: (name, query, options) => Effect.succeed({ name, query, options }),
-      list: Effect.succeed([]),
-      get: (name) => Effect.die(new Error(`Unexpected alias read: ${name}`)),
-      remove: () => Effect.void,
-    })
     const client = yield* makeTestClient(
       Layer.mergeAll(
         indexLayer,
         queryLayer,
-        statusLayer,
-        aliasLayer,
+        Layer.mock(QueryAliasStore, {}),
         Layer.mock(ConfigStore, { readConfig: Effect.succeed(DEFAULT_CONFIG) }),
         Layer.mock(ProjectRegistry, {}),
         Layer.mock(ProjectSearch, {}),

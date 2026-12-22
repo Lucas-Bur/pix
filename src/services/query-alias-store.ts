@@ -145,9 +145,10 @@ const make = Effect.gen(function* () {
       const registry = yield* readRegistry
       const entry = registry[name]
       if (entry === undefined) {
+        const names = Object.keys(registry).sort().join(", ")
         return yield* new AliasNotFoundError({
           name,
-          message: `Alias "${name}" not found.`,
+          message: `Alias "${name}" not found. Saved aliases: ${names || "none"}.`,
         })
       }
       return { name, ...entry }

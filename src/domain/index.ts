@@ -56,7 +56,7 @@ export const IndexRequestSchema = Schema.Struct({
 export type IndexRequest = typeof IndexRequestSchema.Type
 
 /** Structured index result shared by CLI and MCP. */
-export const IndexResponseSchema = Schema.Struct({
+const IndexResponseSchema = Schema.Struct({
   success: Schema.Literal(true),
   refresh: Schema.Literals(["full", "incremental", "none"]),
   status: Schema.Struct({
