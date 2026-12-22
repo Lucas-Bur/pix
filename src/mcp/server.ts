@@ -11,6 +11,7 @@ import type { QueryAlias } from "../domain/query-alias.js"
 import { QueryOutputSchema, QueryRequestSchema } from "../domain/query.js"
 import { errorText, formatError } from "../lib/errors/error-format.js"
 import { toQueryOutput } from "../lib/formatting/search-output.js"
+import { makeRestartable } from "../lib/restartable.js"
 import { withProgress } from "./progress.js"
 
 const { query, roots, top, ignorePath, onlyPath } = QueryRequestSchema.fields
@@ -63,37 +64,43 @@ const ProjectListTool = Tool.make("project_list", {
 
 const PixToolkit = Toolkit.make(QueryTool, ProjectListTool)
 
-/** Use cases and ports behind the tools. */
-type Application = IndexProject | QueryProject | QueryAliasStore | ProjectRegistry | ProjectSearch
+const queryToolHandlers = <E>(
+  searchLayer: Layer.Layer<IndexProject | QueryProject | ProjectSearch, E>,
+) =>
+  PixToolkit.toLayer(
+    Effect.gen(function* () {
+      const projects = yield* Effect.context<QueryAliasStore | ProjectRegistry>()
+      const search = yield* makeRestartable(Layer.build(searchLayer))
+      const server = yield* McpServer.McpServer
+      const { list } = yield* ProjectRegistry
+      // Searches change the index and need models, so they run one at a time.
+      const querySemaphore = yield* Semaphore.make(1)
+      return {
+        query: ({ includeText, ...input }: Tool.Parameters<typeof QueryTool>) =>
+          runQuery(
+            { ...input, noContent: includeText === undefined ? undefined : !includeText },
+            { noContent: true },
+          ).pipe(
+            Effect.map(toQueryOutput),
+            (run) => Effect.flatMap(search.get, (context) => Effect.provideContext(run, context)),
+            Effect.provideContext(projects),
+            Effect.mapError((error) => errorText(formatError(error))),
+            querySemaphore.withPermits(1),
+            (call) => withProgress(server.notifications["notifications/progress"], call),
+          ),
+        project_list: () => Effect.map(list, (projects) => ({ projects })),
+      }
+    }),
+  )
 
-const QueryToolHandlersLive = PixToolkit.toLayer(
-  Effect.gen(function* () {
-    const application = yield* Effect.context<Application>()
-    const server = yield* McpServer.McpServer
-    const { list } = yield* ProjectRegistry
-    // Searches change the index and need models, so they run one at a time.
-    const querySemaphore = yield* Semaphore.make(1)
-    return {
-      query: ({ includeText, ...input }: Tool.Parameters<typeof QueryTool>) =>
-        runQuery(
-          { ...input, noContent: includeText === undefined ? undefined : !includeText },
-          { noContent: true },
-        ).pipe(
-          Effect.map(toQueryOutput),
-          Effect.provideContext(application),
-          Effect.mapError((error) => errorText(formatError(error))),
-          querySemaphore.withPermits(1),
-          (call) => withProgress(server.notifications["notifications/progress"], call),
-        ),
-      project_list: () => Effect.map(list, (projects) => ({ projects })),
-    }
-  }),
-)
-
-/** MCP tool registration backed by pix application use cases. */
-export const PixMcpToolsLive = McpServer.toolkit(PixToolkit).pipe(
-  Layer.provideMerge(QueryToolHandlersLive),
-)
+/**
+ * MCP tool registration backed by pix application use cases. The first query builds the search
+ * layer, so the host sees why that failed, for example an invalid config, as the result of the
+ * query. The next query tries again.
+ */
+export const pixMcpTools = <E>(
+  searchLayer: Layer.Layer<IndexProject | QueryProject | ProjectSearch, E>,
+) => McpServer.toolkit(PixToolkit).pipe(Layer.provideMerge(queryToolHandlers(searchLayer)))
 
 /**
  * Newest version first. Clients up to 2025-11-25 agree on a version in an `initialize` handshake,
@@ -124,7 +131,10 @@ const describeAliases = (aliases: readonly QueryAlias[]) =>
         .join(", ")}`
 
 /** Build the stdio MCP layer while leaving application services and `Stdio` injectable. */
-export const pixMcpStdioLayer = (version: string) =>
+export const pixMcpStdioLayer = <E>(
+  version: string,
+  searchLayer: Layer.Layer<IndexProject | QueryProject | ProjectSearch, E>,
+) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const store = yield* QueryAliasStore
@@ -135,7 +145,7 @@ export const pixMcpStdioLayer = (version: string) =>
         version,
         instructions: INSTRUCTIONS + describeAliases(aliases),
         protocols: MCP_PROTOCOLS,
-        registrations: PixMcpToolsLive,
+        registrations: pixMcpTools(searchLayer),
         onStdinEnd: "interrupt",
       })
     }),

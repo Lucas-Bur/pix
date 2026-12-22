@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
 import { expect, it } from "@effect/vitest"
 import {
   Cause,
@@ -24,8 +28,10 @@ import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { IndexProject } from "../application/index-project.js"
 import { QueryProject } from "../application/query-project.js"
+import { ConfigValidationError } from "../domain/errors.js"
 import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
-import { PixMcpToolsLive, pixMcpStdioLayer } from "./server.js"
+import McpLayer from "../layers/mcp-layer.js"
+import { pixMcpTools, pixMcpStdioLayer } from "./server.js"
 
 const defaultApplicationLayer = testLayer({
   contents: {
@@ -42,6 +48,7 @@ const makeTestClient = <E>(
     IndexProject | QueryProject | QueryAliasStore | ProjectRegistry | ProjectSearch,
     E
   >,
+  searchLayer: Layer.Layer<IndexProject | QueryProject | ProjectSearch, unknown> = applicationLayer,
 ) =>
   Effect.gen(function* () {
     const serverLayer = McpServer.layerHttp({
@@ -49,7 +56,7 @@ const makeTestClient = <E>(
       version: "test",
       path: "/mcp",
       protocols: [McpProtocol.v2026_07_28],
-      registrations: PixMcpToolsLive,
+      registrations: pixMcpTools(searchLayer),
     }).pipe(Layer.provide(applicationLayer))
     const { dispose, handler } = HttpRouter.toWebHandler(serverLayer, { disableLogger: true })
     yield* Effect.addFinalizer(() => Effect.promise(dispose))
@@ -203,6 +210,28 @@ it.effect("the MCP query tool reports invalid shared request parameters", () =>
   }),
 )
 
+it.effect("the MCP server starts with an invalid config and recovers once it is repaired", () =>
+  Effect.gen(function* () {
+    let valid = false
+    const invalid = new ConfigValidationError({ message: "Unknown GGUF preset", errors: [] })
+    const client = yield* makeTestClient(
+      defaultApplicationLayer,
+      Layer.unwrap(
+        Effect.suspend(() =>
+          valid ? Effect.succeed(defaultApplicationLayer) : Effect.fail(invalid),
+        ),
+      ),
+    )
+    const search = client.callTool({ name: "query", arguments: { query: "test", top: 1 } })
+    const failed = yield* search
+    expect(failed.isError).toBe(true)
+    expect(JSON.stringify(failed.content)).toContain("Unknown GGUF preset")
+
+    valid = true
+    expect((yield* search).structuredContent).toMatchObject({ results: [{ rank: 1 }] })
+  }),
+)
+
 it.effect("the MCP query tool rejects unknown parameters instead of ignoring them", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
@@ -229,42 +258,47 @@ it.effect("the MCP query tool applies a saved alias and names the known ones oth
 )
 
 /** Run the stdio server and exchange single JSON-RPC lines with it, like a host process. */
-const startStdioServer = Effect.gen(function* () {
-  const stdin = yield* Queue.make<Uint8Array, Cause.Done<void>>()
-  const stdout = yield* Queue.make<string | Uint8Array, Cause.Done<void>>()
-  const responses = yield* Queue.make<string, Cause.Done<void>>()
-  const serverLayer = pixMcpStdioLayer("test").pipe(
-    Layer.provide(defaultApplicationLayer),
-    Layer.provide(
-      Stdio.layerTest({
-        stdin: Stream.fromQueue(stdin),
-        stdout: () => Sink.fromQueue(stdout),
-      }),
-    ),
-  )
-  const fiber = yield* Layer.launch(serverLayer).pipe(Effect.forkChild)
-  yield* Stream.fromQueue(stdout).pipe(
-    Stream.map((chunk) => (typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk)),
-    Stream.decodeText(),
-    Stream.splitLines,
-    Stream.runForEach((line) => Queue.offer(responses, line)),
-    Effect.forkChild,
-  )
-  const send = (message: object) =>
-    Queue.offer(
-      stdin,
-      new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n"),
+const startStdioServer = (
+  layer: Layer.Layer<never, unknown, Stdio.Stdio> = pixMcpStdioLayer(
+    "test",
+    defaultApplicationLayer,
+  ).pipe(Layer.provide(defaultApplicationLayer)),
+) =>
+  Effect.gen(function* () {
+    const stdin = yield* Queue.make<Uint8Array, Cause.Done<void>>()
+    const stdout = yield* Queue.make<string | Uint8Array, Cause.Done<void>>()
+    const responses = yield* Queue.make<string, Cause.Done<void>>()
+    const serverLayer = layer.pipe(
+      Layer.provide(
+        Stdio.layerTest({
+          stdin: Stream.fromQueue(stdin),
+          stdout: () => Sink.fromQueue(stdout),
+        }),
+      ),
     )
-  const receive = Queue.take(responses).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(McpSchema.JsonRpcResponse))),
-    Effect.timeout("2 seconds"),
-  )
-  return { send, receive, stdin, fiber }
-})
+    const fiber = yield* Layer.launch(serverLayer).pipe(Effect.forkChild)
+    yield* Stream.fromQueue(stdout).pipe(
+      Stream.map((chunk) => (typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk)),
+      Stream.decodeText(),
+      Stream.splitLines,
+      Stream.runForEach((line) => Queue.offer(responses, line)),
+      Effect.forkChild,
+    )
+    const send = (message: object) =>
+      Queue.offer(
+        stdin,
+        new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n"),
+      )
+    const receive = Queue.take(responses).pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(McpSchema.JsonRpcResponse))),
+      Effect.timeout("2 seconds"),
+    )
+    return { send, receive, stdin, fiber }
+  })
 
 it.effect("stdio serves the first tool call without a handshake and stops on EOF", () =>
   Effect.gen(function* () {
-    const { send, receive, stdin, fiber } = yield* startStdioServer
+    const { send, receive, stdin, fiber } = yield* startStdioServer()
     yield* send({
       id: 1,
       method: "tools/call",
@@ -294,7 +328,7 @@ it.effect.each(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"])(
   "stdio serves clients that start with a %s handshake",
   (protocolVersion) =>
     Effect.gen(function* () {
-      const { send, receive } = yield* startStdioServer
+      const { send, receive } = yield* startStdioServer()
       yield* send({
         id: 1,
         method: "initialize",
@@ -330,6 +364,47 @@ it.effect.each(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"])(
         result: { content: [{ type: "text", text: expect.stringContaining('"rank":1') }] },
       })
     }),
+)
+
+it.effect("the production server starts with an unreadable config and names it in the query", () =>
+  Effect.gen(function* () {
+    const previous = process.cwd()
+    const directory = mkdtempSync(join(tmpdir(), "pix-mcp-"))
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        process.chdir(previous)
+        rmSync(directory, { recursive: true, force: true })
+      }),
+    )
+    mkdirSync(join(directory, ".pix"))
+    writeFileSync(join(directory, ".pix", "config.json"), "{ broken")
+    process.chdir(directory)
+
+    const { send, receive } = yield* startStdioServer(McpLayer)
+    yield* send({
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "pix-test", version: "1.0.0" },
+      },
+    })
+    expect(yield* receive).toMatchObject({ id: 1, result: { serverInfo: { name: "pix" } } })
+    yield* send({ method: "notifications/initialized" })
+    yield* send({
+      id: 2,
+      method: "tools/call",
+      params: { name: "query", arguments: { query: "test" } },
+    })
+    expect(yield* receive).toMatchObject({
+      id: 2,
+      result: {
+        isError: true,
+        content: [{ text: expect.stringContaining(".pix/config.json") }],
+      },
+    })
+  }).pipe(Effect.scoped),
 )
 
 it.live("the MCP server serializes overlapping query executions", () =>
