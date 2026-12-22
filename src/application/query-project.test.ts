@@ -10,7 +10,7 @@ import {
 } from "../../tests/test-utils/fixtures.js"
 import { TEST_SPARSE_CONTRACT } from "../../tests/test-utils/fixtures.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
-import { DEFAULT_CONFIG } from "../domain/config.js"
+import { ONNX_CONFIG } from "../domain/config.js"
 import { ModelMismatchError, NoIndexError } from "../domain/errors.js"
 import { ConfigStore, Embedder, IndexStore, SparseEmbedder } from "../domain/ports.js"
 import type { SparseVector } from "../domain/sparse.js"
@@ -126,7 +126,7 @@ it.effect(
       const options = { topK: 1, noContent: true }
       expect((yield* project.queryProject("hello", options)).results[0]?.file).toBe(first.file)
       yield* store.writeConfig({
-        ...DEFAULT_CONFIG,
+        ...ONNX_CONFIG,
         reranker: { url: "http://127.0.0.1:8091", candidates: 2, managed: false },
       })
       expect((yield* project.queryProject("hello", options)).results[0]).toMatchObject({
@@ -135,7 +135,7 @@ it.effect(
         file: second.file,
         text: null,
       })
-      yield* store.writeConfig(DEFAULT_CONFIG)
+      yield* store.writeConfig(ONNX_CONFIG)
       const [fused] = (yield* project.queryProject("hello", options)).results
       expect(fused).toMatchObject({ rank: 1, file: first.file })
       expect(fused).not.toHaveProperty("rerankScore")
@@ -298,8 +298,8 @@ it.effect(
       )
 
       yield* (yield* ConfigStore).writeConfig({
-        ...DEFAULT_CONFIG,
-        embedder: { ...DEFAULT_CONFIG.embedder, model: "Xenova/bge-small-en-v1.5" },
+        ...ONNX_CONFIG,
+        embedder: { ...ONNX_CONFIG.embedder, model: "Xenova/bge-small-en-v1.5" },
       })
 
       const exit = yield* Effect.exit(

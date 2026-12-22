@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
-import { DEFAULT_CONFIG, type Config } from "../../../src/domain/config.js"
+import { ONNX_CONFIG, type Config } from "../../../src/domain/config.js"
 import type { EmbeddingDtype } from "../../../src/domain/dtype.js"
 import { ConfigStore, IndexStore, SparseEmbedder } from "../../../src/domain/ports.js"
 import { SparseEmbedderBase } from "../../../src/services/sparse-embedder.js"
@@ -11,14 +11,14 @@ import { sqliteIndexDatabaseLayer } from "../../../src/services/sqlite-index-sto
 import { ensureBenchmarkCacheTable } from "./benchmark-cache.js"
 
 const benchmarkConfig = (model: string, dtype: EmbeddingDtype): Config => ({
-  ...DEFAULT_CONFIG,
+  ...ONNX_CONFIG,
   embedder: {
-    ...DEFAULT_CONFIG.embedder,
+    ...ONNX_CONFIG.embedder,
     model,
     dtype,
   },
   vectorSearch: {
-    ...DEFAULT_CONFIG.vectorSearch,
+    ...ONNX_CONFIG.vectorSearch,
     mode: "exact",
   },
 })

@@ -9,14 +9,14 @@ import { EmbedderLayer } from "./embedder-layer.js"
 
 vi.mock("../services/config-store.js", async () => {
   const { Effect, Layer } = await import("effect")
-  const { DEFAULT_CONFIG } = await import("../domain/config.js")
+  const { ONNX_CONFIG } = await import("../domain/config.js")
   const { ConfigStore } = await import("../domain/ports.js")
   return {
     ConfigStoreLive: Layer.succeed(ConfigStore, {
       readConfig: Effect.succeed({
-        ...DEFAULT_CONFIG,
+        ...ONNX_CONFIG,
         embedder: {
-          ...DEFAULT_CONFIG.embedder,
+          ...ONNX_CONFIG.embedder,
           model: "external-model",
           llamaServer: {
             url: "http://127.0.0.1:8137",

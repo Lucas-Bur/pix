@@ -68,10 +68,11 @@ export const average = (arr: readonly number[]) => sum(arr) / arr.length
 // Line 65 - ${"padding ".repeat(50)}
 `
 
-const fixtures = {
+const sources = {
   "src/a.ts": sourceFile,
   "src/b.ts": sourceFile,
 }
+const fixtures = { ".pix/config.json": makeConfig(), ...sources }
 
 /** Sparse embedder that, like the live adapter, only knows its device after the first batch. */
 const lazySparseEmbedder = (device: ChannelDevice) =>
@@ -282,7 +283,7 @@ it.effect("IndexProject.index rechunks unchanged files when the token contract c
       testLayer({
         contents: {
           ".pix/config.json": makeConfig({ chunkTokens: 200 }),
-          ...fixtures,
+          ...sources,
         },
         scannerLayer: ScannerLive,
       }),
@@ -374,7 +375,12 @@ it.effect("IndexProject keeps only displaced embeddings in the historical cache"
     const reverted = yield* index.index()
     expect(reverted.cacheHits).toBeGreaterThan(0)
   }).pipe(
-    Effect.provide(testLayer({ contents: { "src/a.ts": sourceFile }, scannerLayer: ScannerLive })),
+    Effect.provide(
+      testLayer({
+        contents: { ".pix/config.json": makeConfig(), "src/a.ts": sourceFile },
+        scannerLayer: ScannerLive,
+      }),
+    ),
     Effect.scoped,
   ),
 )
@@ -508,7 +514,7 @@ it.effect("IndexProject.index auto-initializes when config is missing", () =>
   }).pipe(
     Effect.provide(
       testLayer({
-        contents: { "src/a.ts": sourceFile },
+        contents: { "docs/manual.xyz": "not indexed" },
         scannerLayer: ScannerLive,
       }),
     ),
@@ -525,6 +531,7 @@ it.effect("IndexProject.index skips files with unknown extensions", () =>
     Effect.provide(
       testLayer({
         contents: {
+          ".pix/config.json": makeConfig(),
           "src/a.ts": sourceFile,
           "docs/manual.xyz": "some content with unknown extension type here",
         },

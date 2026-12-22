@@ -12,7 +12,9 @@ export const initCommand = Command.make(
   {
     model: Flag.Literals("model", Object.keys(MODEL_REGISTRY)).pipe(
       Flag.withMetavar("MODEL"),
-      Flag.withDescription("Dense embedding model to configure without an interactive prompt"),
+      Flag.withDescription(
+        "ONNX embedding model to use for Dense instead of the llama.cpp default",
+      ),
       Flag.optional,
     ),
   },

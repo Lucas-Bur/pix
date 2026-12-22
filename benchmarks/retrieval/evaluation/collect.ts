@@ -2,7 +2,7 @@ import { Effect, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 
 import type { Embedding } from "../../../src/domain/chunk.js"
-import { DEFAULT_CONFIG } from "../../../src/domain/config.js"
+import { ONNX_CONFIG } from "../../../src/domain/config.js"
 import type { EmbeddingDtype } from "../../../src/domain/dtype.js"
 import type { StoredChunk } from "../../../src/domain/index-data.js"
 import {
@@ -126,9 +126,9 @@ export const embedSparseTexts = (
     const vectors: SparseVector[] = []
     let start = 0
     while (start < texts.length) {
-      const batch = texts.slice(start, start + DEFAULT_CONFIG.sparseEmbedder.batchSize)
+      const batch = texts.slice(start, start + ONNX_CONFIG.sparseEmbedder.batchSize)
       vectors.push(...(yield* embedder.batch(batch)))
-      start += DEFAULT_CONFIG.sparseEmbedder.batchSize
+      start += ONNX_CONFIG.sparseEmbedder.batchSize
     }
     return vectors
   }).pipe(Effect.mapError((cause) => new Error("Sparse document embedding failed", { cause })))
@@ -340,9 +340,9 @@ const collectModelMeasurements = (
         rankings: cachedRankings,
         sparseEmbeddingRun: {
           repository: manifest.id,
-          model: DEFAULT_CONFIG.sparseEmbedder.model,
-          tokenizerModel: DEFAULT_CONFIG.sparseEmbedder.queryModel,
-          batchSize: DEFAULT_CONFIG.sparseEmbedder.batchSize,
+          model: ONNX_CONFIG.sparseEmbedder.model,
+          tokenizerModel: ONNX_CONFIG.sparseEmbedder.queryModel,
+          batchSize: ONNX_CONFIG.sparseEmbedder.batchSize,
           chunkEmbeddingDurationMs: 0,
           queryTokenizationDurationMs: 0,
         },
@@ -402,7 +402,7 @@ const collectModelMeasurements = (
             repository: manifest.id,
             model: sparseEmbedder.contract.model,
             tokenizerModel: sparseEmbedder.contract.tokenizer,
-            batchSize: DEFAULT_CONFIG.sparseEmbedder.batchSize,
+            batchSize: ONNX_CONFIG.sparseEmbedder.batchSize,
             chunkEmbeddingDurationMs: sparseChunkEmbeddingDurationMs,
             queryTokenizationDurationMs: sparseQueryTokenizationDurationMs,
           },
@@ -464,10 +464,10 @@ export const resolveModelContext = (model: string): Effect.Effect<ResolvedModelC
   Effect.gen(function* () {
     const info = MODEL_REGISTRY[model]
     if (info === undefined) return yield* Effect.fail(new Error(`Unknown embedding model ${model}`))
-    const sparseInfo = SPARSE_MODEL_REGISTRY[DEFAULT_CONFIG.sparseEmbedder.model]
+    const sparseInfo = SPARSE_MODEL_REGISTRY[ONNX_CONFIG.sparseEmbedder.model]
     if (sparseInfo === undefined) {
       return yield* Effect.fail(
-        new Error(`Unknown sparse embedding model ${DEFAULT_CONFIG.sparseEmbedder.model}`),
+        new Error(`Unknown sparse embedding model ${ONNX_CONFIG.sparseEmbedder.model}`),
       )
     }
     const bound = yield* createAutoBoundEmbedder({
@@ -479,7 +479,7 @@ export const resolveModelContext = (model: string): Effect.Effect<ResolvedModelC
         (cause) => new Error(`Could not auto-select a device for ${model}`, { cause }),
       ),
     )
-    const maxTokens = resolveChunkTokenLimit(DEFAULT_CONFIG.chunkTokens, [
+    const maxTokens = resolveChunkTokenLimit(ONNX_CONFIG.chunkTokens, [
       bound.embedder.limits,
       { model: sparseInfo.id, ...sparseInfo },
     ])
@@ -513,8 +513,8 @@ const collectRepositoryMeasurements = (
       Effect.gen(function* () {
         const sparse = yield* SparseEmbedder
         return yield* prepareCorpus(repositoryPath, manifest, {
-          ...createTokenAwareChunking(DEFAULT_CONFIG.chunkTokens, bound.embedder, sparse),
-          overlapLines: DEFAULT_CONFIG.overlapLines,
+          ...createTokenAwareChunking(ONNX_CONFIG.chunkTokens, bound.embedder, sparse),
+          overlapLines: ONNX_CONFIG.overlapLines,
           onDiagnostic: () => Effect.void,
         })
       }),

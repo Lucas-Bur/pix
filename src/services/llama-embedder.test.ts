@@ -2,12 +2,12 @@ import { expect, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 
-import { DEFAULT_CONFIG, type Config } from "../domain/config.js"
+import { ONNX_CONFIG, type Config } from "../domain/config.js"
 import { Embedder } from "../domain/ports.js"
 import { llamaEmbedderLayer } from "./llama-embedder.js"
 
 const config = {
-  ...DEFAULT_CONFIG.embedder,
+  ...ONNX_CONFIG.embedder,
   model: "test-model",
   dtype: "q8",
   batchSize: 2,

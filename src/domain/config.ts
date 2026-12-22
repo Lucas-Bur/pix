@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 import { EmbeddingDtypeSchema } from "./dtype.js"
+import { DEFAULT_LLAMA_EMBEDDING_MODEL, DEFAULT_LLAMA_SERVER } from "./llama-models.js"
 import {
   LLAMA_SPARSE_DOCUMENT_MODEL,
   LLAMA_SPARSE_DOCUMENT_REVISION,
@@ -117,12 +118,6 @@ export const ConfigSchema = Schema.Struct({
 /** Domain config type inferred from ConfigSchema. */
 export type Config = typeof ConfigSchema.Type
 
-/** Configuration used when opting into the optional reranker. */
-export const DEFAULT_RERANKER = {
-  url: "http://127.0.0.1:8091",
-  candidates: 20,
-} satisfies NonNullable<Config["reranker"]>
-
 /** Dense model identity shared by index metadata, query compatibility and vector caches. */
 export const denseModelIdentity = (embedder: Config["embedder"]): string => {
   const server = embedder.llamaServer
@@ -144,7 +139,11 @@ export const denseSettingsIdentity = (embedder: Config["embedder"]): string =>
     embedder.llamaServer?.queryPrefix ?? "",
   ])
 
-export const DEFAULT_CONFIG: Config = {
+/**
+ * Settings that run without llama.cpp. They also fill the gaps of a config with its own `embedder`
+ * section, so projects created before llama.cpp became the default keep their models.
+ */
+export const ONNX_CONFIG: Config = {
   overlapLines: 10,
   chunkConcurrency: 8,
   skipExtensions: [],
@@ -198,9 +197,9 @@ export const DEFAULT_CONFIG: Config = {
 /** Document encoder settings per Sparse runtime. Both share tokenizer and query weights. */
 export const SPARSE_ENCODERS = {
   onnx: {
-    model: DEFAULT_CONFIG.sparseEmbedder.model,
-    modelRevision: DEFAULT_CONFIG.sparseEmbedder.modelRevision,
-    batchSize: DEFAULT_CONFIG.sparseEmbedder.batchSize,
+    model: ONNX_CONFIG.sparseEmbedder.model,
+    modelRevision: ONNX_CONFIG.sparseEmbedder.modelRevision,
+    batchSize: ONNX_CONFIG.sparseEmbedder.batchSize,
   },
   "llama.cpp": {
     model: LLAMA_SPARSE_DOCUMENT_MODEL,
@@ -209,3 +208,22 @@ export const SPARSE_ENCODERS = {
     batchSize: 8,
   },
 } satisfies Record<string, Partial<Config["sparseEmbedder"]>>
+
+/** Dense settings for a llama.cpp preset. */
+export const llamaEmbedder = (
+  model: string,
+  llamaServer: NonNullable<Config["embedder"]["llamaServer"]>,
+): Config["embedder"] => ({
+  model,
+  device: ONNX_CONFIG.embedder.device,
+  dtype: "q8",
+  batchSize: 4,
+  llamaServer,
+})
+
+/** Settings of a new project. Dense and Sparse run on llama.cpp. */
+export const DEFAULT_CONFIG: Config = {
+  ...ONNX_CONFIG,
+  embedder: llamaEmbedder(DEFAULT_LLAMA_EMBEDDING_MODEL, DEFAULT_LLAMA_SERVER),
+  sparseEmbedder: { ...ONNX_CONFIG.sparseEmbedder, ...SPARSE_ENCODERS["llama.cpp"] },
+}

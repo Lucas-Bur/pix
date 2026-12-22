@@ -4,9 +4,10 @@ import { Command, Flag } from "effect/cli"
 import { JsonOutput } from "../cli-output.js"
 import {
   DEFAULT_CONFIG,
-  DEFAULT_RERANKER,
   denseSettingsIdentity,
+  llamaEmbedder,
   LocalLlamaUrlSchema,
+  ONNX_CONFIG,
   RerankCandidatesSchema,
   SPARSE_ENCODERS,
   type Config,
@@ -14,6 +15,7 @@ import {
 import { ConfigValidationError } from "../domain/errors.js"
 import {
   DEFAULT_LLAMA_EMBEDDING_MODEL,
+  DEFAULT_RERANKER,
   LLAMA_EMBEDDING_PRESETS,
   managesDense,
   managesReranker,
@@ -113,7 +115,9 @@ const chooseLlamaModel = (input: SetupInput, current: Config["embedder"], intera
         `Unknown GGUF preset "${model}". Available presets: ${presetIds.join(", ")}`,
       )
     }
-    const defaults = sameModel ? current : { ...current, model, dtype: "q8" as const, batchSize: 4 }
+    const defaults = sameModel
+      ? current
+      : { ...llamaEmbedder(model, server), device: current.device }
     return {
       ...defaults,
       llamaServer: Option.match(input.serverUrl, {
@@ -133,13 +137,13 @@ const chooseOnnxModel = (input: SetupInput, current: Config["embedder"], interac
         "Select --backend llama.cpp to set the Dense server URL.",
       )
     }
-    const fallback = current.llamaServer ? DEFAULT_CONFIG.embedder.model : current.model
+    const fallback = current.llamaServer ? ONNX_CONFIG.embedder.model : current.model
     const ids = yield* registry.list
     const model = interactive
       ? yield* display.select(
           "ONNX model",
           ids.map((id) => ({ value: id, label: id })),
-          ids.includes(fallback) ? fallback : DEFAULT_CONFIG.embedder.model,
+          ids.includes(fallback) ? fallback : ONNX_CONFIG.embedder.model,
         )
       : Option.getOrElse(input.model, () => fallback)
     const info = yield* registry.get(model)
@@ -151,7 +155,7 @@ const chooseOnnxModel = (input: SetupInput, current: Config["embedder"], interac
       ...onnx,
       model,
       dtype: info.value.defaultDtype,
-      batchSize: DEFAULT_CONFIG.embedder.batchSize,
+      batchSize: ONNX_CONFIG.embedder.batchSize,
     }
   })
 
@@ -163,8 +167,8 @@ const chooseEmbedder = (input: SetupInput, current: Config["embedder"], interact
       ? yield* display.select(
           "Dense embedding backend",
           [
-            { value: "onnx", label: "ONNX · built into pix" },
             { value: "llama.cpp", label: "llama.cpp · pix starts the local server" },
+            { value: "onnx", label: "ONNX · built into pix, runs without llama.cpp" },
           ],
           existing,
         )
@@ -182,8 +186,8 @@ const chooseSparse = (input: SetupInput, current: Config["sparseEmbedder"], inte
       ? yield* display.select(
           "Sparse encoder runtime",
           [
-            { value: "onnx", label: "ONNX · built into pix" },
             { value: "llama.cpp", label: "llama.cpp · smaller model, faster indexing" },
+            { value: "onnx", label: "ONNX · built into pix, runs without llama.cpp" },
           ],
           existing,
         )

@@ -29,12 +29,12 @@ Runtime configuration stored in `.pix/config.json`. `pix init` also writes `.pix
 so all pix-owned state ignores itself without requiring a root `.gitignore` entry. Contains Dense and Sparse model contracts, devices,
 input batch sizes, Dense dtype, optional token-aware chunk parameters (`chunkTokens`, parserless
 `overlapLines`, concurrency), ignored paths, and skip extensions.
-Structurally healed on read: missing fields are filled from `DEFAULT_CONFIG` via deep-merge. Coupled rules (model exists in registry, dtype supported by model) are validated against `ModelRegistry`. Unsupported dtypes are auto-healed to the model's `defaultDtype`; unknown models produce `ConfigHealError`.
+Structurally healed on read: missing fields are filled via deep-merge, from `ONNX_CONFIG` when the file has an `embedder` section and from `DEFAULT_CONFIG` (llama.cpp) otherwise. Coupled rules (model exists in registry, dtype supported by model) are validated against `ModelRegistry`. Unsupported dtypes are auto-healed to the model's `defaultDtype`; unknown models produce `ConfigHealError`.
 
 ### Embedder
 
-Component that turns text into vectors. Uses ONNX runtime with configurable dtype (`fp32` | `fp16` | `q8` | `q4`). Default model: `Xenova/all-MiniLM-L6-v2` (384 dims).
-Model files live in the model directory. Batch size default: 16 (configurable). Produces `Embedding` values with `dtype` field matching the configured quantization.
+Component that turns text into vectors. New projects use F2LLM v2 80M (320 dims) on a pix-owned llama-server. ONNX Runtime with `Xenova/all-MiniLM-L6-v2` (384 dims, configurable dtype) remains for projects that name an ONNX model.
+Model files live in the model directory. Batch size default: 4 on llama.cpp, 16 on ONNX. Produces `Embedding` values with `dtype` field matching the configured quantization.
 
 An optional `embedder.llamaServer` config selects the system llama-server through the same Dense port.
 The server provides pooled vectors and token counts. The deployment config supplies the GGUF
@@ -51,12 +51,12 @@ Content-addressed reuse for Dense and learned Sparse embeddings displaced from t
 ### Sparse Embedder
 
 The learned lexical-semantic encoder is required. `SPARSE_MODEL_REGISTRY` names the runtime of each
-pinned document model. The default is the OpenSearch v3 Distill ONNX export. Its documents produce variable `(token_id, weight)` vectors through attended max pooling and
+pinned document model. The ONNX runtime uses the OpenSearch v3 Distill export. Its documents produce variable `(token_id, weight)` vectors through attended max pooling and
 `log1p(log1p(relu(value)))`. Queries run only the paired tokenizer; SQLite applies the persisted static
-IDF table. Model artifacts live in the model directory. Default document batch size is 2 because logits scale
+IDF table. Model artifacts live in the model directory. Its document batch size is 2 because logits scale
 with batch size × sequence length × the 30,522-token vocabulary. See ADR-0020.
 
-`pix config --sparse llama.cpp` selects OpenSearch v2 Mini instead. Pix downloads its safetensors
+New projects use OpenSearch v2 Mini on llama.cpp (`pix config --sparse llama.cpp`). Pix downloads its safetensors
 checkpoint, folds the prediction head into one more BERT layer (`src/lib/sparse/masked-lm-gguf.ts`), and
 serves the GGUF from an unmodified llama-server. The adapter weighs only the tokens that occur in the
 chunk with `log1p(relu(value))`. Tokenizer and IDF table are the same for both models. See ADR-0024.
@@ -88,7 +88,7 @@ specific devices. `--apply` writes both channel recommendations to `.pix/config.
 
 Two-tier process that runs on every `ConfigStore.readConfig()` call:
 
-1. **Structural heal**: deep-merge user config onto `DEFAULT_CONFIG`, then schema-decode. Missing fields are filled from defaults; bad types (`chunkTokens: "two thousand"`) still fail with `ConfigValidationError`. Omitted `chunkTokens` means the active model limits determine chunk size.
+1. **Structural heal**: deep-merge user config onto `ONNX_CONFIG` if it has an `embedder` section, else onto `DEFAULT_CONFIG`, then schema-decode. Missing fields are filled from defaults; bad types (`chunkTokens: "two thousand"`) still fail with `ConfigValidationError`. Omitted `chunkTokens` means the active model limits determine chunk size.
 2. **Coupled validation**: check `embedder.model` exists in `ModelRegistry` and `embedder.dtype` is in the model's `dtypes`. Unsupported dtype → auto-healed to `defaultDtype` (conflict recorded but not blocking). Unknown model → `ConfigHealError` (unhealable, blocks).
 
 `pix config heal` is the explicit command: returns a `HealPlan`, prompts for each conflict (human mode), writes the resolved config. `--json` mode: auto-applies defaults for healed conflicts, fails with `ConfigHealError` for unhealed conflicts (agent edits config and retries). Only `pix config heal` writes config; other commands call `ConfigStore.readConfig` and heal in memory.

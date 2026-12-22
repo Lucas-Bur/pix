@@ -10,7 +10,7 @@ const expectLeft = <A>(result: Result.Result<unknown, A>): A => {
 }
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
-import { DEFAULT_CONFIG } from "../domain/config.js"
+import { ONNX_CONFIG } from "../domain/config.js"
 import { ConfigStore } from "../domain/ports.js"
 import { ConfigStoreLive } from "./config-store.js"
 import { ModelRegistryLive } from "./models.js"
@@ -25,7 +25,7 @@ it.effect("ConfigStore.writeConfig creates .pix config and self-ignore files", (
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const fs = yield* FileSystem
-    yield* store.writeConfig(DEFAULT_CONFIG)
+    yield* store.writeConfig(ONNX_CONFIG)
     expect(yield* fs.readFileString(".pix/.gitignore")).toBe("*\n")
     const config = yield* store.readConfig
     expect(config.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
@@ -78,7 +78,7 @@ it.effect("ConfigStore.configExists returns false when no config", () =>
 it.effect("ConfigStore.configExists returns true when config exists", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
-    yield* store.writeConfig(DEFAULT_CONFIG)
+    yield* store.writeConfig(ONNX_CONFIG)
     const exists = yield* store.configExists
     expect(exists).toBe(true)
   }).pipe(Effect.provide(makeLayer())),
@@ -96,14 +96,14 @@ it.effect("readConfig heals missing embedder with defaults (was validation error
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const config = yield* store.readConfig
-    expect(config.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
+    expect(config.embedder.model).toBe("f2llm-v2-80m")
     expect(config.chunkTokens).toBe(2000)
   }).pipe(Effect.provide(makeLayer({ ".pix/config.json": JSON.stringify({ chunkTokens: 2000 }) }))),
 )
 
 const invalidConfig = {
-  ...DEFAULT_CONFIG,
-  embedder: { ...DEFAULT_CONFIG.embedder, device: "cuda!" },
+  ...ONNX_CONFIG,
+  embedder: { ...ONNX_CONFIG.embedder, device: "cuda!" },
 }
 
 it.effect("readConfig returns ConfigValidationError for an invalid secret pattern", () =>
@@ -113,7 +113,7 @@ it.effect("readConfig returns ConfigValidationError for an invalid secret patter
   }).pipe(
     Effect.provide(
       makeLayer({
-        ".pix/config.json": JSON.stringify({ ...DEFAULT_CONFIG, secretPatterns: ["("] }),
+        ".pix/config.json": JSON.stringify({ ...ONNX_CONFIG, secretPatterns: ["("] }),
       }),
     ),
   ),
@@ -142,8 +142,8 @@ it.effect("readConfig rejects a non-positive sparse batch size", () =>
     Effect.provide(
       makeLayer({
         ".pix/config.json": JSON.stringify({
-          ...DEFAULT_CONFIG,
-          sparseEmbedder: { ...DEFAULT_CONFIG.sparseEmbedder, batchSize: 0 },
+          ...ONNX_CONFIG,
+          sparseEmbedder: { ...ONNX_CONFIG.sparseEmbedder, batchSize: 0 },
         }),
       }),
     ),
@@ -162,13 +162,27 @@ it.effect("readConfig heals missing embedder key with defaults", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore
     const config = yield* store.readConfig
-    expect(config.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
+    expect(config.embedder.model).toBe("f2llm-v2-80m")
     expect(config.embedder.device).toBe("auto")
-    expect(config.embedder.dtype).toBe("fp32")
-    expect(config.embedder.batchSize).toBe(16)
+    expect(config.embedder.dtype).toBe("q8")
+    expect(config.embedder.batchSize).toBe(4)
   }).pipe(
     Effect.provide(
       makeLayer({ ".pix/config.json": JSON.stringify({ chunkTokens: 60, overlapLines: 10 }) }),
+    ),
+  ),
+)
+
+it.effect("readConfig keeps a project with its own Dense model off the llama.cpp defaults", () =>
+  Effect.gen(function* () {
+    const { embedder, sparseEmbedder } = yield* (yield* ConfigStore).readConfig
+    expect(embedder).toEqual(ONNX_CONFIG.embedder)
+    expect(sparseEmbedder).toEqual(ONNX_CONFIG.sparseEmbedder)
+  }).pipe(
+    Effect.provide(
+      makeLayer({
+        ".pix/config.json": JSON.stringify({ embedder: { model: ONNX_CONFIG.embedder.model } }),
+      }),
     ),
   ),
 )
