@@ -87,6 +87,27 @@ it.effect("Scanner respects .git/info/exclude patterns", () =>
   }).pipe(Effect.provide(edgeTestLayer)),
 )
 
+it.effect("Scanner respects .git/info/exclude of the repository in a linked worktree", () =>
+  Effect.gen(function* () {
+    const { files } = yield* (yield* Scanner).scanFiles(["repo"])
+    expect(files.map(({ path }) => path)).toContain("src/a.ts")
+    expect(files.some(({ path }) => path.includes("secrets"))).toBe(false)
+  }).pipe(
+    Effect.provide(
+      Layer.provideMerge(
+        ScannerLive,
+        memoryFsLayer({
+          ".git": `gitdir: ${process.cwd()}/repo/.git/worktrees/w`,
+          "repo/.git/worktrees/w/commondir": "../..",
+          "repo/.git/info/exclude": "secrets/\n",
+          "secrets/key.txt": "key",
+          "src/a.ts": "",
+        }),
+      ),
+    ),
+  ),
+)
+
 it.effect("Scanner respects config ignoredPaths patterns", () =>
   Effect.gen(function* () {
     const scanner = yield* Scanner

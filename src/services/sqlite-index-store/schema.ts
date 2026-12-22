@@ -138,3 +138,16 @@ export class RetrievalIndexesRow extends Model.Class<RetrievalIndexesRow>("Retri
   bm25Index: Schema.fromJsonString(Bm25IndexSchema),
   identifierIndex: Schema.fromJsonString(IdentifierIndexSchema),
 }) {}
+
+/** Persisted singleton naming the base index and the totals of base and own chunks together. */
+export class BaseRefRow extends Model.Class<BaseRefRow>("BaseRefRow")({
+  id: Schema.Int,
+  baseId: Schema.String,
+  chunks: Schema.Finite,
+  files: Schema.Finite,
+  totalLines: Schema.Finite,
+  byteSize: Schema.Finite,
+}) {}
+
+/** One chunk of this index whose data is stored in the base index. */
+export const BaseChunkRow = Schema.Struct({ ordinal: Schema.Int, baseOrdinal: Schema.Int })

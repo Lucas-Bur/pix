@@ -313,3 +313,20 @@ it.effect("healConfig returns empty conflicts for valid config", () =>
     expect(plan.config.embedder.model).toBe("Xenova/all-MiniLM-L6-v2")
   }).pipe(Effect.provide(makeLayer({ ".pix/config.json": makeConfigJson() }))),
 )
+
+it.effect("ConfigStore.readConfig uses the main checkout in a new worktree", () =>
+  Effect.gen(function* () {
+    const store = yield* ConfigStore
+    expect((yield* store.readConfig).overlapLines).toBe(3)
+    yield* store.writeConfig(ONNX_CONFIG)
+    expect((yield* store.readConfig).overlapLines).toBe(10)
+  }).pipe(
+    Effect.provide(
+      makeLayer({
+        ".git": `gitdir: ${process.cwd()}/main/.git/worktrees/w\n`,
+        "main/.git/worktrees/w/commondir": "../..\n",
+        "main/.pix/config.json": makeConfigJson({ overlapLines: 3 }),
+      }),
+    ),
+  ),
+)

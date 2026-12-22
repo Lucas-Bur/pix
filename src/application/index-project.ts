@@ -1,7 +1,7 @@
 import { Clock, Context, Effect, Layer, Option, Ref, Stream } from "effect"
 
 import type { Chunk as DomainChunk, Embedding } from "../domain/chunk.js"
-import { DEFAULT_CONFIG, denseModelIdentity } from "../domain/config.js"
+import { denseModelIdentity } from "../domain/config.js"
 import type { Config } from "../domain/config.js"
 import type { IndexDevices } from "../domain/device.js"
 import type { IndexDiagnostic } from "../domain/diagnostics.js"
@@ -50,6 +50,7 @@ import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
 import { buildIdentifierIndex, rebuildIdentifierIndex } from "../lib/retrieval/identifier-index.js"
 import { createTokenAwareChunking } from "../lib/token-count.js"
+import { ensureConfig } from "./ensure-config.js"
 import type { StatusResult } from "./get-status.js"
 
 interface IndexResult {
@@ -402,11 +403,7 @@ const make = Effect.gen(function* () {
     opts: IndexOptions,
   ): Effect.Effect<IndexContext | FreshIndex, IndexError> =>
     Effect.gen(function* () {
-      const hasConfig = yield* configStore.configExists
-      if (!hasConfig) {
-        yield* configStore.writeConfig(DEFAULT_CONFIG)
-      }
-      const config = yield* configStore.readConfig
+      const config = yield* ensureConfig(configStore)
       const eff = mergeConfig(opts, config)
       const denseModel = denseModelIdentity(config.embedder)
       const server = config.embedder.llamaServer

@@ -39,6 +39,10 @@ Computed embeddings are stored in `~/.cache/pix/embeddings-1.db` (`%LOCALAPPDATA
 Windows), up to about 1 GiB. All projects share them, so a new worktree only computes chunks that no other
 checkout has. The file contains hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE` selects another file,
 `PIX_EMBEDDING_CACHE=off` turns the cache off, and `pix cache clear` empties it.
+
+In a linked Git worktree, pix uses the settings and the index of the main checkout as a starting point and
+stores only the chunks that differ. The shared part is in the `pix` folder of the Git directory. The first query
+in a new worktree therefore takes seconds, even without a separate `pix index`.
 Projects from before this default keep the models in their `.pix/config.json`. To switch one, run
 `pix config --backend llama.cpp --model f2llm-v2-80m --sparse llama.cpp` and `pix index`. On machines
 without a llama.cpp build, such as Intel Macs, `pix config --backend onnx --sparse onnx` runs both models
