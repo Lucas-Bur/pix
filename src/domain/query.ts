@@ -79,8 +79,25 @@ export const QueryRequestSchema = Schema.Struct({
 export type QueryRequest = typeof QueryRequestSchema.Type
 
 const QueryResultSchema = Schema.Struct({
-  score: Schema.Finite,
-  rel: Schema.Finite,
+  rank: PositiveIntSchema.pipe(
+    Schema.annotate({
+      description: "1-based position. The only field that defines the result order.",
+    }),
+  ),
+  score: Schema.Finite.pipe(
+    Schema.annotate({
+      description:
+        "Fused retrieval score, roughly 0 to 1. Defines the order unless rerankScore is present.",
+    }),
+  ),
+  rerankScore: Schema.optional(
+    Schema.Finite.pipe(
+      Schema.annotate({
+        description:
+          "Reranker score that placed this result. Model-specific scale, comparable only within one response.",
+      }),
+    ),
+  ),
   file: Schema.String,
   startLine: Schema.Finite,
   endLine: Schema.Finite,

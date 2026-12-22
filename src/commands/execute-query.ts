@@ -33,14 +33,14 @@ const renderResults = (
     if (results.length === 0) {
       yield* d.log("No results found", "warn")
     } else {
-      yield* Effect.forEach(results, (result, i) => d.text(formatResult(result, i + 1, noContent)))
+      yield* Effect.forEach(results, (result) => d.text(formatResult(result, noContent)))
     }
   })
 
 const formatClipboardResults = (
   results: readonly SearchResponse["results"][number][],
   noContent: boolean,
-): string => results.map((result, i) => formatResult(result, i + 1, noContent)).join("\n\n")
+): string => results.map((result) => formatResult(result, noContent)).join("\n\n")
 
 /** Execute and present a shared query request through the CLI adapter. */
 export const executeQuery = (request: QueryRequest, copy: boolean) =>

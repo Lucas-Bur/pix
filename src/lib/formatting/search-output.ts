@@ -12,15 +12,18 @@ export const formatBytes = (bytes: number): string => {
 const formatResultMetadata = (result: SearchResult): string =>
   `${result.file}:${result.startLine}-${result.endLine}`
 
+const formatScores = ({ score, rerankScore }: SearchResult): string =>
+  rerankScore === undefined
+    ? `(score: ${score.toFixed(3)})`
+    : `(rerank: ${rerankScore.toFixed(3)}, score: ${score.toFixed(3)})`
+
 /** Format a search result for display. Omits chunk text when `noContent` is true. */
-export const formatResult = (result: SearchResult, rank: number, noContent = false): string => {
-  const prefix = `#${rank}  `
-  if (noContent) {
-    return `${prefix}${formatResultMetadata(result)} (rel: ${result.rel.toFixed(3)})`
-  }
+export const formatResult = (result: SearchResult, noContent = false): string => {
+  const header = `#${result.rank}  ${formatResultMetadata(result)} ${formatScores(result)}`
+  if (noContent) return header
   const contextBefore = result.contextBefore ? `\n${result.contextBefore}` : ""
   const contextAfter = result.contextAfter ? `\n${result.contextAfter}` : ""
-  return `${prefix}${formatResultMetadata(result)} (rel: ${result.rel.toFixed(3)})${contextBefore}\n${result.text ?? ""}${contextAfter}`
+  return `${header}${contextBefore}\n${result.text ?? ""}${contextAfter}`
 }
 
 /** Build optional content fields for a single JSON output entry. */
@@ -42,10 +45,10 @@ export const toJsonOutput = (
   ctxLines: number,
   noContent = false,
 ) =>
-  results.map((r, i) => ({
-    rank: i + 1,
+  results.map((r) => ({
+    rank: r.rank,
     score: r.score,
-    rel: r.rel,
+    ...(r.rerankScore !== undefined && { rerankScore: r.rerankScore }),
     file: r.file,
     startLine: r.startLine,
     endLine: r.endLine,
@@ -53,7 +56,7 @@ export const toJsonOutput = (
   }))
 
 /**
- * Apply a character budget to search results. Returns results in score order capped by the budget.
+ * Apply a character budget to search results. Returns results in rank order capped by the budget.
  * The last result may be truncated to fit the remaining budget. Character count includes file path,
  * line numbers, chunk text, and context lines.
  */

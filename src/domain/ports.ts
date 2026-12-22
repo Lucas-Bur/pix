@@ -283,7 +283,15 @@ export class Embedder extends Context.Service<
   }
 >()("Embedder") {}
 
-/** Reorder a bounded list of candidates by relevance to a query. */
+/** One candidate scored by the reranker. */
+interface RerankedCandidate {
+  /** Position of the candidate in the submitted document list. */
+  readonly index: number
+  /** Model-specific relevance; higher is better, the scale is not normalized. */
+  readonly score: number
+}
+
+/** Reorder a bounded list of candidates by relevance to a query, best first. */
 export class Reranker extends Context.Service<
   Reranker,
   {
@@ -291,7 +299,7 @@ export class Reranker extends Context.Service<
       settings: NonNullable<Config["reranker"]>,
       query: string,
       documents: readonly string[],
-    ) => Effect.Effect<readonly number[], InferenceError>
+    ) => Effect.Effect<readonly RerankedCandidate[], InferenceError>
   }
 >()("Reranker") {}
 
@@ -407,12 +415,17 @@ export interface SearchOptions {
   readonly profile?: ProductionProfileName
 }
 
-/** A single search result from a semantic query. Results are sorted by similarity score descending. */
+/** A single search result from a semantic query. Results are sorted by `rank` ascending. */
 export interface SearchResult {
-  /** Raw fusion score (internal — use `rel` for human-friendly display). */
+  /** 1-based position. The only field that defines the result order. */
+  readonly rank: number
+  /**
+   * Fused score of all retrieval channels on a [0, ~1] scale. It defines the order unless a
+   * reranker reordered the result.
+   */
   readonly score: number
-  /** Normalised relevance score on [0, ~1] scale, adjusted for the selected fusion method. */
-  readonly rel: number
+  /** Reranker score that placed this result; absent when no reranker scored it. */
+  readonly rerankScore?: number
   /** Repository-relative file path of the source file. */
   readonly file: string
   /** 1-based start line of the chunk in the source file. */

@@ -45,8 +45,8 @@ test.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
         },
         results: [
           {
+            rank: 1,
             score,
-            rel: 1,
             file: "src/index.ts",
             startLine: 1,
             endLine: 1,

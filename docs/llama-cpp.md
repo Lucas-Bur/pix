@@ -103,7 +103,7 @@ pix config --reranker llama.cpp --reranker-url http://127.0.0.1:8091
 ```
 
 Run `pix config --reranker off` to switch reranking off. The menu exposes the same choice.
-Results keep their original fusion scores and use the reranked order. Metadata-only output can
+Results keep their fusion `score`, gain a `rerankScore`, and use the reranked order. Metadata-only output can
 still send shortlist text to the local reranking server. CLI and MCP pick up this toggle on the
 next query, without rebuilding the index. The LateOn ONNX experiment uses a separate benchmark
 path. [Reranking results](../benchmarks/code-retrieval-staged-quality.md)
