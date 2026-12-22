@@ -181,10 +181,22 @@ const QueryIndexRefreshSchema = Schema.Struct({
   cacheMisses: Schema.Finite,
 })
 
-const QueryWarningSchema = Schema.TaggedStruct("TopKClamped", {
-  requested: Schema.Finite,
-  applied: Schema.Finite,
-})
+const QueryWarningSchema = Schema.Union([
+  Schema.TaggedStruct("TopKClamped", {
+    requested: Schema.Finite,
+    applied: Schema.Finite,
+  }),
+  Schema.TaggedStruct("TextTruncated", {
+    maxCharacters: Schema.Finite,
+    omittedResults: Schema.Finite,
+  }).annotate({
+    description:
+      "The response reached maxCharacters. The text of the last result can be cut, and omittedResults further results are missing. Search without source text to get all locations.",
+  }),
+])
+
+/** Notice that a response differs from what the caller asked for. */
+export type QueryWarning = typeof QueryWarningSchema.Type
 
 /** Structured response shared by CLI and MCP query adapters. */
 export const QueryResponseSchema = Schema.Struct({

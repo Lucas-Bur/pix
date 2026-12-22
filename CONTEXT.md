@@ -166,7 +166,8 @@ SQLite remains usable from separate CLI processes; its WAL-backed connection doe
 permanent exclusive file lock. Its tools are `query` and `project_list`. The definition of every tool costs tokens in every agent
 session, so everything besides searching stays in the CLI, and the server instructions point to `pix --help`.
 They also list the saved aliases as of the server start. `query` takes an `alias`, returns locations unless
-`includeText` is set, and rejects unknown parameters. Calls with a progress token get the current activity every
+`includeText` is set, and rejects unknown parameters with the list of accepted ones. Source text is limited to
+20,000 characters per response unless an alias sets `maxCharacters`. A `TextTruncated` warning reports the cut. Calls with a progress token get the current activity every
 two seconds (`src/mcp/progress.ts`).
 
 ### Query Alias

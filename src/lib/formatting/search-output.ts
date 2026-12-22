@@ -69,11 +69,12 @@ export const toQueryOutput = (response: QueryResponse): QueryOutput => ({
 export const applyCharBudget = (
   results: readonly SearchResult[],
   maxChars?: number,
-): { results: readonly SearchResult[] } => {
-  if (!maxChars || maxChars <= 0) return { results }
+): { results: readonly SearchResult[]; truncated: boolean } => {
+  if (!maxChars || maxChars <= 0) return { results, truncated: false }
 
   const budgeted: SearchResult[] = []
   let remaining = maxChars
+  let truncated = false
 
   for (const result of results) {
     const indicator = " [...]"
@@ -86,12 +87,12 @@ export const applyCharBudget = (
       budgeted.push(result)
       remaining -= chars
     } else {
+      truncated = true
       const textBudget = remaining - metadata.length - indicator.length
       if (textBudget <= 0) break
-      const truncated = text.slice(0, textBudget)
       budgeted.push({
         ...result,
-        text: `${truncated}${indicator}`,
+        text: `${text.slice(0, textBudget)}${indicator}`,
         contextBefore: null,
         contextAfter: null,
       })
@@ -99,5 +100,5 @@ export const applyCharBudget = (
     }
   }
 
-  return { results: budgeted }
+  return { results: budgeted, truncated }
 }

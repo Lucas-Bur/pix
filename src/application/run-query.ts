@@ -175,10 +175,20 @@ const queryProjects = (names: readonly string[], { request, base }: QueryPlan) =
     } satisfies QueryResponse
   })
 
-const applyBudget = (request: QueryRequest, response: QueryResponse): QueryResponse =>
-  request.noContent
-    ? response
-    : { ...response, results: applyCharBudget(response.results, request.maxCharacters).results }
+const applyBudget = (
+  { noContent, maxCharacters }: QueryRequest,
+  response: QueryResponse,
+): QueryResponse => {
+  if (noContent || maxCharacters === undefined) return response
+  const { results, truncated } = applyCharBudget(response.results, maxCharacters)
+  if (!truncated) return response
+  const omittedResults = response.results.length - results.length
+  return {
+    ...response,
+    results,
+    warnings: [...response.warnings, { _tag: "TextTruncated", maxCharacters, omittedResults }],
+  }
+}
 
 /** Search the current project within the character budget of the request. */
 export const searchCurrentProject = ({ request }: QueryPlan) =>

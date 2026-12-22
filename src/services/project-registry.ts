@@ -144,10 +144,11 @@ const make = (directory: string) =>
         }
         const matches = yield* find(directoryOrName)
         if (matches.length === 1) return [{ root: matches[0]!.root, directory: "" }]
+        const names = [...new Set((yield* list).map(({ name }) => name))].join(", ")
         return yield* new StoreError({
           message:
             matches.length === 0
-              ? `"${directoryOrName}" is neither a directory nor a name from pix project list`
+              ? `"${directoryOrName}" is neither a directory nor an indexed project. Indexed projects: ${names || "none"}.`
               : `Several projects are called "${directoryOrName}". Use the path of one of them: ${matches.map(({ root }) => root).join(", ")}`,
         })
       }).pipe(

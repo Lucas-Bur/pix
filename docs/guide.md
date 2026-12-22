@@ -94,6 +94,7 @@ OpenCode uses another layout in `~/.config/opencode/config.json`:
 
 - If a client on Windows cannot start npm commands, use `"command": "cmd"` with `"args": ["/c", "pix", "mcp"]`.
 - If pix is a dev dependency, use `"command": "npx"` with `"args": ["pix", "mcp"]`.
+- A query returns at most 20,000 characters of source text and names the number of results it left out. Save `--max-characters` in the alias `default` to change the limit.
 - If the first query runs into a timeout, repeat it or run `pix index` once. Finished work is kept.
 - If `.pix/config.json` is invalid, the query returns the reason. Fix the file and repeat the query.
 - Restart the server after changing the Dense model. Reranker settings apply to the next query.

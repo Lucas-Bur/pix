@@ -16,34 +16,48 @@ import { withProgress } from "./progress.js"
 
 const { query, roots, top, ignorePath, onlyPath } = QueryRequestSchema.fields
 
+/**
+ * Source text of one response. Claude Code moves large tool results into a file, where the agent
+ * has to read them again. A saved alias can set another limit.
+ */
+const MAX_CHARACTERS = 20_000
+
+/** Effect sends the message of an `Error` as plain text, but any other failure as JSON. */
+class QueryToolError extends Schema.TaggedError<QueryToolError>()("QueryToolError", {
+  message: Schema.String,
+}) {}
+
+const queryParameters = Schema.Struct({
+  query: Schema.optional(query),
+  alias: Schema.optional(
+    Schema.String.pipe(
+      Schema.annotate({
+        description:
+          "Saved alias whose roots, options and search text apply unless this call sets them. Only an alias with a saved search text replaces query.",
+      }),
+    ),
+  ),
+  roots,
+  top,
+  ignorePath,
+  onlyPath,
+  includeText: Schema.optional(
+    Schema.Boolean.pipe(
+      Schema.annotate({
+        description: `Return the source text of each result as well (default: false). Five results take about 2,000 tokens with text and 200 without. Results beyond ${MAX_CHARACTERS} characters are left out.`,
+      }),
+    ),
+  ),
+})
+
 const QueryTool = Tool.make("query", {
   description:
     "Find files related to a concept in natural language, in the current repository and its default projects, or in the projects named in roots. Use this first when exploring an unfamiliar codebase, then read the returned files at startLine-endLine and otherRanges. The index in .pix is refreshed first, source files are never changed. Do not use this for exact identifier or literal-string lookup when the name is already known.",
-  parameters: Schema.Struct({
-    query: Schema.optional(query),
-    alias: Schema.optional(
-      Schema.String.pipe(
-        Schema.annotate({
-          description:
-            "Saved alias whose roots, options and search text apply unless this call sets them. Only an alias with a saved search text replaces query.",
-        }),
-      ),
-    ),
-    roots,
-    top,
-    ignorePath,
-    onlyPath,
-    includeText: Schema.optional(
-      Schema.Boolean.pipe(
-        Schema.annotate({
-          description:
-            "Return the source text of each result as well (default: false). Five results take about 2,000 tokens with text and 200 without.",
-        }),
-      ),
-    ),
+  parameters: queryParameters.annotate({
+    messageUnexpectedKey: `Unknown argument. Accepted arguments: ${Object.keys(queryParameters.fields).join(", ")}.`,
   }),
   success: QueryOutputSchema,
-  failure: Schema.String,
+  failure: QueryToolError,
 })
   .annotate(Tool.Title, "Semantic Repository Discovery")
   .annotate(Tool.Strict, true)
@@ -55,7 +69,6 @@ const ProjectListTool = Tool.make("project_list", {
   description:
     "List all projects that pix has indexed on this machine. Use this to find the names and paths for the roots parameter of query when the answer may be outside the current repository.",
   success: Schema.Struct({ projects: Schema.Array(RegisteredProjectSchema) }),
-  failure: Schema.String,
 })
   .annotate(Tool.Title, "List Indexed Projects")
   .annotate(Tool.Readonly, true)
@@ -79,12 +92,14 @@ const queryToolHandlers = <E>(
         query: ({ includeText, ...input }: Tool.Parameters<typeof QueryTool>) =>
           runQuery(
             { ...input, noContent: includeText === undefined ? undefined : !includeText },
-            { noContent: true },
+            { noContent: true, maxCharacters: MAX_CHARACTERS },
           ).pipe(
             Effect.map(toQueryOutput),
             (run) => Effect.flatMap(search.get, (context) => Effect.provideContext(run, context)),
             Effect.provideContext(projects),
-            Effect.mapError((error) => errorText(formatError(error))),
+            Effect.mapError(
+              (error) => new QueryToolError({ message: errorText(formatError(error)) }),
+            ),
             querySemaphore.withPermits(1),
             (call) => withProgress(server.notifications["notifications/progress"], call),
           ),

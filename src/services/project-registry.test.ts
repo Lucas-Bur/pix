@@ -106,7 +106,7 @@ it.effect("ProjectRegistry.resolve finds projects by directory and name", () =>
     expect(yield* resolve(join(work, "drafts"))).toEqual(whole(join(work, "drafts")))
     expect(yield* resolve("api")).toEqual(whole(join(root, "api")))
     expect((yield* Effect.flip(resolve("missing"))).message).toContain(
-      '"missing" is neither a directory nor a name',
+      '"missing" is neither a directory nor an indexed project. Indexed projects: api.',
     )
   }),
 )
