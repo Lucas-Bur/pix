@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest"
-import { Cause, Effect, Exit, Layer, Stream } from "effect"
+import { Cause, Effect, Exit, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 
 import {
@@ -8,7 +8,7 @@ import {
   makeConfigJson,
   makeStoredChunk,
 } from "../../tests/test-utils/fixtures.js"
-import { TEST_SPARSE_CONTRACT } from "../../tests/test-utils/fixtures.js"
+import { TEST_INDEX_CONTRACT, TEST_SPARSE_CONTRACT } from "../../tests/test-utils/fixtures.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { ONNX_CONFIG } from "../domain/config.js"
 import { ModelMismatchError, NoIndexError } from "../domain/errors.js"
@@ -86,18 +86,13 @@ const indexFixture = (
   Effect.gen(function* () {
     const store = yield* IndexStore
     yield* store.persistIndex({
-      chunks: Effect.succeed(
-        chunks.map(
-          (chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, sparseVectors[i]!] as const,
-        ),
-      ).pipe(Stream.fromEffect),
+      chunks: chunks.map(
+        (chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, sparseVectors[i]!] as const,
+      ),
       identifierIndex: { exact: {}, split: {} },
       bm25Index: buildBm25Index(chunks.map((chunk, index) => ({ index, text: chunk.text }))),
       files: [],
-      dims: 384,
-      dtype: "fp32",
-      chunkTokens: 512,
-      sparseContract: TEST_SPARSE_CONTRACT,
+      ...TEST_INDEX_CONTRACT,
       sparseIdf,
     })
   })

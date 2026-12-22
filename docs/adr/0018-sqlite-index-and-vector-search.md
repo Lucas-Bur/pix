@@ -20,7 +20,7 @@ generations. Query also loaded every Float32 vector into JavaScript for exact co
 - Use SQLite `STRICT` tables, a unique chunk ID, integer millisecond timestamps, and JSON validity
   constraints for aggregate retrieval payloads.
 - Transform SQLite BLOBs to aligned `Float32Array` values through one bidirectional Effect Schema.
-- Drain streamed embedding batches inside a SQLite transaction. A failed stream rolls back and leaves
+- Compute all vectors first and replace the index in one short SQLite transaction. A failure leaves
   the previous snapshot visible.
 - Use an explicit `ordinal` as the generation-local identity shared by vector, BM25, identifier, and
   RRF channels. SQLite `rowid` is only an implementation detail used to join vector scan results.

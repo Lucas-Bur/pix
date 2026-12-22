@@ -10,6 +10,7 @@ import { makeFailingIndexStore } from "../../tests/test-utils/command.js"
 import {
   makeConfigJson,
   TEST_CONFIG_JSON,
+  TEST_INDEX_CONTRACT,
   TEST_SPARSE_CONTRACT,
 } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
@@ -21,6 +22,7 @@ import {
 import type { Config } from "../domain/config.js"
 import type { ChannelDevice } from "../domain/device.js"
 import { StoreError } from "../domain/errors.js"
+import type { IndexContract } from "../domain/index-data.js"
 import { ConfigStore, Embedder, IndexStore, SparseEmbedder } from "../domain/ports.js"
 import { ScannerLive } from "../services/scanner.js"
 import { SqliteIndexStoreBase } from "../services/sqlite-index-store.js"
@@ -371,6 +373,54 @@ it.effect("IndexProject.index rechunks unchanged files when the token contract c
 )
 
 it.effect(
+  "IndexProject.index checks files for secrets that another checkout already indexed",
+  () => {
+    const indexStoreLayer = Layer.effect(
+      IndexStore,
+      Effect.map(IndexStore, (store) => ({
+        ...store,
+        // A base index has the content of another checkout, but not its file times.
+        loadIndexSnapshot: (contract: IndexContract) =>
+          Effect.map(
+            store.loadIndexSnapshot(contract),
+            Option.map((snapshot) => ({
+              ...snapshot,
+              files: snapshot.files.map((file) => ({ ...file, mtimeMs: -1 })),
+            })),
+          ),
+      })),
+    ).pipe(Layer.provide(SqliteIndexStoreBase))
+    return Effect.gen(function* () {
+      const index = yield* IndexProject
+      const configStore = yield* ConfigStore
+      const fs = yield* FileSystem
+      yield* index.index()
+      const config = yield* configStore.readConfig
+      yield* configStore.writeConfig({ ...config, secretPatterns: ["internal-[0-9]+"] })
+      yield* fs.remove("src/a.ts")
+      const { diagnostics } = yield* index.index()
+      expect(diagnostics.map(({ kind, file }) => [kind, file])).toEqual([
+        ["skipped-secret", "src/token.ts"],
+      ])
+      expect((yield* (yield* IndexStore).loadSearchData).entries).toEqual([])
+    }).pipe(
+      Effect.provide(
+        testLayer({
+          contents: {
+            ".pix/config.json": makeConfigJson(),
+            "src/a.ts": sourceFile,
+            "src/token.ts": `export const token = "internal-1234"\n`,
+          },
+          scannerLayer: ScannerLive,
+          indexStoreLayer,
+        }),
+      ),
+      Effect.scoped,
+    )
+  },
+)
+
+it.effect(
   "IndexProject rechecks the sparse contract if the snapshot changes after the scan",
   () => {
     const indexStoreLayer = Layer.effect(
@@ -380,14 +430,18 @@ it.effect(
         return {
           ...store,
           // Simulate another writer replacing the index between the freshness check and refresh.
-          loadIndexSnapshot: store.loadIndexSnapshot.pipe(
-            Effect.map(
-              Option.map((snapshot) => ({
-                ...snapshot,
-                sparseContract: { ...snapshot.sparseContract, modelRevision: "different-revision" },
-              })),
+          loadIndexSnapshot: (contract: IndexContract) =>
+            store.loadIndexSnapshot(contract).pipe(
+              Effect.map(
+                Option.map((snapshot) => ({
+                  ...snapshot,
+                  sparseContract: {
+                    ...snapshot.sparseContract,
+                    modelRevision: "different-revision",
+                  },
+                })),
+              ),
             ),
-          ),
         }
       }),
     ).pipe(Layer.provide(SqliteIndexStoreBase))
@@ -496,7 +550,7 @@ it.effect("IndexProject reuses embeddings of another project with the same conte
       const { dense, sparse, counted, ...layers } = recordingEmbedders()
       return Effect.gen(function* () {
         const result = yield* (yield* IndexProject).index()
-        const snapshot = yield* (yield* IndexStore).loadIndexSnapshot
+        const snapshot = yield* (yield* IndexStore).loadIndexSnapshot(TEST_INDEX_CONTRACT)
         return { result, dense, sparse, counted, entries: Option.getOrThrow(snapshot).entries }
       }).pipe(
         Effect.provide(

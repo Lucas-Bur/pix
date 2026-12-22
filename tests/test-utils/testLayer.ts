@@ -1,6 +1,6 @@
 import { NodePath } from "@effect/platform-node"
 import type { FileTree } from "@lucas-bur/effect-memfs"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Layer } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
 
@@ -40,7 +40,7 @@ import { ModelRegistryLive } from "../../src/services/models.js"
 import { QueryAliasStoreLive } from "../../src/services/query-alias-store.js"
 import { SqliteIndexStoreBase } from "../../src/services/sqlite-index-store.js"
 import { sqliteIndexDatabaseLayer } from "../../src/services/sqlite-index-store/client.js"
-import { TEST_SPARSE_CONTRACT } from "./fixtures.js"
+import { TEST_INDEX_CONTRACT, TEST_SPARSE_CONTRACT } from "./fixtures.js"
 import { memoryFsLayer } from "./memfs.js"
 import { silentDisplay } from "./silentDisplay.js"
 
@@ -236,18 +236,15 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
             Effect.gen(function* () {
               const store = yield* IndexStore
               yield* store.persistIndex({
-                chunks: Stream.succeed(
-                  indexSeed.chunks.map(
-                    ([chunk, embedding]) => [chunk, embedding, { terms: [] }] as const,
-                  ),
+                chunks: indexSeed.chunks.map(
+                  ([chunk, embedding]) => [chunk, embedding, { terms: [] }] as const,
                 ),
                 identifierIndex: indexSeed.identifierIndex ?? { exact: {}, split: {} },
                 bm25Index: indexSeed.bm25Index,
                 files: indexSeed.files ?? [],
+                ...TEST_INDEX_CONTRACT,
                 dims: indexSeed.dims ?? 384,
                 dtype: indexSeed.dtype ?? "fp32",
-                chunkTokens: 512,
-                sparseContract: TEST_SPARSE_CONTRACT,
                 sparseIdf: [],
                 diagnostics: [],
               })

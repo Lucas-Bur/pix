@@ -1,5 +1,4 @@
 import { Context, Effect, Option } from "effect"
-import type { Stream } from "effect"
 
 import type { Chunk, Embedding } from "./chunk.js"
 import type { Config } from "./config.js"
@@ -30,7 +29,7 @@ import type {
 } from "./errors.js"
 import type { IdentifierIndexMaps } from "./identifier-index.js"
 import type { Identifier } from "./identifier.js"
-import type { FileManifestEntry, StoredChunk } from "./index-data.js"
+import type { FileManifestEntry, IndexContract, StoredChunk } from "./index-data.js"
 import type { ModelServerStatus } from "./model-server.js"
 import type { ModelInfo, ModelTokenLimits } from "./models.js"
 import type { RegisteredProject } from "./project.js"
@@ -506,35 +505,22 @@ export interface SearchResponse {
   readonly validationErrors: readonly ChunkValidationError[]
 }
 
-/** One batch of `(chunk, embedding)` pairs handed to `IndexStore.persistIndex`. */
-export type ChunkBatch = ReadonlyArray<readonly [StoredChunk, Embedding, SparseVector]>
-
-/** Input handed to `IndexStore.persistIndex` — a stream of batches plus the identifier index. */
-export interface PersistIndexInput<E = never> {
-  /** Dense model identity captured before inference, including any external artifact. */
-  readonly model?: string
-  /** Stream of chunk/embedding batches. Drained lazily; each batch is persisted as it arrives. */
-  readonly chunks: Stream.Stream<ChunkBatch, E>
+/** Input for `IndexStore.persistIndex`: a complete index and the contract it was built with. */
+export interface PersistIndexInput extends IndexContract {
+  /** Chunks with their vectors, in the order that BM25 and identifier indexes refer to. */
+  readonly chunks: readonly (readonly [StoredChunk, Embedding, SparseVector])[]
   /** Identifier index for the five-channel hybrid retrieval. */
   readonly identifierIndex: IdentifierIndexMaps
   /** Complete BM25 index for retained and newly processed chunks. */
   readonly bm25Index: Bm25Index
   /** Source observations committed atomically with this index snapshot. */
   readonly files: readonly FileManifestEntry[]
-  /** Vector dimensions recorded even when the index contains no chunks. */
-  readonly dims: number
-  /** Vector storage dtype recorded even when the index contains no chunks. */
-  readonly dtype: EmbeddingDtype
-  /** Resolved composite token limit used to create the persisted chunks. */
-  readonly chunkTokens: number
-  /** Versioned sparse contract committed atomically with all sparse postings. */
-  readonly sparseContract: SparseContract
   /** Static query-IDF table paired with the sparse contract. */
   readonly sparseIdf: readonly SparseTerm[]
   /** Non-fatal parser and skipped-chunk diagnostics committed with this snapshot. */
   readonly diagnostics?: readonly IndexDiagnostic[]
-  /** Devices to record, read after `chunks` is drained because models may load during the stream. */
-  readonly devices?: Effect.Effect<IndexDevices>
+  /** Devices that computed the vectors. */
+  readonly devices?: IndexDevices
 }
 
 /** Contracts and file observations from a single committed index. */
@@ -590,12 +576,12 @@ export class IndexStore extends Context.Service<
   IndexStore,
   {
     /**
-     * Persist a complete index by draining chunk/embedding batches inside one adapter-owned
-     * transaction. Any failure preserves the previous committed snapshot. Returns final stats.
+     * Replace the index in one transaction. Any failure preserves the previous committed snapshot.
+     * Returns final stats.
      */
-    readonly persistIndex: <E>(
-      input: PersistIndexInput<E>,
-    ) => Effect.Effect<IndexStats, StoreError | DiskFullError | E>
+    readonly persistIndex: (
+      input: PersistIndexInput,
+    ) => Effect.Effect<IndexStats, StoreError | DiskFullError>
     /** Load all index data needed for hybrid search (chunks + vectors + BM25 + identifiers). */
     readonly loadSearchData: Effect.Effect<
       SearchData,
@@ -615,11 +601,19 @@ export class IndexStore extends Context.Service<
     readonly getFreshStatus: (
       matches: (manifest: IndexManifest) => boolean,
     ) => Effect.Effect<Option.Option<IndexStatus>, StoreError>
-    /** Load the committed snapshot without comparing it to current config. */
-    readonly loadIndexSnapshot: Effect.Effect<Option.Option<IndexSnapshot>, StoreError>
+    /**
+     * Load the committed snapshot, whatever contract it has. A new worktree starts from the index
+     * of the main checkout instead when that one fits the contract.
+     */
+    readonly loadIndexSnapshot: (
+      contract: IndexContract,
+    ) => Effect.Effect<Option.Option<IndexSnapshot>, StoreError>
     /** Return index statistics: chunk/file counts, model, last index time, etc. */
     readonly getStatus: Effect.Effect<IndexStatus, StoreError>
-    /** Delete all index data (chunks + vectors) and return what was freed. */
+    /**
+     * Delete all index data (chunks + vectors) and return what was freed. In the main checkout this
+     * includes the copy that new worktrees start from.
+     */
     readonly reset: Effect.Effect<ResetResult, StoreError | DiskFullError>
   }
 >()("IndexStore") {}

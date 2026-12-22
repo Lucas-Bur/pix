@@ -6,9 +6,10 @@ import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
 import * as SqlSchema from "effect/sql/SqlSchema"
 
+import { fitsContract, type IndexContract } from "../../domain/index-data.js"
 import type { SparseContract } from "../../domain/sparse.js"
 import { contentHash } from "../../lib/content-hash.js"
-import { findLinkedWorktree } from "../worktree.js"
+import { findLinkedWorktree, findMainCheckout, type RepositoryLocation } from "../worktree.js"
 import { readonlyIndexDatabaseLayer } from "./client.js"
 import { INDEX_SCHEMA_VERSION } from "./migrations.js"
 import { makeIndexReader, type IndexReader } from "./reader.js"
@@ -33,9 +34,14 @@ export interface BaseIndexes {
   /** Open the base this project already uses. */
   readonly open: (id: string) => Effect.Effect<Option.Option<BaseIndex>>
   /** Select a base for a worktree without an index, and create it from the main checkout if needed. */
-  readonly acquire: (model: string) => Effect.Effect<Option.Option<BaseIndex>>
+  readonly acquire: (contract: IndexContract) => Effect.Effect<Option.Option<BaseIndex>>
   /** Offer the complete index of this worktree as base when the repository has none. */
-  readonly publish: (sql: SqlClient.SqlClient, model: string) => Effect.Effect<void>
+  readonly publish: (sql: SqlClient.SqlClient, contract: IndexContract) => Effect.Effect<void>
+  /**
+   * Forget the base of this project. The main checkout also deletes the one for new worktrees, and
+   * worktrees that already use it keep their link.
+   */
+  readonly clear: Effect.Effect<void>
 }
 
 /** Base indexes turned off. */
@@ -43,6 +49,7 @@ export const noBaseIndexes: BaseIndexes = {
   open: () => Effect.succeedNone,
   acquire: () => Effect.succeedNone,
   publish: () => Effect.void,
+  clear: Effect.void,
 }
 
 /** Open an index of another checkout or a base. Fails when this version cannot read it. */
@@ -96,21 +103,19 @@ export const makeBaseIndexes = (directory: string) =>
     const ownLink = path.join(directory, ".pix", "base.db")
     let opened: { readonly base: BaseIndex; readonly scope: Scope.Closeable } | undefined
 
-    const worktree = yield* Effect.cached(
-      Effect.map(
-        findLinkedWorktree(directory).pipe(
-          Effect.provideService(FileSystem, fs),
-          Effect.provideService(Path.Path, path),
-        ),
-        Option.map((found) => ({
-          ...found,
-          sharedBase: path.join(
-            found.commonDirectory,
-            "pix",
-            `base-${contentHash(found.projectPath).slice(0, 12)}.db`,
-          ),
-        })),
+    const services = Context.make(FileSystem, fs).pipe(Context.add(Path.Path, path))
+    const withSharedBase = <A extends RepositoryLocation>(found: A) => ({
+      ...found,
+      sharedBase: path.join(
+        found.commonDirectory,
+        "pix",
+        `base-${contentHash(found.projectPath).slice(0, 12)}.db`,
       ),
+    })
+    const worktree = yield* findLinkedWorktree(directory).pipe(
+      Effect.map(Option.map(withSharedBase)),
+      Effect.provide(services),
+      Effect.cached,
     )
 
     const close = Effect.suspend(() => {
@@ -152,17 +157,17 @@ export const makeBaseIndexes = (directory: string) =>
     }
 
     /** Update the base of the repository from the main checkout when it is missing or outdated. */
-    const refreshShared = (sharedBase: string, mainProject: string, model: string) =>
+    const refreshShared = (sharedBase: string, mainProject: string, contract: IndexContract) =>
       Effect.gen(function* () {
         const main = yield* openDatabase(path.join(mainProject, ".pix", "index.db"))
-        if (main.meta.model !== model) return
+        if (!fitsContract(main, contract)) return
         const mainFiles = yield* main.reader.selectFiles(undefined)
         if (mainFiles.length === 0) return
         const isCurrent = yield* Effect.gen(function* () {
           const base = yield* openBase(sharedBase)
           const baseFiles = yield* base.reader.selectFiles(undefined)
           return (
-            base.meta.model === model && changedShare(mainFiles, baseFiles) <= MAX_CHANGED_FILES
+            fitsContract(base, contract) && changedShare(mainFiles, baseFiles) <= MAX_CHANGED_FILES
           )
         }).pipe(
           Effect.scoped,
@@ -184,23 +189,33 @@ export const makeBaseIndexes = (directory: string) =>
       }).pipe(Effect.ensuring(Effect.ignore(fs.remove(temporary, { force: true }))))
     }
 
-    const acquire: BaseIndexes["acquire"] = (model) =>
+    const acquire: BaseIndexes["acquire"] = (contract) =>
       Effect.gen(function* () {
         const { sharedBase, mainProject } = yield* Effect.flatMap(worktree, Effect.fromOption)
-        if (mainProject !== undefined) yield* refreshShared(sharedBase, mainProject, model)
+        if (mainProject !== undefined) yield* refreshShared(sharedBase, mainProject, contract)
         const shared = yield* Effect.scoped(openBase(sharedBase))
-        if (shared.meta.model !== model) return Option.none()
+        if (!fitsContract(shared, contract)) return Option.none()
         yield* linkShared(sharedBase)
         return Option.some(yield* openOwn)
       }).pipe(Effect.orElseSucceed(() => Option.none()))
 
-    const publish: BaseIndexes["publish"] = (sql, model) =>
+    const publish: BaseIndexes["publish"] = (sql, contract) =>
       Effect.gen(function* () {
         const { sharedBase } = yield* Effect.flatMap(worktree, Effect.fromOption)
         const existing = yield* Effect.option(Effect.scoped(openBase(sharedBase)))
-        if (Option.isSome(existing) && existing.value.meta.model === model) return
+        if (Option.exists(existing, (base) => fitsContract(base, contract))) return
         yield* createBase(sql, sharedBase)
       }).pipe(Effect.ignore)
 
-    return { open, acquire, publish } satisfies BaseIndexes
+    const clear = Effect.gen(function* () {
+      yield* close
+      yield* fs.remove(ownLink, { force: true })
+      const main = yield* Effect.flatMap(
+        Effect.provide(findMainCheckout(directory), services),
+        Effect.fromOption,
+      )
+      yield* fs.remove(withSharedBase(main).sharedBase, { force: true })
+    }).pipe(Effect.ignore)
+
+    return { open, acquire, publish, clear } satisfies BaseIndexes
   })

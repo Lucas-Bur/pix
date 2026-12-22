@@ -1,6 +1,8 @@
 import { Schema } from "effect"
 
 import { ChunkLocationSchema } from "./chunk.js"
+import type { EmbeddingDtype } from "./dtype.js"
+import { sparseContractsEqual, type SparseContract } from "./sparse.js"
 
 /** Runtime schema for chunk metadata persisted without source text. */
 const StoredChunkSchema = Schema.Struct({
@@ -21,3 +23,28 @@ const FileManifestEntrySchema = Schema.Struct({
 
 /** Persisted source-file observation inferred from FileManifestEntrySchema. */
 export type FileManifestEntry = typeof FileManifestEntrySchema.Type
+
+/** Settings that decide whether the chunks and vectors of an index can be reused. */
+export interface IndexContract {
+  /** Dense model identity, including any external artifact. */
+  readonly model: string
+  readonly dims: number
+  readonly dtype: EmbeddingDtype
+  /** Resolved composite token limit of a chunk. */
+  readonly chunkTokens: number
+  readonly sparseContract: SparseContract
+}
+
+/** Whether a stored index was built with the given settings. */
+export const fitsContract = (
+  index: {
+    readonly meta: Omit<IndexContract, "sparseContract">
+    readonly sparseContract: SparseContract
+  },
+  contract: IndexContract,
+): boolean =>
+  index.meta.model === contract.model &&
+  index.meta.dims === contract.dims &&
+  index.meta.dtype === contract.dtype &&
+  index.meta.chunkTokens === contract.chunkTokens &&
+  sparseContractsEqual(index.sparseContract, contract.sparseContract)

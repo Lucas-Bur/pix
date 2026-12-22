@@ -1,18 +1,28 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { NodeServices } from "@effect/platform-node"
 import { afterEach, expect, it } from "@effect/vitest"
-import { Effect, Layer, Option, Stream } from "effect"
+import { Effect, Layer, Option } from "effect"
 
 import {
   makeChunk,
   makeEmbedding,
   makeStoredChunk,
+  TEST_INDEX_CONTRACT,
   TEST_SPARSE_CONTRACT,
 } from "../../tests/test-utils/fixtures.js"
-import { ONNX_CONFIG } from "../domain/config.js"
+import { ONNX_CONFIG, type Config } from "../domain/config.js"
+import type { IndexContract } from "../domain/index-data.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
 import { sqliteIndexStoreLayer } from "./sqlite-index-store.js"
@@ -68,25 +78,28 @@ const inCheckout = <A, E>(
   )
 
 /** Index files with one chunk each, the way `pix index` does: load the snapshot, then commit. */
-const indexFiles = (directory: string, files: Record<string, string>, config = ONNX_CONFIG) =>
+const indexFiles = (
+  directory: string,
+  files: Record<string, string>,
+  contract: IndexContract = TEST_INDEX_CONTRACT,
+  config = ONNX_CONFIG,
+) =>
   inCheckout(
     directory,
     (store) =>
       Effect.gen(function* () {
-        const snapshot = yield* store.loadIndexSnapshot
+        const snapshot = yield* store.loadIndexSnapshot(contract)
         const chunks = Object.entries(files).map(([file, text]) =>
           makeChunk({ id: `${file}:0:${text.length}`, file, text, endOffset: text.length }),
         )
         yield* store.persistIndex({
-          model: config.embedder.model,
-          chunks: Stream.succeed(
-            chunks.map((chunk) => {
-              const embedding = makeEmbedding(0.01)
-              embedding.vector[chunk.text.length] = 1
-              const terms = [{ tokenId: chunk.text.length, weight: 2 }]
-              return [makeStoredChunk(chunk), embedding, { terms }] as const
-            }),
-          ),
+          ...contract,
+          chunks: chunks.map((chunk) => {
+            const embedding = makeEmbedding(0.01)
+            embedding.vector[chunk.text.length] = 1
+            const terms = [{ tokenId: chunk.text.length, weight: 2 }]
+            return [makeStoredChunk(chunk), embedding, { terms }] as const
+          }),
           identifierIndex: { exact: {}, split: {} },
           bm25Index: buildBm25Index(chunks.map(({ text }, index) => ({ index, text }))),
           files: chunks.map((chunk) => ({
@@ -95,10 +108,6 @@ const indexFiles = (directory: string, files: Record<string, string>, config = O
             size: chunk.text.length,
             contentHash: makeStoredChunk(chunk).contentHash,
           })),
-          dims: 384,
-          dtype: "fp32",
-          chunkTokens: 512,
-          sparseContract: TEST_SPARSE_CONTRACT,
           sparseIdf: Array.from({ length: 50 }, (_, tokenId) => ({ tokenId, weight: 1.5 })),
         })
         return Option.getOrUndefined(snapshot)
@@ -113,7 +122,9 @@ const observe = (directory: string) =>
       const query = makeEmbedding(0.01)
       query.vector[3] = 1
       const { lastIndex: _, ...status } = yield* store.getStatus
-      const { meta, ...snapshot } = Option.getOrThrow(yield* store.loadIndexSnapshot)
+      const { meta, ...snapshot } = Option.getOrThrow(
+        yield* store.loadIndexSnapshot(TEST_INDEX_CONTRACT),
+      )
       return {
         status,
         dims: meta.dims,
@@ -216,18 +227,45 @@ it.effect("worktrees of a bare repository share the first index", () =>
   }),
 )
 
-it.effect("another model or quantized search does not use the base", () =>
+it.effect("an index with other settings or quantized search does not use the base", () =>
   Effect.gen(function* () {
     const repository = makeRepository()
     yield* indexFiles(repository.main, manyFiles)
-    const { embedder, vectorSearch } = ONNX_CONFIG
-    for (const [name, config] of [
-      ["model", { ...ONNX_CONFIG, embedder: { ...embedder, model: "other" } }],
-      ["quantized", { ...ONNX_CONFIG, vectorSearch: { ...vectorSearch, mode: "turboquant" } }],
+    const quantized: Config = {
+      ...ONNX_CONFIG,
+      vectorSearch: { ...ONNX_CONFIG.vectorSearch, mode: "turboquant" },
+    }
+    const otherSparse = { ...TEST_SPARSE_CONTRACT, modelRevision: "other" }
+    for (const [name, change, config] of [
+      ["model", { model: "other" }, ONNX_CONFIG],
+      ["tokens", { chunkTokens: 256 }, ONNX_CONFIG],
+      ["sparse", { sparseContract: otherSparse }, ONNX_CONFIG],
+      ["quantized", {}, quantized],
     ] as const) {
       const worktree = repository.addWorktree(name)
-      expect(yield* indexFiles(worktree, manyFiles, config)).toBeUndefined()
-      expect(existsSync(baseLink(worktree))).toBe(false)
+      const contract = { ...TEST_INDEX_CONTRACT, ...change }
+      expect(yield* indexFiles(worktree, manyFiles, contract, config), name).toBeUndefined()
+      expect(existsSync(baseLink(worktree)), name).toBe(false)
     }
+  }),
+)
+
+it.effect("a reset of the main checkout keeps its old content out of new worktrees", () =>
+  Effect.gen(function* () {
+    const repository = makeRepository()
+    const first = repository.addWorktree("first")
+    yield* indexFiles(repository.main, manyFiles)
+    yield* indexFiles(first, manyFiles)
+    const before = yield* observe(first)
+    expect(readdirSync(repository.sharedDirectory)).toHaveLength(1)
+
+    yield* inCheckout(repository.main, (store) => store.reset)
+    expect(readdirSync(repository.sharedDirectory)).toHaveLength(0)
+    expect(yield* observe(first)).toEqual(before)
+    const second = repository.addWorktree("second")
+    expect(yield* indexFiles(second, manyFiles)).toBeUndefined()
+
+    yield* inCheckout(first, (store) => store.reset)
+    expect(existsSync(baseLink(first))).toBe(false)
   }),
 )

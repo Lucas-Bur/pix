@@ -161,6 +161,7 @@ const buildSubSampleSamples = (
           },
           chunkVectors,
           sparseVectors,
+          context.model,
           context.dims,
           context.dtype,
           context.maxTokens,

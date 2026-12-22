@@ -7,6 +7,7 @@ import { getPlatformPackageName } from "@sqliteai/sqlite-vector"
 import { Context, Effect, Layer, Path, Schema, String } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
+import { isSqlError } from "effect/sql/SqlError"
 
 import { StoreError } from "../../domain/errors.js"
 import { isTooBroad } from "../../lib/project-directory.js"
@@ -84,6 +85,9 @@ export const readonlyIndexDatabaseLayer = (filename: string) =>
 const rootMessage = ({ cause, message }: Error): string =>
   cause instanceof Error ? rootMessage(cause) : message
 
+const isLocked = (cause: unknown): boolean =>
+  isSqlError(cause) && cause.reason._tag === "LockTimeoutError"
+
 /** Open the index of the current project, or an empty database in memory. */
 const projectDatabaseLayer = (useFile: () => boolean) => {
   const database = Layer.unwrap(
@@ -93,7 +97,11 @@ const projectDatabaseLayer = (useFile: () => boolean) => {
     Layer.catch((cause) => {
       const failure: Effect.Effect<typeof database, StoreError> = Effect.fail(
         new StoreError({
-          message: `Could not open ${INDEX_PATH} in ${process.cwd()}: ${rootMessage(cause)}. If the file is damaged, delete it and run pix index`,
+          message: `Could not open ${INDEX_PATH} in ${process.cwd()}: ${rootMessage(cause)}. ${
+            isLocked(cause)
+              ? "Another pix process is writing it, try again in a moment"
+              : "If the file is damaged, delete it and run pix index"
+          }`,
           path: INDEX_PATH,
           cause,
         }),

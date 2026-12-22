@@ -21,9 +21,8 @@ it.effect("runQuery skips the full snapshot until a file changes", () =>
         const store = yield* IndexStore
         return {
           ...store,
-          loadIndexSnapshot: Ref.update(reads, (n) => n + 1).pipe(
-            Effect.andThen(store.loadIndexSnapshot),
-          ),
+          loadIndexSnapshot: (contract) =>
+            Ref.update(reads, (n) => n + 1).pipe(Effect.andThen(store.loadIndexSnapshot(contract))),
         }
       }),
     ).pipe(Layer.provide(SqliteIndexStoreBase))

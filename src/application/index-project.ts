@@ -1,15 +1,15 @@
-import { Clock, Context, Effect, Layer, Option, Ref, Stream } from "effect"
+import { Clock, Context, Effect, Layer, Option, Ref } from "effect"
 
 import type { Chunk as DomainChunk, Embedding } from "../domain/chunk.js"
 import { denseModelIdentity } from "../domain/config.js"
 import type { Config } from "../domain/config.js"
 import type { IndexDevices } from "../domain/device.js"
 import type { IndexDiagnostic } from "../domain/diagnostics.js"
-import type { EmbeddingDtype } from "../domain/dtype.js"
 import type { AllEmbedderErrors, AllProcessorErrors, IndexError } from "../domain/errors.js"
 import type { IdentifierIndexMaps } from "../domain/identifier-index.js"
 import type { Identifier } from "../domain/identifier.js"
-import type { FileManifestEntry, StoredChunk } from "../domain/index-data.js"
+import { fitsContract } from "../domain/index-data.js"
+import type { FileManifestEntry, IndexContract, StoredChunk } from "../domain/index-data.js"
 import type { IndexResponse } from "../domain/index.js"
 import { Display } from "../domain/ports.js"
 import {
@@ -25,9 +25,9 @@ import {
   IdentifierExtractor,
   ModelRegistry,
   type IndexOptions,
+  type ChunkEntry,
   type ScannedFile,
   type IndexSnapshot,
-  type IndexManifest,
   type IndexStatus,
   type ChunkingOptions,
 } from "../domain/ports.js"
@@ -75,9 +75,7 @@ interface IndexResult {
 
 interface FileClassification {
   readonly knownFiles: ScannedFile[]
-  readonly skippedFiles: string[]
   readonly unknownFiles: string[]
-  readonly unknownExtensions: Set<string>
   readonly largeFiles: ScannedFile[]
 }
 
@@ -88,49 +86,45 @@ const classifyFiles = (
   maxFileBytes: number,
 ): FileClassification => {
   const knownFiles: ScannedFile[] = []
-  const skippedFiles: string[] = []
   const unknownFiles: string[] = []
-  const unknownExtensions = new Set<string>()
   const largeFiles: ScannedFile[] = []
 
   for (const file of files) {
     const ext = getExtension(file.path)
-    // buildExtensionRegistry materializes skipped extensions as entries
-    // (with a fail-fast processor). A presence check on the registry is
-    // therefore no longer enough to distinguish "known to pix" from
-    // "user explicitly skipped". Filter the skip set first.
-    if (skipExtensions.has(ext)) {
-      skippedFiles.push(file.path)
-      continue
-    }
-    const entry = extensionRegistry[ext]
-    if (!entry && !file.isScript) {
-      unknownExtensions.add(ext)
-      unknownFiles.push(file.path)
-    } else if (file.size > maxFileBytes) {
-      largeFiles.push(file)
-    } else {
-      knownFiles.push(file)
-    }
+    // The registry also has entries for skipped extensions, so it cannot tell them from known ones.
+    if (skipExtensions.has(ext)) continue
+    if (!extensionRegistry[ext] && !file.isScript) unknownFiles.push(file.path)
+    else if (file.size > maxFileBytes) largeFiles.push(file)
+    else knownFiles.push(file)
   }
 
-  return { knownFiles, skippedFiles, unknownFiles, unknownExtensions, largeFiles }
+  return { knownFiles, unknownFiles, largeFiles }
 }
 
-interface Phase1Result {
-  readonly chunks: PreparedChunk[]
-  readonly totalChunks: number
-  readonly files: FileManifestEntry[]
-  readonly reusedFiles: number
-  readonly processedFiles: number
-}
-
-interface PreparedChunk {
+/** Chunk of a new or changed file. */
+interface ChangedChunk {
   readonly stored: StoredChunk
-  readonly text: string | null
-  readonly embedding: Embedding | null
-  readonly sparseVector: SparseVector | null
-  readonly oldIndex: number | null
+  readonly text: string
+}
+
+/** Chunk to store, either changed or taken over from the previous index. */
+type PreparedChunk = ChangedChunk | { readonly stored: StoredChunk; readonly entry: ChunkEntry }
+
+interface PreparedFiles {
+  readonly chunks: readonly PreparedChunk[]
+  readonly files: readonly FileManifestEntry[]
+  readonly reusedFiles: number
+}
+
+/** One kind of vector: its keys in the shared cache, its encoder, and the vectors known so far. */
+interface VectorChannel<V> {
+  readonly label: "Dense" | "Sparse"
+  readonly batchSize: number
+  readonly keyOf: (contentHash: string) => string
+  readonly embed: (texts: readonly string[]) => Effect.Effect<readonly V[], AllEmbedderErrors>
+  readonly encode: (vector: V) => Uint8Array
+  readonly decode: (bytes: Uint8Array) => V | null
+  readonly known: Map<string, V>
 }
 
 const storedChunk = ({ text, ...location }: DomainChunk): StoredChunk => ({
@@ -155,34 +149,11 @@ interface PreparedFileResult {
   readonly reused: boolean
 }
 
-const batchPreparedChunks = (
-  chunks: readonly PreparedChunk[],
-  maxBatchSize: number,
-): readonly (readonly PreparedChunk[])[] => {
-  const batches: PreparedChunk[][] = []
-  let current: PreparedChunk[] = []
-
-  const flush = () => {
-    if (current.length === 0) return
-    batches.push(current)
-    current = []
-  }
-
-  for (const chunk of chunks) {
-    if (current.length >= maxBatchSize) flush()
-    current.push(chunk)
-  }
-  flush()
-  return batches
-}
-
 /** Dependencies and prior state needed to prepare one scanned file. */
 interface PrepareFileInput {
   readonly file: ScannedFile
   readonly previous: FileManifestEntry | undefined
-  readonly previousEntries: IndexSnapshot["entries"]
-  readonly contractMatches: boolean
-  readonly retainedDtype: EmbeddingDtype
+  readonly previousEntries: readonly ChunkEntry[]
   readonly extractor: typeof ContentExtractor.Service
   readonly chunkFile: ChunkFile
   readonly diagnostics: Ref.Ref<readonly IndexDiagnostic[]>
@@ -199,18 +170,14 @@ type ChunkFile = (
 const retainedFile = (
   file: ScannedFile,
   previous: FileManifestEntry,
-  entries: IndexSnapshot["entries"],
-  dtype: EmbeddingDtype,
+  entries: readonly ChunkEntry[],
 ): PreparedFileResult => ({
   manifest: { ...previous, mtimeMs: file.mtimeMs, size: file.size },
   reused: true,
-  chunks: entries.map(({ index, vector, sparseVector, ...stored }) => ({
-    stored,
-    text: null,
-    embedding: { vector, dims: vector.length, dtype },
-    sparseVector: sparseVector,
-    oldIndex: index,
-  })),
+  chunks: entries.map((entry) => {
+    const { index: _index, vector: _vector, sparseVector: _sparseVector, ...stored } = entry
+    return { stored, entry }
+  }),
 })
 
 /** Line of the first match, or `undefined` when no pattern matches. */
@@ -226,21 +193,14 @@ const prepareFile = ({
   file,
   previous,
   previousEntries,
-  contractMatches,
-  retainedDtype,
   extractor,
   chunkFile,
   diagnostics,
   secretPatterns,
 }: PrepareFileInput): Effect.Effect<PreparedFileResult, AllProcessorErrors | AllEmbedderErrors> =>
   Effect.gen(function* () {
-    if (
-      previous &&
-      contractMatches &&
-      previous.mtimeMs === file.mtimeMs &&
-      previous.size === file.size
-    ) {
-      return retainedFile(file, previous, previousEntries, retainedDtype)
+    if (previous && previous.mtimeMs === file.mtimeMs && previous.size === file.size) {
+      return retainedFile(file, previous, previousEntries)
     }
     const result = yield* extractor.extract(file.path).pipe(
       Effect.map((text) => Option.some(text)),
@@ -257,20 +217,19 @@ const prepareFile = ({
     )
     if (Option.isNone(result)) return { chunks: [], manifest: null, reused: false }
     const fileHash = contentHash(result.value)
-    if (previous && contractMatches && previous.contentHash === fileHash) {
-      return retainedFile(file, previous, previousEntries, retainedDtype)
-    }
-    yield* Ref.update(diagnostics, (entries) => entries.filter((entry) => entry.file !== file.path))
     const manifest = {
       file: file.path,
       mtimeMs: file.mtimeMs,
       size: file.size,
       contentHash: fileHash,
     }
+    const forgetFile = (entries: readonly IndexDiagnostic[]) =>
+      entries.filter((entry) => entry.file !== file.path)
+    // A base index comes from another checkout, whose settings may have let this file through.
     const secretLine = findSecretLine(result.value, secretPatterns)
     if (secretLine !== undefined) {
       yield* Ref.update(diagnostics, (entries) => [
-        ...entries,
+        ...forgetFile(entries),
         {
           kind: "skipped-secret" as const,
           file: file.path,
@@ -281,78 +240,13 @@ const prepareFile = ({
       // The manifest keeps the file known, so later runs do not read it again until it changes.
       return { manifest, reused: false, chunks: [] }
     }
+    if (previous?.contentHash === fileHash) return retainedFile(file, previous, previousEntries)
+    yield* Ref.update(diagnostics, forgetFile)
     const chunks = yield* chunkFile(result.value, file.path, fileHash)
     return {
       manifest,
       reused: false,
-      chunks: chunks.map((chunk) => ({
-        stored: storedChunk(chunk),
-        text: chunk.text,
-        embedding: null,
-        sparseVector: null,
-        oldIndex: null,
-      })),
-    }
-  })
-
-const classifyAndCollectChunks = (
-  knownFiles: ScannedFile[],
-  extractor: typeof ContentExtractor.Service,
-  chunkFile: ChunkFile,
-  diagnostics: Ref.Ref<readonly IndexDiagnostic[]>,
-  snapshot: Option.Option<IndexSnapshot>,
-  contractMatches: boolean,
-  retainedDtype: EmbeddingDtype,
-  concurrency: number,
-  secretPatterns: readonly RegExp[],
-): Effect.Effect<Phase1Result, AllProcessorErrors | AllEmbedderErrors> =>
-  Effect.gen(function* () {
-    const allChunks: PreparedChunk[] = []
-    const files: FileManifestEntry[] = []
-    let reusedFiles = 0
-    let processedFiles = 0
-    const previousFiles = new Map(
-      Option.match(snapshot, { onNone: () => [], onSome: (value) => value.files }).map((file) => [
-        file.file,
-        file,
-      ]),
-    )
-    const previousEntries = new Map<string, IndexSnapshot["entries"]>()
-    if (Option.isSome(snapshot)) {
-      for (const entry of snapshot.value.entries) {
-        previousEntries.set(entry.file, [...(previousEntries.get(entry.file) ?? []), entry])
-      }
-    }
-
-    const sortedFiles = [...knownFiles].sort((left, right) => left.path.localeCompare(right.path))
-    const preparedFiles = yield* Effect.forEach(
-      sortedFiles,
-      (file) =>
-        prepareFile({
-          file,
-          previous: previousFiles.get(file.path),
-          previousEntries: previousEntries.get(file.path) ?? [],
-          contractMatches,
-          retainedDtype,
-          extractor,
-          chunkFile,
-          diagnostics,
-          secretPatterns,
-        }),
-      { concurrency },
-    )
-    for (const prepared of preparedFiles) {
-      if (prepared.manifest) files.push(prepared.manifest)
-      allChunks.push(...prepared.chunks)
-      if (prepared.reused) reusedFiles++
-      else if (prepared.manifest) processedFiles++
-    }
-    return {
-      chunks: allChunks,
-      totalChunks: allChunks.length,
-      files,
-      reusedFiles,
-      processedFiles,
+      chunks: chunks.map((chunk) => ({ stored: storedChunk(chunk), text: chunk.text })),
     }
   })
 
@@ -386,8 +280,7 @@ const make = Effect.gen(function* () {
     readonly snapshot: Option.Option<IndexSnapshot>
     readonly contractMatches: boolean
     readonly sparseContractMatches: boolean
-    readonly dims: number
-    readonly denseModel: string
+    readonly contract: IndexContract
     readonly start: number
     readonly excludedRepositories: readonly ExcludedRepositories[]
   }
@@ -419,7 +312,6 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const config = yield* ensureConfig(configStore)
       const eff = mergeConfig(opts, config)
-      const denseModel = denseModelIdentity(config.embedder)
       const server = config.embedder.llamaServer
       yield* checkDenseSettings(config.embedder, embedder.settingsIdentity)
       const dims =
@@ -439,7 +331,7 @@ const make = Effect.gen(function* () {
 
       const isSelected = pathMatcher(opts.onlyPaths) ?? (() => true)
 
-      const { knownFiles, unknownFiles, unknownExtensions, largeFiles } = classifyFiles(
+      const { knownFiles, unknownFiles, largeFiles } = classifyFiles(
         scanResult.files.filter(({ path }) => isSelected(path)),
         extensionRegistry,
         new Set(eff.skipExtensions),
@@ -447,15 +339,16 @@ const make = Effect.gen(function* () {
       )
 
       const start = yield* Clock.currentTimeMillis
-      const matchesContract = ({ meta, sparseContract }: IndexManifest) =>
-        meta.model === denseModel &&
-        meta.dtype === config.embedder.dtype &&
-        meta.dims === dims &&
-        meta.chunkTokens === maxTokens &&
-        sparseContractsEqual(sparseContract, sparseEmbedder.contract)
+      const contract: IndexContract = {
+        model: denseModelIdentity(config.embedder),
+        dims,
+        dtype: config.embedder.dtype,
+        chunkTokens: maxTokens,
+        sparseContract: sparseEmbedder.contract,
+      }
 
       const status = yield* indexStore.getFreshStatus((manifest) => {
-        if (!matchesContract(manifest)) return false
+        if (!fitsContract(manifest, contract)) return false
         const selected = manifest.files.filter(({ file }) => isSelected(file))
         if (selected.length !== knownFiles.length) return false
         const previous = new Map(selected.map((file) => [file.file, file]))
@@ -473,8 +366,8 @@ const make = Effect.gen(function* () {
         }
 
       // Another writer may have committed since the check. Only reuse data from this snapshot.
-      const snapshot = yield* indexStore.loadIndexSnapshot
-      const contractMatches = Option.isSome(snapshot) && matchesContract(snapshot.value)
+      const snapshot = yield* indexStore.loadIndexSnapshot(contract)
+      const contractMatches = Option.isSome(snapshot) && fitsContract(snapshot.value, contract)
       const sparseContractMatches =
         Option.isSome(snapshot) &&
         sparseContractsEqual(snapshot.value.sparseContract, sparseEmbedder.contract)
@@ -502,18 +395,12 @@ const make = Effect.gen(function* () {
           file: path,
           message: `${formatBytes(size)} exceed the limit of ${formatBytes(config.maxFileBytes)} (maxFileBytes in .pix/config.json)`,
         })),
+        ...unknownFiles.map((file) => ({
+          kind: "skipped-file" as const,
+          file,
+          message: "unknown extension",
+        })),
       ])
-
-      if (unknownExtensions.size > 0) {
-        yield* Ref.update(diagnostics, (prev) => [
-          ...prev,
-          ...unknownFiles.map((f) => ({
-            kind: "skipped-file" as const,
-            file: f,
-            message: "unknown extension",
-          })),
-        ])
-      }
 
       const chunkingOptions: ChunkingOptions = {
         maxTokens,
@@ -531,20 +418,20 @@ const make = Effect.gen(function* () {
         snapshot,
         contractMatches,
         sparseContractMatches,
-        dims,
-        denseModel,
+        contract,
         start,
         excludedRepositories: scanResult.excludedRepositories,
       }
     })
 
   /** Split a file, or reuse the boundaries when any project already split the same content. */
-  const chunkFileWith = ({ chunkingOptions, denseModel, diagnostics }: IndexContext): ChunkFile => {
+  const chunkFileWith = ({ chunkingOptions, contract, diagnostics }: IndexContext): ChunkFile => {
     const { maxTokens, overlapLines } = chunkingOptions
-    const contract = JSON.stringify([denseModel, sparseEmbedder.contract, maxTokens, overlapLines])
+    const { model, sparseContract } = contract
+    const settings = JSON.stringify([model, sparseContract, maxTokens, overlapLines])
     return (text, file, fileHash) =>
       Effect.gen(function* () {
-        const key = chunkCacheKey(contract, file, fileHash)
+        const key = chunkCacheKey(settings, file, fileHash)
         const bytes = (yield* embeddingCache.load([key])).get(key)
         const cached = bytes ? decodeChunks(bytes, file, text) : null
         if (cached) {
@@ -566,35 +453,47 @@ const make = Effect.gen(function* () {
       })
   }
 
-  const scanAndChunkFiles = (ctx: IndexContext): Effect.Effect<Phase1Result, IndexError> =>
+  const scanAndChunkFiles = (ctx: IndexContext): Effect.Effect<PreparedFiles, IndexError> =>
     Effect.gen(function* () {
-      if (ctx.knownFiles.length === 0) {
-        return {
-          chunks: [],
-          totalChunks: 0,
-          files: [],
-          reusedFiles: 0,
-          processedFiles: 0,
-        }
-      }
+      if (ctx.knownFiles.length === 0) return { chunks: [], files: [], reusedFiles: 0 }
 
       yield* d.updateInteractive(`Checking and chunking ${ctx.knownFiles.length} files...`)
-      const phase1 = yield* classifyAndCollectChunks(
-        ctx.knownFiles,
-        extractor,
-        chunkFileWith(ctx),
-        ctx.diagnostics,
-        ctx.snapshot,
-        ctx.contractMatches,
-        ctx.config.embedder.dtype,
-        ctx.eff.concurrency,
-        ctx.config.secretPatterns.map((pattern) => new RegExp(pattern)),
+      const reusable =
+        ctx.contractMatches && Option.isSome(ctx.snapshot)
+          ? ctx.snapshot.value
+          : { files: [], entries: [] }
+      const previousFiles = new Map(reusable.files.map((file) => [file.file, file]))
+      const previousEntries = new Map<string, ChunkEntry[]>()
+      for (const entry of reusable.entries) {
+        const known = previousEntries.get(entry.file)
+        if (known) known.push(entry)
+        else previousEntries.set(entry.file, [entry])
+      }
+      const chunkFile = chunkFileWith(ctx)
+      const secretPatterns = ctx.config.secretPatterns.map((pattern) => new RegExp(pattern))
+      const prepared = yield* Effect.forEach(
+        [...ctx.knownFiles].sort((left, right) => left.path.localeCompare(right.path)),
+        (file) =>
+          prepareFile({
+            file,
+            previous: previousFiles.get(file.path),
+            previousEntries: previousEntries.get(file.path) ?? [],
+            extractor,
+            chunkFile,
+            diagnostics: ctx.diagnostics,
+            secretPatterns,
+          }),
+        { concurrency: ctx.eff.concurrency },
       )
       for (const { kind, file, startLine } of yield* Ref.get(ctx.diagnostics)) {
         if (kind === "skipped-secret")
           yield* d.log(`Skipped ${file}: possible secret on line ${startLine}`, "warn")
       }
-      return phase1
+      return {
+        chunks: prepared.flatMap(({ chunks }) => chunks),
+        files: prepared.flatMap(({ manifest }) => manifest ?? []),
+        reusedFiles: prepared.filter(({ reused }) => reused).length,
+      }
     })
 
   /**
@@ -603,26 +502,21 @@ const make = Effect.gen(function* () {
    * the build step aggregates those occurrences into the maps). The chunk's file path drives parser
    * dispatch inside the service.
    *
-   * The `globalIndex` passed to the extractor is the chunk's position in the `phase1.chunks` array,
-   * NOT `chunk.idx` (which is the per-file chunk position). The identifier scorers look up entries
-   * by their global index in the loaded search data; using `chunk.idx` here would cause per-file
+   * The `globalIndex` passed to the extractor is the chunk's position in the prepared chunks, NOT
+   * `chunk.idx` (which is the per-file chunk position). The identifier scorers look up entries by
+   * their global index in the loaded search data; using `chunk.idx` here would cause per-file
    * collisions where two different files' chunks (both at per-file `idx 0`) would map to the same
    * global entry, biasing results toward whichever file was indexed first.
    */
   const extractIdentifiersForChunks = (
     chunks: readonly PreparedChunk[],
     snapshot: Option.Option<IndexSnapshot>,
+    retainedIndexes: ReadonlyMap<number, number>,
   ): Effect.Effect<IdentifierIndexMaps, never> =>
     Effect.gen(function* () {
       const all: Identifier[] = []
-      const retainedIndexes = new Map<number, number>()
-      for (let i = 0; i < chunks.length; i++) {
-        const chunk = chunks[i]
-        if (chunk.oldIndex !== null) {
-          retainedIndexes.set(chunk.oldIndex, i)
-          continue
-        }
-        if (chunk.text === null) continue
+      for (const [i, chunk] of chunks.entries()) {
+        if (!("text" in chunk)) continue
         const ids = yield* identifierExtractor.extractIdentifiers(chunk.stored.file, chunk.text, i)
         for (const id of ids) all.push(id)
       }
@@ -633,78 +527,100 @@ const make = Effect.gen(function* () {
       )
     })
 
+  /** Find out which changed chunks need inference. Vectors of the shared cache become known. */
+  const findMissing = <V>(
+    { keyOf, decode, known }: VectorChannel<V>,
+    changed: readonly ChangedChunk[],
+  ): Effect.Effect<ReadonlyMap<string, string>> =>
+    Effect.gen(function* () {
+      const missing = new Map<string, string>()
+      for (const { stored, text } of changed) {
+        const key = keyOf(stored.contentHash)
+        if (!known.has(key)) missing.set(key, text)
+      }
+      for (const [key, bytes] of yield* embeddingCache.load([...missing.keys()])) {
+        const vector = decode(bytes)
+        if (vector === null) continue
+        known.set(key, vector)
+        missing.delete(key)
+      }
+      return missing
+    })
+
+  /** Compute the missing vectors of one channel. Returns the elapsed milliseconds. */
+  const embedMissing = <V>(
+    { label, batchSize, embed, encode, known }: VectorChannel<V>,
+    missing: ReadonlyMap<string, string>,
+  ): Effect.Effect<number, IndexError> =>
+    Effect.gen(function* () {
+      const start = yield* Clock.currentTimeMillis
+      const entries = [...missing]
+      yield* d.updateInteractive(`${label} embeddings · 0/${entries.length}`)
+      for (let first = 0; first < entries.length; first += batchSize) {
+        const group = entries.slice(first, first + batchSize)
+        const vectors = yield* embed(group.map(([, text]) => text))
+        const computed = group.map(([key], index) => [key, vectors[index]!] as const)
+        for (const [key, vector] of computed) known.set(key, vector)
+        // Saved per batch, so an interrupted run does not lose what it already computed.
+        yield* embeddingCache.save(computed.map(([key, vector]) => [key, encode(vector)] as const))
+        yield* d.updateInteractive({
+          message: `${label} embeddings · ${first + group.length}/${entries.length}`,
+          advanceBy: group.length,
+        })
+      }
+      return (yield* Clock.currentTimeMillis) - start
+    })
+
+  /** Compute all missing vectors, then replace the index in one short transaction. */
   const embedAndPersistChunks = (
     ctx: IndexContext,
-    chunks: PreparedChunk[],
-    totalChunks: number,
+    { chunks, files }: PreparedFiles,
     identifierIndex: IdentifierIndexMaps,
-    files: readonly FileManifestEntry[],
-    reusedFiles: number,
-    processedFiles: number,
-  ): Effect.Effect<
-    {
-      chunks: number
-      files: number
-      totalLines: number
-      byteSize: number
-      cacheHits: number
-      cacheMisses: number
-      reusedFiles: number
-      processedFiles: number
-      denseBatchMs: number
-      sparseBatchMs: number
-    },
-    IndexError
-  > =>
+    retainedIndexes: ReadonlyMap<number, number>,
+    diagnostics: readonly IndexDiagnostic[],
+  ) =>
     Effect.gen(function* () {
-      const embeddedRef = yield* Ref.make(0)
-      const cacheHits = yield* Ref.make(0)
-      const cacheMisses = yield* Ref.make(0)
-      let denseBatchMs = 0
-      let sparseBatchMs = 0
-      const { dims } = ctx
-      const { dtype } = ctx.config.embedder
-      const denseKey = (hash: string) => embeddingCacheKey(hash, ctx.denseModel, dims, dtype)
-      const sparseKey = (hash: string) => sparseEmbeddingCacheKey(hash, sparseEmbedder.contract)
-      const available = new Map<string, Embedding>()
-      const availableSparse = new Map<string, SparseVector>()
+      const { contract } = ctx
+      const { model, dims, dtype, sparseContract } = contract
+      const dense: VectorChannel<Embedding> = {
+        label: "Dense",
+        batchSize: ctx.eff.batchSize,
+        keyOf: (hash) => embeddingCacheKey(hash, model, dims, dtype),
+        embed: (texts) => embedder.batch(texts, ctx.eff.batchSize),
+        encode: ({ vector }) => encodeDense(vector),
+        decode: (bytes) => {
+          const vector = decodeDense(bytes, dims)
+          return vector && { vector, dims, dtype }
+        },
+        known: new Map(),
+      }
+      const sparse: VectorChannel<SparseVector> = {
+        label: "Sparse",
+        batchSize: ctx.config.sparseEmbedder.batchSize,
+        keyOf: (hash) => sparseEmbeddingCacheKey(hash, sparseContract),
+        embed: sparseEmbedder.batch,
+        encode: encodeSparse,
+        decode: decodeSparse,
+        known: new Map(),
+      }
       if (Option.isSome(ctx.snapshot)) {
         const { entries, meta } = ctx.snapshot.value
         for (const { contentHash: hash, vector, sparseVector } of entries) {
-          available.set(embeddingCacheKey(hash, meta.model, meta.dims, meta.dtype), {
+          dense.known.set(embeddingCacheKey(hash, meta.model, meta.dims, meta.dtype), {
             vector,
             dims: meta.dims,
             dtype: meta.dtype,
           })
-          if (ctx.sparseContractMatches) availableSparse.set(sparseKey(hash), sparseVector)
+          if (ctx.sparseContractMatches) sparse.known.set(sparse.keyOf(hash), sparseVector)
         }
       }
-      const changed = chunks.filter((chunk) => chunk.oldIndex === null)
-      const shared = yield* embeddingCache.load(
-        changed.flatMap(({ stored }) => [
-          ...[denseKey(stored.contentHash)].filter((key) => !available.has(key)),
-          ...[sparseKey(stored.contentHash)].filter((key) => !availableSparse.has(key)),
-        ]),
-      )
-      for (const { stored } of changed) {
-        const dense = shared.get(denseKey(stored.contentHash))
-        const vector = dense && decodeDense(dense, dims)
-        if (vector) available.set(denseKey(stored.contentHash), { vector, dims, dtype })
-        const sparse = shared.get(sparseKey(stored.contentHash))
-        const sparseVector = sparse && decodeSparse(sparse)
-        if (sparseVector) availableSparse.set(sparseKey(stored.contentHash), sparseVector)
-      }
-      const retainedIndexes = new Map<number, number>()
-      const newTexts: { index: number; text: string }[] = []
-      for (let index = 0; index < chunks.length; index++) {
-        const chunk = chunks[index]!
-        if (chunk.oldIndex !== null) retainedIndexes.set(chunk.oldIndex, index)
-        else if (chunk.text !== null) newTexts.push({ index, text: chunk.text })
-      }
+      const changed = chunks.filter((chunk) => "text" in chunk)
+      const missingDense = yield* findMissing(dense, changed)
+      const missingSparse = yield* findMissing(sparse, changed)
       const bm25Index = rebuildBm25Index(
         Option.match(ctx.snapshot, { onNone: () => null, onSome: (value) => value.bm25Index }),
         retainedIndexes,
-        newTexts,
+        chunks.flatMap((chunk, index) => ("text" in chunk ? [{ index, text: chunk.text }] : [])),
         chunks.length,
       )
       const sparseIdf =
@@ -712,208 +628,51 @@ const make = Effect.gen(function* () {
           ? ctx.snapshot.value.sparseIdf
           : yield* d.spinner("Loading Sparse term weights...", sparseEmbedder.loadIdf)
 
-      const stats = yield* d.progress(
+      return yield* d.progress(
         {
-          message: `Preparing to embed ${totalChunks} chunks...`,
-          max: totalChunks,
+          message: `Preparing ${chunks.length} chunks...`,
+          max: Math.max(1, missingDense.size + missingSparse.size),
           stopMessage: "SQLite index saved",
         },
-        indexStore.persistIndex({
-          chunks: Stream.fromIterable(
-            batchPreparedChunks(
-              chunks,
-              Math.max(ctx.eff.batchSize, ctx.config.sparseEmbedder.batchSize),
-            ),
-          ).pipe(
-            Stream.mapEffect((batch: readonly PreparedChunk[]) =>
-              Effect.gen(function* () {
-                const keys = batch.map((chunk) => denseKey(chunk.stored.contentHash))
-                const missingByKey = new Map<string, PreparedChunk>()
-                for (let index = 0; index < keys.length; index++) {
-                  const key = keys[index]!
-                  const chunk = batch[index]!
-                  if (!chunk.embedding && !available.has(key) && !missingByKey.has(key)) {
-                    missingByKey.set(key, chunk)
-                  }
-                }
-                const existingCacheHits = keys.filter(
-                  (key, index) => !batch[index]!.embedding && available.has(key),
-                ).length
-                const duplicateCacheHits =
-                  keys.filter((_, index) => !batch[index]!.embedding).length -
-                  existingCacheHits -
-                  missingByKey.size
-                const missing = [...missingByKey.entries()]
-                const missingSparseByKey = new Map<string, PreparedChunk>()
-                for (const chunk of batch) {
-                  const key = sparseKey(chunk.stored.contentHash)
-                  if (
-                    !chunk.sparseVector &&
-                    !availableSparse.has(key) &&
-                    !missingSparseByKey.has(key)
-                  ) {
-                    missingSparseByKey.set(key, chunk)
-                  }
-                }
-                const missingSparse = [...missingSparseByKey.entries()]
-                const batchEnd = (yield* Ref.get(embeddedRef)) + batch.length
-                const batchLabel = `through chunk ${batchEnd}/${totalChunks}`
-                if (missing.length > 0) {
-                  yield* d.updateInteractive(`Dense embeddings · ${batchLabel}`)
-                }
-                const denseStart = yield* Clock.currentTimeMillis
-                const embedded: Embedding[] = []
-                for (let start = 0; start < missing.length; start += ctx.eff.batchSize) {
-                  const group = missing.slice(start, start + ctx.eff.batchSize)
-                  embedded.push(
-                    ...(yield* embedder.batch(
-                      group.map(([, chunk]) => chunk.text ?? ""),
-                      ctx.eff.batchSize,
-                    )),
-                  )
-                }
-                denseBatchMs += (yield* Clock.currentTimeMillis) - denseStart
-                if (missingSparse.length > 0) {
-                  yield* d.updateInteractive(`Sparse embeddings · ${batchLabel}`)
-                }
-                const sparseStart = yield* Clock.currentTimeMillis
-                const sparseVectors: SparseVector[] = []
-                for (
-                  let start = 0;
-                  start < missingSparse.length;
-                  start += ctx.config.sparseEmbedder.batchSize
-                ) {
-                  const group = missingSparse.slice(
-                    start,
-                    start + ctx.config.sparseEmbedder.batchSize,
-                  )
-                  sparseVectors.push(
-                    ...(yield* sparseEmbedder.batch(group.map(([, chunk]) => chunk.text ?? ""))),
-                  )
-                }
-                sparseBatchMs += (yield* Clock.currentTimeMillis) - sparseStart
-                for (let index = 0; index < missing.length; index++) {
-                  available.set(missing[index]![0], embedded[index]!)
-                }
-                for (let index = 0; index < missingSparse.length; index++) {
-                  availableSparse.set(missingSparse[index]![0], sparseVectors[index]!)
-                }
-                // Saved per batch, so an interrupted run does not lose what it already computed.
-                yield* embeddingCache.save([
-                  ...missing.map(
-                    ([key], index) => [key, encodeDense(embedded[index]!.vector)] as const,
-                  ),
-                  ...missingSparse.map(
-                    ([key], index) => [key, encodeSparse(sparseVectors[index]!)] as const,
-                  ),
-                ])
-                const embeddings = keys.map((key, index) => {
-                  const retained = batch[index]!.embedding
-                  if (retained) return retained
-                  return available.get(key)!
-                })
-                const sparseEmbeddings = batch.map(
-                  (chunk) =>
-                    chunk.sparseVector ?? availableSparse.get(sparseKey(chunk.stored.contentHash))!,
-                )
-                yield* Ref.update(
-                  cacheHits,
-                  (hits) => hits + existingCacheHits + duplicateCacheHits,
-                )
-                yield* Ref.update(cacheMisses, (misses) => misses + missing.length)
-                const count = yield* Ref.updateAndGet(embeddedRef, (n) => n + batch.length)
-                yield* d.updateInteractive({
-                  message:
-                    count === totalChunks
-                      ? "Finalizing SQLite index..."
-                      : `Writing to SQLite · ${batchLabel}`,
-                  setTo: count,
-                })
-                return batch.map(
-                  (chunk, i) => [chunk.stored, embeddings[i]!, sparseEmbeddings[i]!] as const,
-                )
-              }),
-            ),
-          ),
-          identifierIndex,
-          bm25Index,
-          files,
-          model: ctx.denseModel,
-          dims: ctx.dims,
-          dtype: ctx.config.embedder.dtype,
-          chunkTokens: ctx.chunkingOptions.maxTokens,
-          sparseContract: sparseEmbedder.contract,
-          sparseIdf,
-          diagnostics: sortDiagnostics(yield* Ref.get(ctx.diagnostics)),
-          devices: resolveDevices(ctx.snapshot),
+        Effect.gen(function* () {
+          const [denseBatchMs, sparseBatchMs] = yield* Effect.all(
+            [embedMissing(dense, missingDense), embedMissing(sparse, missingSparse)],
+            { concurrency: 2 },
+          )
+          yield* d.updateInteractive(`Writing ${chunks.length} chunks to SQLite...`)
+          const devices = yield* resolveDevices(ctx.snapshot)
+          const stats = yield* indexStore.persistIndex({
+            ...contract,
+            chunks: chunks.map((chunk) => {
+              const { stored } = chunk
+              if ("entry" in chunk) {
+                const { vector, sparseVector } = chunk.entry
+                return [stored, { vector, dims, dtype }, sparseVector]
+              }
+              const hash = stored.contentHash
+              return [
+                stored,
+                dense.known.get(dense.keyOf(hash))!,
+                sparse.known.get(sparse.keyOf(hash))!,
+              ]
+            }),
+            identifierIndex,
+            bm25Index,
+            files,
+            sparseIdf,
+            diagnostics,
+            devices,
+          })
+          return {
+            stats,
+            devices,
+            cacheHits: changed.length - missingDense.size,
+            cacheMisses: missingDense.size,
+            denseBatchMs,
+            sparseBatchMs,
+          }
         }),
       )
-      return {
-        ...stats,
-        cacheHits: yield* Ref.get(cacheHits),
-        cacheMisses: yield* Ref.get(cacheMisses),
-        reusedFiles,
-        processedFiles,
-        denseBatchMs,
-        sparseBatchMs,
-      }
-    })
-
-  const buildIndexResult = (
-    stats: {
-      chunks: number
-      files: number
-      totalLines: number
-      byteSize: number
-      cacheHits: number
-      cacheMisses: number
-      reusedFiles: number
-      processedFiles: number
-      refresh: "full" | "incremental"
-    },
-    { diagnostics, snapshot, start, excludedRepositories }: IndexContext,
-    brief: boolean,
-  ): Effect.Effect<IndexResult> =>
-    Effect.gen(function* () {
-      const collected = sortDiagnostics(yield* Ref.get(diagnostics))
-      if (!brief) yield* displayDiagnostics(d, collected)
-
-      const end = yield* Clock.currentTimeMillis
-      const durationSec = ((end - start) / 1000).toFixed(1)
-      const activity =
-        stats.refresh === "full"
-          ? `Indexed ${stats.chunks} chunks from ${stats.files} files`
-          : `Refreshed ${stats.processedFiles} file(s), reused ${stats.reusedFiles}`
-      yield* d.log(`${activity} in ${durationSec}s`, "success")
-      if (!brief)
-        yield* d.log(
-          `Embeddings: ${stats.cacheMisses} computed, ${stats.cacheHits} cache hit(s)`,
-          "info",
-        )
-
-      yield* Effect.forEach(formatDeviceWarnings(yield* activeDevices), (warning) =>
-        d.log(warning, "warn"),
-      )
-
-      return {
-        success: true as const,
-        refresh: stats.refresh,
-        status: {
-          chunks: stats.chunks,
-          files: stats.files,
-          totalLines: stats.totalLines,
-          byteSize: stats.byteSize,
-          validationErrors: [],
-        },
-        durationMs: end - start,
-        cacheHits: stats.cacheHits,
-        cacheMisses: stats.cacheMisses,
-        reusedFiles: stats.reusedFiles,
-        processedFiles: stats.processedFiles,
-        diagnostics: collected,
-        devices: yield* resolveDevices(snapshot),
-        excludedRepositories,
-      }
     })
 
   const freshIndexResult = (
@@ -950,7 +709,7 @@ const make = Effect.gen(function* () {
   const index = (opts: IndexOptions = {}): Effect.Effect<IndexResult, IndexError> =>
     Effect.gen(function* () {
       const brief = opts.brief === true
-      const prepared = yield* d.spinner(
+      const scanned = yield* d.spinner(
         "Checking source files...",
         Effect.gen(function* () {
           const ctx = yield* prepareIndexContext(opts)
@@ -961,51 +720,73 @@ const make = Effect.gen(function* () {
             yield* embedder.prepare
           }
           const backendSetupMs = (yield* Clock.currentTimeMillis) - setupStart
-          const phase1 = yield* scanAndChunkFiles(ctx)
+          const prepared = yield* scanAndChunkFiles(ctx)
+          const retainedIndexes = new Map(
+            prepared.chunks.flatMap((chunk, index) =>
+              "entry" in chunk ? [[chunk.entry.index, index] as const] : [],
+            ),
+          )
           yield* d.updateInteractive("Extracting code identifiers...")
-          const identifierIndex = yield* extractIdentifiersForChunks(phase1.chunks, ctx.snapshot)
-          return { ctx, phase1, backendSetupMs, identifierIndex }
+          const identifierIndex = yield* extractIdentifiersForChunks(
+            prepared.chunks,
+            ctx.snapshot,
+            retainedIndexes,
+          )
+          return { ctx, prepared, backendSetupMs, identifierIndex, retainedIndexes }
         }),
       )
-      if ("status" in prepared) return yield* freshIndexResult(prepared, brief)
-      const { ctx, phase1, backendSetupMs, identifierIndex } = prepared
+      if ("status" in scanned) return yield* freshIndexResult(scanned, brief)
+      const { ctx, prepared, backendSetupMs, identifierIndex, retainedIndexes } = scanned
       const preparedAt = yield* Clock.currentTimeMillis
-      const stats = yield* embedAndPersistChunks(
-        ctx,
-        phase1.chunks,
-        phase1.totalChunks,
-        identifierIndex,
-        phase1.files,
-        phase1.reusedFiles,
-        phase1.processedFiles,
-      )
-      const persistedAt = yield* Clock.currentTimeMillis
+      const diagnostics = sortDiagnostics(yield* Ref.get(ctx.diagnostics))
+      const { stats, devices, cacheHits, cacheMisses, denseBatchMs, sparseBatchMs } =
+        yield* embedAndPersistChunks(ctx, prepared, identifierIndex, retainedIndexes, diagnostics)
+      const end = yield* Clock.currentTimeMillis
       const timings = {
         backendSetupMs,
         preparationMs: preparedAt - ctx.start - backendSetupMs,
-        embeddingAndWriteMs: persistedAt - preparedAt,
-        denseBatchMs: stats.denseBatchMs,
-        sparseBatchMs: stats.sparseBatchMs,
+        embeddingAndWriteMs: end - preparedAt,
+        denseBatchMs,
+        sparseBatchMs,
       }
-      const seconds = (ms: number) => `${(ms / 1000).toFixed(2)}s`
+      const { reusedFiles } = prepared
+      const processedFiles = prepared.files.length - reusedFiles
+      const seconds = (ms: number, digits = 2) => `${(ms / 1000).toFixed(digits)}s`
       if (!brief) {
         yield* d.log(
           `Prepare files ${seconds(timings.preparationMs)}${embedder.prepare ? ` · Dense startup ${seconds(backendSetupMs)}` : ""}`,
           "info",
         )
         yield* d.log(
-          `Embed and save ${seconds(timings.embeddingAndWriteMs)} total · Dense batches ${seconds(timings.denseBatchMs)} · Sparse batches ${seconds(timings.sparseBatchMs)}`,
+          `Embed and save ${seconds(timings.embeddingAndWriteMs)} total · Dense batches ${seconds(denseBatchMs)} · Sparse batches ${seconds(sparseBatchMs)}`,
           "info",
         )
+        yield* displayDiagnostics(d, diagnostics)
       }
-      return yield* buildIndexResult(
-        {
-          ...stats,
-          refresh: !ctx.contractMatches || Option.isNone(ctx.snapshot) ? "full" : "incremental",
-        },
-        ctx,
-        brief,
-      ).pipe(Effect.map((result) => ({ ...result, timings })))
+      const activity = ctx.contractMatches
+        ? `Refreshed ${processedFiles} file(s), reused ${reusedFiles}`
+        : `Indexed ${stats.chunks} chunks from ${stats.files} files`
+      yield* d.log(`${activity} in ${seconds(end - ctx.start, 1)}`, "success")
+      if (!brief)
+        yield* d.log(`Embeddings: ${cacheMisses} computed, ${cacheHits} cache hit(s)`, "info")
+      yield* Effect.forEach(formatDeviceWarnings(yield* activeDevices), (warning) =>
+        d.log(warning, "warn"),
+      )
+
+      return {
+        success: true as const,
+        refresh: ctx.contractMatches ? ("incremental" as const) : ("full" as const),
+        status: { ...stats, validationErrors: [] },
+        durationMs: end - ctx.start,
+        timings,
+        cacheHits,
+        cacheMisses,
+        reusedFiles,
+        processedFiles,
+        diagnostics,
+        devices,
+        excludedRepositories: ctx.excludedRepositories,
+      }
     }).pipe(Effect.tap(projects.register))
 
   return { index } as const
