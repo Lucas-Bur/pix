@@ -54,6 +54,15 @@ above 1 GiB. The same file keeps chunk boundaries per source content (`src/lib/c
 worktree skips token counting for known files. `PIX_EMBEDDING_CACHE` selects another file or, with `off`, disables the cache.
 `pix cache clear` empties it for all projects. Tests use `:memory:`. See ADR-0027.
 
+### Base Index and Overlay
+
+A linked Git worktree stores only chunks that differ from a base index. The base is an unchanging copy of the
+main checkout's index in `<git common dir>/pix/base-<project>.db`. In a bare repository, the first indexed
+worktree provides it. Every worktree holds its own hard link `.pix/base.db`, so a newer base never changes an
+existing overlay. `base_ref` and `base_chunks` in `.pix/index.db` name the base and its visible chunks. The
+IndexStore adapter merges both, no use case knows about it. `findLinkedWorktree` in `src/services/worktree.ts`
+reads Git's files without the git executable. Not used with `vectorSearch.mode: turboquant`. See ADR-0028.
+
 ### Sparse Embedder
 
 The learned lexical-semantic encoder is required. `SPARSE_MODEL_REGISTRY` names the runtime of each

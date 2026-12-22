@@ -1,9 +1,11 @@
+import { NodePath } from "@effect/platform-node"
 import { Effect, Layer, Option } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import ignore from "ignore"
 
 import type { ScanResult, ScannedFile, SkippedEntry } from "../domain/ports.js"
 import { Scanner } from "../domain/ports.js"
+import { findLinkedWorktree } from "./worktree.js"
 
 /** Gitignore matcher whose patterns are relative to one directory. */
 type IgnoreScope = {
@@ -127,7 +129,16 @@ const make = Effect.gen(function* () {
         yield* loadIgnoreFile(gitignorePath, ig, skipped)
       }
 
-      const excludePath = `${cwd}/.git/info/exclude`
+      // In a linked worktree .git is a file, and the rules are in the directory shared by all checkouts.
+      const worktree = yield* findLinkedWorktree(cwd).pipe(
+        Effect.provideService(FileSystem, fs),
+        Effect.provide(NodePath.layer),
+      )
+      const gitDirectory = Option.match(worktree, {
+        onNone: () => `${cwd}/.git`,
+        onSome: ({ commonDirectory }) => commonDirectory,
+      })
+      const excludePath = `${gitDirectory}/info/exclude`
       const excludeExists = yield* fs.exists(excludePath).pipe(Effect.orElseSucceed(() => false))
       if (excludeExists) {
         yield* loadIgnoreFile(excludePath, ig, skipped)

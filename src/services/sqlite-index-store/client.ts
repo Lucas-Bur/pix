@@ -57,5 +57,18 @@ export const sqliteIndexDatabaseLayer = (filename: string) => {
   return IndexMigratorLive.pipe(Layer.provideMerge(client))
 }
 
+/** Open an existing index database for reading. It is neither created nor migrated. */
+export const readonlyIndexDatabaseLayer = (filename: string) =>
+  SqliteClient.layer({
+    filename,
+    readonly: true,
+    transformQueryNames: String.camelToSnake,
+    transformResultNames: String.snakeToCamel,
+  }).pipe(
+    Layer.tap((context) =>
+      Context.get(context, SqliteClient.SqliteClient).loadExtension(getVectorExtensionPath()),
+    ),
+  )
+
 /** Production index database at `.pix/index.db`. */
 export const SqliteIndexDatabaseLive = sqliteIndexDatabaseLayer(".pix/index.db")

@@ -10,6 +10,7 @@ import indexChunkTokens from "./migrations/005-index-chunk-tokens.js"
 import indexDevices from "./migrations/006-index-devices.js"
 import relativePaths from "./migrations/007-relative-paths.js"
 import sharedEmbeddingCache from "./migrations/008-shared-embedding-cache.js"
+import baseIndex from "./migrations/009-base-index.js"
 
 const migrations = {
   "001_initial_index": initialIndex,
@@ -20,7 +21,11 @@ const migrations = {
   "006_index_devices": indexDevices,
   "007_relative_paths": relativePaths,
   "008_shared_embedding_cache": sharedEmbeddingCache,
+  "009_base_index": baseIndex,
 } as const
+
+/** Number of the last migration. Databases with another number cannot be read together. */
+export const INDEX_SCHEMA_VERSION = Object.keys(migrations).length
 
 const loader: Migrator.Loader<FileSystem.FileSystem> = SqliteMigrator.fromRecord(migrations)
 

@@ -1,0 +1,168 @@
+import { Effect, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+import * as SqlSchema from "effect/sql/SqlSchema"
+
+import type { SparseTerm } from "../../domain/sparse.js"
+import {
+  ChunkMetadataRow,
+  ChunkRow,
+  DenseMatchRow,
+  DenseSearchRequest,
+  FileManifestRow,
+  IndexMetaRow,
+  RetrievalIndexesRow,
+  SparseIdfRow,
+  SparseIndexMetaRow,
+  SparseMatchRow,
+  SparseTermRow,
+} from "./schema.js"
+
+/** Typed queries on one index database. The index of a project and its base have the same tables. */
+export const makeIndexReader = (sql: SqlClient.SqlClient) => {
+  const selectMeta = SqlSchema.findOneOption({
+    Request: Schema.Void,
+    Result: IndexMetaRow,
+    execute: () => sql`
+      SELECT id, model, dims, dtype, last_index, chunk_tokens, quantized, diagnostics, devices
+      FROM index_meta WHERE id = 1
+    `,
+  })
+
+  const selectChunks = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: ChunkRow,
+    execute: () => sql`
+      SELECT ordinal, id, idx, file, start_line, end_line, start_offset, end_offset,
+             content_hash, embedding
+      FROM chunks
+      ORDER BY ordinal
+    `,
+  })
+
+  const selectSparseMeta = SqlSchema.findOneOption({
+    Request: Schema.Void,
+    Result: SparseIndexMetaRow,
+    execute: () => sql`SELECT
+      id, model, model_revision, tokenizer, tokenizer_revision, idf_revision, idf_content_hash
+      FROM sparse_index_meta WHERE id = 1`,
+  })
+
+  const selectSparseTerms = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: SparseTermRow,
+    execute: () => sql`SELECT chunk_ordinal, token_id, weight
+      FROM sparse_terms ORDER BY chunk_ordinal, token_id`,
+  })
+
+  const selectSparseIdf = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: SparseIdfRow,
+    execute: () => sql`SELECT token_id, weight FROM sparse_idf ORDER BY token_id`,
+  })
+
+  const selectChunkMetadata = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: ChunkMetadataRow,
+    execute: () => sql`
+      SELECT ordinal, id, idx, file, start_line, end_line, start_offset, end_offset, content_hash
+      FROM chunks
+      ORDER BY ordinal
+    `,
+  })
+
+  const exactDenseSearch = SqlSchema.findAll({
+    Request: DenseSearchRequest,
+    Result: DenseMatchRow,
+    execute: ({ embedding }) => sql`
+      SELECT chunks.ordinal, scan.distance
+      FROM vector_full_scan('chunks', 'embedding', ${embedding}) AS scan
+      JOIN chunks ON chunks.rowid = scan.rowid
+      WHERE scan.distance < 1.0
+      ORDER BY scan.distance ASC, chunks.ordinal ASC
+    `,
+  })
+
+  const quantizedDenseSearch = SqlSchema.findAll({
+    Request: DenseSearchRequest,
+    Result: DenseMatchRow,
+    execute: ({ embedding }) => sql`
+      SELECT chunks.ordinal, scan.distance
+      FROM vector_quantize_scan('chunks', 'embedding', ${embedding}) AS scan
+      JOIN chunks ON chunks.rowid = scan.rowid
+      WHERE scan.distance < 1.0
+      ORDER BY scan.distance ASC, chunks.ordinal ASC
+    `,
+  })
+
+  const selectFiles = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: FileManifestRow,
+    execute: () => sql`SELECT file, mtime_ms, size, content_hash FROM files ORDER BY file`,
+  })
+
+  const selectRetrievalIndexes = SqlSchema.findOneOption({
+    Request: Schema.Void,
+    Result: RetrievalIndexesRow,
+    execute: () => sql`
+      SELECT id, bm25_json AS bm25_index, identifier_json AS identifier_index
+      FROM retrieval_indexes
+      WHERE id = 1
+    `,
+  })
+
+  const initializeVectors = (dims: number) =>
+    sql`SELECT vector_init(
+      'chunks',
+      'embedding',
+      ${`dimension=${dims},type=FLOAT32,distance=COSINE`}
+    )`
+
+  /** Query weights of the given tokens. Tokens without a weight are left out. */
+  const selectSparseWeights = (tokenIds: readonly number[]) =>
+    SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: SparseIdfRow,
+      execute: () => sql`SELECT token_id, weight FROM sparse_idf
+        WHERE token_id IN (SELECT value FROM json_each(${JSON.stringify(tokenIds)}))`,
+    })(undefined)
+
+  const sparseSearch = (weights: readonly SparseTerm[]) => {
+    if (weights.length === 0) return Effect.succeed([])
+    const values = sql.join(
+      ", ",
+      false,
+    )(weights.map(({ tokenId, weight }) => sql`(${tokenId}, ${weight})`))
+    return SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: SparseMatchRow,
+      execute: () => sql`
+        WITH query_tokens(token_id, weight) AS (VALUES ${values})
+        SELECT sparse_terms.chunk_ordinal AS ordinal,
+               SUM(query_tokens.weight * sparse_terms.weight) AS score
+        FROM query_tokens
+        JOIN sparse_terms ON sparse_terms.token_id = query_tokens.token_id
+        GROUP BY sparse_terms.chunk_ordinal
+        ORDER BY score DESC, sparse_terms.chunk_ordinal ASC
+      `,
+    })(undefined)
+  }
+
+  return {
+    selectMeta,
+    selectChunks,
+    selectSparseMeta,
+    selectSparseTerms,
+    selectSparseIdf,
+    selectSparseWeights,
+    selectChunkMetadata,
+    initializeVectors,
+    exactDenseSearch,
+    quantizedDenseSearch,
+    sparseSearch,
+    selectFiles,
+    selectRetrievalIndexes,
+  } as const
+}
+
+/** Queries of one opened index database. */
+export type IndexReader = ReturnType<typeof makeIndexReader>

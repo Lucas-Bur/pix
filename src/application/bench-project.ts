@@ -36,6 +36,7 @@ import { mergeConfig } from "../lib/config/validation.js"
 import { resolveEmbedderConfig } from "../lib/embedder/resolve.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { createTokenAwareChunking } from "../lib/token-count.js"
+import { ensureConfig } from "./ensure-config.js"
 
 type CorpusError = AllConfigErrors | AllEmbedderErrors | AllProcessorErrors | DiskFullError
 
@@ -106,11 +107,7 @@ const make = Effect.gen(function* () {
 
   const prepareCorpus = (opts: BenchOptions): Effect.Effect<Corpus, CorpusError> =>
     Effect.gen(function* () {
-      const hasConfig = yield* configStore.configExists
-      if (!hasConfig) {
-        yield* configStore.writeConfig(DEFAULT_CONFIG)
-      }
-      const config = yield* configStore.readConfig
+      const config = yield* ensureConfig(configStore)
       const eff = mergeConfig({}, config)
       const { maxTokens, countTokens } = createTokenAwareChunking(
         eff.chunkTokens,
