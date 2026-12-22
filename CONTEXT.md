@@ -159,8 +159,9 @@ start their own llama-server. See ADR-0026.
 `pix mcp` runs an Effect v4 MCP server over stdio. `MCP_PROTOCOLS` in `src/mcp/server.ts`
 lists the supported versions: stateless `2026-07-28`, where each request carries its own metadata, and
 `2024-11-05` to `2025-11-25` with an initialization handshake. The MCP host owns the process lifecycle: open stdin keeps
-the process alive and EOF interrupts the server scope. The server builds indexing, SQLite, and
-embedding layers once per process and serializes overlapping query tool calls with a semaphore.
+the process alive and EOF interrupts the server scope. The first query builds the indexing, SQLite, and
+embedding layers. If that fails, for example because of an invalid config, the query returns the reason and the next one
+tries again. After that the layers stay for the whole process. The server serializes overlapping query tool calls with a semaphore.
 SQLite remains usable from separate CLI processes; its WAL-backed connection does not hold a
 permanent exclusive file lock. Its tools are `query` and `project_list`. The definition of every tool costs tokens in every agent
 session, so everything besides searching stays in the CLI, and the server instructions point to `pix --help`.

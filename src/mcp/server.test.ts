@@ -24,8 +24,9 @@ import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { IndexProject } from "../application/index-project.js"
 import { QueryProject } from "../application/query-project.js"
+import { ConfigValidationError } from "../domain/errors.js"
 import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
-import { PixMcpToolsLive, pixMcpStdioLayer } from "./server.js"
+import { pixMcpTools, pixMcpStdioLayer } from "./server.js"
 
 const defaultApplicationLayer = testLayer({
   contents: {
@@ -42,6 +43,7 @@ const makeTestClient = <E>(
     IndexProject | QueryProject | QueryAliasStore | ProjectRegistry | ProjectSearch,
     E
   >,
+  searchLayer: Layer.Layer<IndexProject | QueryProject | ProjectSearch, unknown> = applicationLayer,
 ) =>
   Effect.gen(function* () {
     const serverLayer = McpServer.layerHttp({
@@ -49,7 +51,7 @@ const makeTestClient = <E>(
       version: "test",
       path: "/mcp",
       protocols: [McpProtocol.v2026_07_28],
-      registrations: PixMcpToolsLive,
+      registrations: pixMcpTools(searchLayer),
     }).pipe(Layer.provide(applicationLayer))
     const { dispose, handler } = HttpRouter.toWebHandler(serverLayer, { disableLogger: true })
     yield* Effect.addFinalizer(() => Effect.promise(dispose))
@@ -203,6 +205,28 @@ it.effect("the MCP query tool reports invalid shared request parameters", () =>
   }),
 )
 
+it.effect("the MCP server starts with an invalid config and recovers once it is repaired", () =>
+  Effect.gen(function* () {
+    let valid = false
+    const invalid = new ConfigValidationError({ message: "Unknown GGUF preset", errors: [] })
+    const client = yield* makeTestClient(
+      defaultApplicationLayer,
+      Layer.unwrap(
+        Effect.suspend(() =>
+          valid ? Effect.succeed(defaultApplicationLayer) : Effect.fail(invalid),
+        ),
+      ),
+    )
+    const search = client.callTool({ name: "query", arguments: { query: "test", top: 1 } })
+    const failed = yield* search
+    expect(failed.isError).toBe(true)
+    expect(JSON.stringify(failed.content)).toContain("Unknown GGUF preset")
+
+    valid = true
+    expect((yield* search).structuredContent).toMatchObject({ results: [{ rank: 1 }] })
+  }),
+)
+
 it.effect("the MCP query tool rejects unknown parameters instead of ignoring them", () =>
   Effect.gen(function* () {
     const client = yield* makeTestClient(defaultApplicationLayer)
@@ -233,7 +257,7 @@ const startStdioServer = Effect.gen(function* () {
   const stdin = yield* Queue.make<Uint8Array, Cause.Done<void>>()
   const stdout = yield* Queue.make<string | Uint8Array, Cause.Done<void>>()
   const responses = yield* Queue.make<string, Cause.Done<void>>()
-  const serverLayer = pixMcpStdioLayer("test").pipe(
+  const serverLayer = pixMcpStdioLayer("test", defaultApplicationLayer).pipe(
     Layer.provide(defaultApplicationLayer),
     Layer.provide(
       Stdio.layerTest({
