@@ -203,7 +203,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     projectRegistryLayer ??
       Layer.mock(ProjectRegistry, {
         register: Effect.void,
-        checkout: Effect.sync(() => process.cwd()),
+        checkoutOf: () => Effect.succeed(process.cwd()),
         resolve: (name) => Effect.succeed([{ root: `/${name}`, directory: "" }]),
       }),
     projectSearchLayer ?? Layer.mock(ProjectSearch, {}),

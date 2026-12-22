@@ -31,7 +31,7 @@ const defaultApplicationLayer = testLayer({
   contents: {
     ...indexFixtures,
     ".pix/aliases.json": JSON.stringify({
-      docs: { queryText: "test", options: { top: 1, noContent: false } },
+      docs: { query: "test", options: { top: 1, noContent: false } },
     }),
   },
   indexSeed,

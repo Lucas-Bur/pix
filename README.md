@@ -101,7 +101,8 @@ pix alias add default --root . --root 'repos/*' --top 8
 
 An option of the query itself replaces the saved one, so `--root .` searches only the current project. Saving an
 alias again replaces it completely. `pix alias list` shows all aliases and `pix alias remove NAME` deletes one.
-Saved paths inside the Git checkout are relative to the project, others absolute. A linked worktree uses the aliases
+Saved paths inside the Git checkout are relative to the project. Those of other repositories are absolute, so
+they also work in a linked worktree. A linked worktree uses the aliases
 of its main checkout until it saves its own.
 
 Each result then names its own `root`. A directory inside a larger project limits the search to it, and path

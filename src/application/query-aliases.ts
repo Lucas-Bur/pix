@@ -17,13 +17,16 @@ export const addAlias = ({ name, query, roots = [], ...options }: AliasInput) =>
     const store = yield* QueryAliasStore
     const registry = yield* ProjectRegistry
     const path = yield* Path.Path
-    const checkout = yield* registry.checkout
-    // Linked worktrees use the same aliases, so only roots inside of the checkout may be relative.
-    const isOutside = (root: string) => {
-      const place = path.relative(checkout, path.resolve(root))
-      return path.isAbsolute(place) || /^\.\.(?:[\\/]|$)/u.test(place)
-    }
-    const portable = roots.map((root) => (isOutside(root) ? path.resolve(root) : root))
+    const checkout = yield* registry.checkoutOf(process.cwd())
+    // Linked worktrees use the same aliases, but have no copy of other repositories.
+    const portable = yield* Effect.forEach(roots, (root) =>
+      Effect.gen(function* () {
+        const absolute = path.resolve(root)
+        const isShared =
+          path.basename(root) !== "*" && (yield* registry.checkoutOf(absolute)) === checkout
+        return isShared ? root : absolute
+      }),
+    )
     const projects = yield* Effect.forEach(portable, (root) =>
       registry.resolve(root, process.cwd()),
     )

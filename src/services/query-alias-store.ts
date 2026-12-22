@@ -46,7 +46,12 @@ const make = Effect.gen(function* () {
     Effect.mapError(storeError(ALIASES_PATH, "Failed to read aliases.json")),
     Effect.flatMap((content) =>
       Schema.decodeEffect(AliasRegistryJson)(content).pipe(
-        Effect.mapError(storeError(ALIASES_PATH, "Invalid .pix/aliases.json")),
+        Effect.mapError(
+          storeError(
+            ALIASES_PATH,
+            "Invalid .pix/aliases.json. Fix the file or delete it. A linked worktree without its own file uses that of the main checkout.",
+          ),
+        ),
       ),
     ),
     Effect.catchIf(
@@ -91,7 +96,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       yield* validateName(name)
       const registry = yield* readRegistry
-      const entry = registry[name]
+      const entry = Object.hasOwn(registry, name) ? registry[name] : undefined
       if (entry === undefined) {
         const names = Object.keys(registry).sort().join(", ")
         return yield* new AliasNotFoundError({
@@ -108,7 +113,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       yield* validateName(name)
       const registry = yield* readRegistry
-      if (registry[name] === undefined) {
+      if (!Object.hasOwn(registry, name)) {
         return yield* new AliasNotFoundError({
           name,
           message: `Alias "${name}" not found.`,

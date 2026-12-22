@@ -1,4 +1,4 @@
-import { resolve } from "node:path"
+import { join, resolve } from "node:path"
 
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
@@ -29,10 +29,15 @@ const setup = (checkout = process.cwd()) => {
     displayLayer,
     projectRegistryLayer: Layer.mock(ProjectRegistry, {
       register: Effect.void,
-      checkout: Effect.succeed(checkout),
+      checkoutOf: (directory) =>
+        Effect.succeed(
+          [resolve("nested"), checkout].find((root) =>
+            join(directory, "/").startsWith(join(root, "/")),
+          ),
+        ),
       resolve: (name) =>
         Effect.succeed(
-          (name === "repos/*" ? ["/api", "/ui"] : [`/${name}`]).map((root) => ({
+          (name.endsWith("*") ? ["/api", "/ui"] : [`/${name}`]).map((root) => ({
             root,
             directory: "",
           })),
@@ -85,9 +90,10 @@ it.effect("queries search only the current project again without the default ali
   }).pipe(Effect.provide(layer))
 })
 
-it.effect("saved roots outside of the checkout are absolute, so they work from a worktree", () => {
+it.effect("saved roots of other repositories are absolute, so they work from a worktree", () => {
   const { ref, layer } = setup(resolve(".."))
-  const roots = ["--root", ".", "--root", "../b", "--root", "../../notes", "--root", "repos/*"]
+  const given = [".", "../b", "name", "../../notes", "nested", "repos/*"]
+  const roots = given.flatMap((root) => ["--root", root])
   return Effect.gen(function* () {
     yield* alias(["add", "work", ...roots, "--content"])
     yield* alias(["list", "--json"])
@@ -95,7 +101,10 @@ it.effect("saved roots outside of the checkout are absolute, so they work from a
       expect(data).toEqual([
         {
           name: "work",
-          options: { roots: [".", "../b", resolve("../../notes"), "repos/*"], noContent: false },
+          options: {
+            roots: [".", "../b", "name", ...given.slice(3).map((root) => resolve(root))],
+            noContent: false,
+          },
         },
       ]),
     )

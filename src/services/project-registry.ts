@@ -43,11 +43,12 @@ const make = (directory: string) =>
       return { project: { root, name: path.basename(root) || root, ...git }, isNew: true }
     })
 
-    const checkout = findCheckoutRoot(process.cwd()).pipe(
-      Effect.map(Option.getOrElse(() => process.cwd())),
-      Effect.provideService(FileSystem, fs),
-      Effect.provideService(Path.Path, path),
-    )
+    const checkoutOf = (directory: string) =>
+      findCheckoutRoot(directory).pipe(
+        Effect.map(Option.getOrUndefined),
+        Effect.provideService(FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+      )
 
     const register = Effect.gen(function* () {
       const { project, isNew } = yield* current
@@ -86,7 +87,7 @@ const make = (directory: string) =>
         if (matches.length !== 1 || !match || match.worktree || Option.isNone(own)) return matches
         if (match.repository !== own.value.commonDirectory) return matches
         const place = path.relative(path.dirname(own.value.commonDirectory), match.root)
-        const root = path.join(yield* checkout, place)
+        const root = path.join((yield* checkoutOf(process.cwd())) ?? process.cwd(), place)
         return (yield* fs.exists(root)) ? [{ ...match, root, worktree: true }] : matches
       }).pipe(
         Effect.orElseSucceed((): readonly RegisteredProject[] => []),
@@ -159,7 +160,7 @@ const make = (directory: string) =>
         Effect.provideService(Path.Path, path),
       )
 
-    return { register, list, find, resolve, checkout, rename } as const
+    return { register, list, find, resolve, checkoutOf, rename } as const
   })
 
 /** Registry adapter that keeps its files in `directory`. */

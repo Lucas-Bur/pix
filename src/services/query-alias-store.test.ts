@@ -21,7 +21,7 @@ it.effect("QueryAliasStore.save writes aliases.json and leaves no temp file", ()
     const aliases = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(
       aliasesContent,
     )
-    expect(aliases).toEqual({ auth: { queryText: "find auth handlers", options: { top: 3 } } })
+    expect(aliases).toEqual({ auth: { query: "find auth handlers", options: { top: 3 } } })
     expect(yield* fs.exists(".pix/aliases.json.tmp")).toBe(false)
   }).pipe(Effect.provide(aliasLayer())),
 )
@@ -59,6 +59,14 @@ it.effect("QueryAliasStore.get fails with AliasNotFoundError for a missing alias
     const error = yield* store.get("nonexistent").pipe(Effect.catch((err) => Effect.succeed(err)))
     expect(error).toBeInstanceOf(AliasNotFoundError)
     expect((error as AliasNotFoundError).name).toBe("nonexistent")
+  }).pipe(Effect.provide(aliasLayer())),
+)
+
+it.effect("QueryAliasStore knows no names that every object has", () =>
+  Effect.gen(function* () {
+    const { get, remove } = yield* QueryAliasStore
+    expect(yield* Effect.flip(get("constructor"))).toBeInstanceOf(AliasNotFoundError)
+    expect(yield* Effect.flip(remove("constructor"))).toBeInstanceOf(AliasNotFoundError)
   }).pipe(Effect.provide(aliasLayer())),
 )
 

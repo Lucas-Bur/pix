@@ -54,33 +54,16 @@ it.effect("an alias keeps switches that match the built-in behaviour", () =>
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures }))),
 )
 
-it.effect("aliases with the removed profile option stay readable", () =>
-  Effect.gen(function* () {
-    expect((yield* planQuery({ alias: "old" })).request).toEqual({ query: "a", top: 3 })
-  }).pipe(
-    Effect.provide(
-      testLayer({
-        contents: {
-          ".pix/aliases.json": JSON.stringify({
-            default: { options: { profile: "balanced", top: 3 } },
-            old: { queryText: "a", options: { profile: "code-navigation" } },
-          }),
-        },
-      }),
-    ),
-  ),
-)
-
 it.effect("planQuery prefers overrides, then the alias, then the default alias", () =>
   Effect.gen(function* () {
-    yield* addAlias({ name: "default", roots: [".", "repos/*"], top: 9, noContent: true })
+    yield* addAlias({ name: "default", roots: [".", "api"], top: 9, noContent: true })
     yield* addAlias({ name: "plain", query: "a" })
     yield* addAlias({ name: "api", query: "b", roots: ["api"], top: 3 })
     const base = process.cwd()
 
     const plain = yield* planQuery({ alias: "plain" })
     expect(plain).toMatchObject({
-      request: { query: "a", roots: [".", "repos/*"], top: 9, noContent: true },
+      request: { query: "a", roots: [".", "api"], top: 9, noContent: true },
       base,
     })
     const api = yield* planQuery({ alias: "api", noContent: false })

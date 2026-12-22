@@ -128,7 +128,7 @@ export const pixMcpStdioLayer = (version: string) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const store = yield* QueryAliasStore
-      // An unreadable file is reported by the first query that names an alias.
+      // An unreadable file is reported by the first query.
       const aliases = yield* Effect.orElseSucceed(store.list, () => [])
       return McpServer.layerStdio({
         name: "pix",
