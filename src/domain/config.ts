@@ -1,18 +1,9 @@
 import { Schema } from "effect"
 
-import { EmbeddingDtypeSchema } from "./dtype.js"
 import { DEFAULT_LLAMA_EMBEDDING_MODEL, DEFAULT_LLAMA_SERVER } from "./llama-models.js"
-import {
-  LLAMA_SPARSE_DOCUMENT_MODEL,
-  LLAMA_SPARSE_DOCUMENT_REVISION,
-  SPARSE_DOCUMENT_MODEL,
-  SPARSE_DOCUMENT_REVISION,
-  SPARSE_IDF_CONTENT_HASH,
-  SPARSE_QUERY_MODEL,
-  SPARSE_QUERY_REVISION,
-} from "./sparse.js"
 
-const DeviceSchema = Schema.Literals(["auto", "cpu", "cuda", "dml", "coreml", "webgpu", "wasm"])
+/** `auto` lets llama.cpp use a GPU. */
+const DeviceSchema = Schema.Literals(["auto", "cpu"])
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0))
 
 /** Regular expression source, checked while the config is read. */
@@ -71,18 +62,11 @@ const RerankerConfigSchema = Schema.Struct({
 const EmbedderConfigSchema = Schema.Struct({
   model: Schema.String,
   device: DeviceSchema,
-  dtype: EmbeddingDtypeSchema,
   batchSize: Schema.Finite,
-  /** Select the local llama.cpp backend when present. */
-  llamaServer: Schema.optionalKey(LlamaServerConfigSchema),
+  llamaServer: LlamaServerConfigSchema,
 })
 
 const SparseEmbedderConfigSchema = Schema.Struct({
-  model: Schema.String,
-  modelRevision: Schema.String,
-  queryModel: Schema.String,
-  queryRevision: Schema.String,
-  idfContentHash: Schema.String,
   device: DeviceSchema,
   batchSize: PositiveInt,
 })
@@ -121,12 +105,8 @@ export const ConfigSchema = Schema.Struct({
 export type Config = typeof ConfigSchema.Type
 
 /** Dense model identity shared by index metadata, query compatibility and vector caches. */
-export const denseModelIdentity = (embedder: Config["embedder"]): string => {
-  const server = embedder.llamaServer
-  return server
-    ? `llama.cpp:${JSON.stringify([embedder.model, server.artifact, server.dimensions])}`
-    : embedder.model
-}
+export const denseModelIdentity = ({ model, llamaServer }: Config["embedder"]): string =>
+  `llama.cpp:${JSON.stringify([model, llamaServer.artifact, llamaServer.dimensions])}`
 
 /** Name of the model in a `denseModelIdentity`, without its runtime details. */
 export const denseModelName = (identity: string): string =>
@@ -137,19 +117,21 @@ export const denseSettingsIdentity = (embedder: Config["embedder"]): string =>
   JSON.stringify([
     denseModelIdentity(embedder),
     embedder.device,
-    embedder.dtype,
     embedder.batchSize,
-    embedder.llamaServer?.url,
-    embedder.llamaServer?.managed,
-    embedder.llamaServer?.maxInputTokens,
-    embedder.llamaServer?.queryPrefix ?? "",
+    embedder.llamaServer.url,
+    embedder.llamaServer.managed,
+    embedder.llamaServer.maxInputTokens,
+    embedder.llamaServer.queryPrefix ?? "",
   ])
 
-/**
- * Settings that run without llama.cpp. They also fill the gaps of a config with its own `embedder`
- * section, so projects created before llama.cpp became the default keep their models.
- */
-export const ONNX_CONFIG: Config = {
+/** Dense settings for a llama.cpp preset. */
+export const llamaEmbedder = (
+  model: string,
+  llamaServer: Config["embedder"]["llamaServer"],
+): Config["embedder"] => ({ model, device: "auto", batchSize: 4, llamaServer })
+
+/** Settings of a new project. */
+export const DEFAULT_CONFIG: Config = {
   overlapLines: 10,
   chunkConcurrency: 8,
   skipExtensions: [],
@@ -180,57 +162,11 @@ export const ONNX_CONFIG: Config = {
     "\\bxox[abprs]-[A-Za-z0-9-]{10}",
   ],
   maxFileBytes: 1024 * 1024,
-  embedder: {
-    model: "Xenova/all-MiniLM-L6-v2",
-    device: "auto",
-    dtype: "fp32",
-    batchSize: 16,
-  },
-  sparseEmbedder: {
-    model: SPARSE_DOCUMENT_MODEL,
-    modelRevision: SPARSE_DOCUMENT_REVISION,
-    queryModel: SPARSE_QUERY_MODEL,
-    queryRevision: SPARSE_QUERY_REVISION,
-    idfContentHash: SPARSE_IDF_CONTENT_HASH,
-    device: "auto",
-    batchSize: 2,
-  },
+  embedder: llamaEmbedder(DEFAULT_LLAMA_EMBEDDING_MODEL, DEFAULT_LLAMA_SERVER),
+  // The adapter sends the chunks of a batch as concurrent requests.
+  sparseEmbedder: { device: "auto", batchSize: 8 },
   vectorSearch: {
     mode: "exact",
     turboQuantThreshold: 50_000,
   },
-}
-
-/** Document encoder settings per Sparse runtime. Both share tokenizer and query weights. */
-export const SPARSE_ENCODERS = {
-  onnx: {
-    model: ONNX_CONFIG.sparseEmbedder.model,
-    modelRevision: ONNX_CONFIG.sparseEmbedder.modelRevision,
-    batchSize: ONNX_CONFIG.sparseEmbedder.batchSize,
-  },
-  "llama.cpp": {
-    model: LLAMA_SPARSE_DOCUMENT_MODEL,
-    modelRevision: LLAMA_SPARSE_DOCUMENT_REVISION,
-    // The adapter sends the chunks of a batch as concurrent requests.
-    batchSize: 8,
-  },
-} satisfies Record<string, Partial<Config["sparseEmbedder"]>>
-
-/** Dense settings for a llama.cpp preset. */
-export const llamaEmbedder = (
-  model: string,
-  llamaServer: NonNullable<Config["embedder"]["llamaServer"]>,
-): Config["embedder"] => ({
-  model,
-  device: ONNX_CONFIG.embedder.device,
-  dtype: "q8",
-  batchSize: 4,
-  llamaServer,
-})
-
-/** Settings of a new project. Dense and Sparse run on llama.cpp. */
-export const DEFAULT_CONFIG: Config = {
-  ...ONNX_CONFIG,
-  embedder: llamaEmbedder(DEFAULT_LLAMA_EMBEDDING_MODEL, DEFAULT_LLAMA_SERVER),
-  sparseEmbedder: { ...ONNX_CONFIG.sparseEmbedder, ...SPARSE_ENCODERS["llama.cpp"] },
 }

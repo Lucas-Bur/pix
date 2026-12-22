@@ -1,28 +1,26 @@
-import { Effect } from "effect"
+import { Context, Effect, Layer, type Scope } from "effect"
 import { SqlClient } from "effect/sql"
 
 import type { Embedding } from "../../../src/domain/chunk.js"
-import { ONNX_CONFIG } from "../../../src/domain/config.js"
-import type { EmbeddingDtype } from "../../../src/domain/dtype.js"
+import { DEFAULT_CONFIG, llamaEmbedder } from "../../../src/domain/config.js"
 import type { StoredChunk } from "../../../src/domain/index-data.js"
-import {
-  MODEL_REGISTRY,
-  resolveChunkTokenLimit,
-  SPARSE_MODEL_REGISTRY,
-} from "../../../src/domain/models.js"
-import type { BoundEmbedder, SearchData } from "../../../src/domain/ports.js"
-import { IndexStore, SparseEmbedder } from "../../../src/domain/ports.js"
+import { LLAMA_EMBEDDING_PRESETS } from "../../../src/domain/llama-models.js"
+import type { SearchData } from "../../../src/domain/ports.js"
+import { Embedder, IndexStore, SparseEmbedder } from "../../../src/domain/ports.js"
 import type { ChannelRankings } from "../../../src/domain/retrieval.js"
-import type {
-  SparseContract,
-  SparseQuery,
-  SparseTerm,
-  SparseVector,
+import {
+  SPARSE_CONTRACT,
+  SPARSE_MAX_INPUT_TOKENS,
+  type SparseContract,
+  type SparseQuery,
+  type SparseTerm,
+  type SparseVector,
 } from "../../../src/domain/sparse.js"
 import { contentHash } from "../../../src/lib/content-hash.js"
 import { buildQueryTermCoverage } from "../../../src/lib/retrieval/evidence-router.js"
 import { createTokenAwareChunking } from "../../../src/lib/token-count.js"
-import { createAutoBoundEmbedder } from "../../../src/services/embedder.js"
+import { llamaEmbedderLayer } from "../../../src/services/llama-embedder.js"
+import { startManagedLlama } from "../../../src/services/managed-llama.js"
 import type { CorpusManifest, QueryKind } from "../corpus/manifest.js"
 import { prepareCorpus, type PreparedCorpus } from "../corpus/prepare.js"
 import { prepareRepository } from "../corpus/repository.js"
@@ -100,7 +98,7 @@ const isLongInput = (text: string): boolean =>
 export const embedTexts = (
   texts: readonly string[],
   model: string,
-  embedder: BoundEmbedder,
+  embedder: typeof Embedder.Service,
 ): Effect.Effect<readonly Float32Array[], Error> =>
   Effect.gen(function* () {
     const vectors: Float32Array[] = []
@@ -118,6 +116,16 @@ export const embedTexts = (
     return vectors
   }).pipe(Effect.mapError((cause) => new Error(`Embedding failed for ${model}`, { cause })))
 
+/** Queries take another path than chunks, because some models need an instruction in front. */
+export const embedQueries = (
+  queries: readonly string[],
+  model: string,
+  embedder: typeof Embedder.Service,
+): Effect.Effect<readonly Float32Array[], Error> =>
+  Effect.forEach(queries, (query) =>
+    Effect.map(embedder.embed(query), ({ vector }) => vector),
+  ).pipe(Effect.mapError((cause) => new Error(`Embedding failed for ${model}`, { cause })))
+
 export const embedSparseTexts = (
   texts: readonly string[],
   embedder: typeof SparseEmbedder.Service,
@@ -126,9 +134,9 @@ export const embedSparseTexts = (
     const vectors: SparseVector[] = []
     let start = 0
     while (start < texts.length) {
-      const batch = texts.slice(start, start + ONNX_CONFIG.sparseEmbedder.batchSize)
+      const batch = texts.slice(start, start + DEFAULT_CONFIG.sparseEmbedder.batchSize)
       vectors.push(...(yield* embedder.batch(batch)))
-      start += ONNX_CONFIG.sparseEmbedder.batchSize
+      start += DEFAULT_CONFIG.sparseEmbedder.batchSize
     }
     return vectors
   }).pipe(Effect.mapError((cause) => new Error("Sparse document embedding failed", { cause })))
@@ -145,7 +153,6 @@ export const persistBenchmarkCorpus = (
   sparseVectors: readonly SparseVector[],
   model: string,
   dims: number,
-  dtype: EmbeddingDtype,
   chunkTokens: number,
   sparseContract: SparseContract,
   sparseIdf: readonly SparseTerm[],
@@ -153,7 +160,7 @@ export const persistBenchmarkCorpus = (
   Effect.gen(function* () {
     const pairs = corpus.chunks.map((chunk, index): readonly [StoredChunk, Embedding] => [
       toStoredChunk(chunk),
-      { vector: vectors[index]!, dims, dtype },
+      { vector: vectors[index]!, dims },
     ])
     yield* store.persistIndex({
       model,
@@ -164,7 +171,6 @@ export const persistBenchmarkCorpus = (
       bm25Index: corpus.bm25Index,
       files: [],
       dims,
-      dtype,
       chunkTokens,
       sparseContract,
       sparseIdf,
@@ -270,7 +276,6 @@ const collectModelSamples = (
   searchData: SearchData,
   store: typeof IndexStore.Service,
   dims: number,
-  dtype: EmbeddingDtype,
 ): Effect.Effect<BuiltModelSamples & { readonly rankings: readonly ChannelRankings[] }, Error> =>
   Effect.gen(function* () {
     const rankings: ChannelRankings[] = []
@@ -284,7 +289,6 @@ const collectModelSamples = (
       const dense = yield* store.searchDense({
         vector: queryVectors[queryIndex]!,
         dims,
-        dtype,
       })
       const sparse = yield* store.searchSparse(sparseQueries[queryIndex]!)
       rankings.push({ ...lexicalRankings, dense, sparse })
@@ -312,7 +316,7 @@ const collectModelMeasurements = (
   targetsByQuestion: readonly (readonly ReadonlySet<number>[])[],
   groupedFoldAssignments: ReadonlyMap<string, number>,
   model: string,
-  info: (typeof MODEL_REGISTRY)[string] & object,
+  dims: number,
   chunkTokens: number,
   chunkVectors: readonly Float32Array[],
   queryVectors: readonly Float32Array[],
@@ -338,9 +342,9 @@ const collectModelMeasurements = (
         rankings: cachedRankings,
         sparseEmbeddingRun: {
           repository: manifest.id,
-          model: ONNX_CONFIG.sparseEmbedder.model,
-          tokenizerModel: ONNX_CONFIG.sparseEmbedder.queryModel,
-          batchSize: ONNX_CONFIG.sparseEmbedder.batchSize,
+          model: SPARSE_CONTRACT.model,
+          tokenizerModel: SPARSE_CONTRACT.tokenizer,
+          batchSize: DEFAULT_CONFIG.sparseEmbedder.batchSize,
           chunkEmbeddingDurationMs: 0,
           queryTokenizationDurationMs: 0,
         },
@@ -348,8 +352,6 @@ const collectModelMeasurements = (
       }
     }
     const modelRun = yield* withSqliteBenchmarkStore(
-      model,
-      info.defaultDtype,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         const store = yield* IndexStore
@@ -368,8 +370,7 @@ const collectModelMeasurements = (
             chunkVectors,
             sparseVectors,
             model,
-            info.dims,
-            info.defaultDtype,
+            dims,
             chunkTokens,
             sparseEmbedder.contract,
             yield* sparseEmbedder.loadIdf,
@@ -392,8 +393,7 @@ const collectModelMeasurements = (
           sparseQueries,
           searchData,
           store,
-          info.dims,
-          info.defaultDtype,
+          dims,
         )
         yield* saveCachedRankings(sql, cachePaths.cacheKey, queries, collected.rankings)
         return {
@@ -401,7 +401,7 @@ const collectModelMeasurements = (
             repository: manifest.id,
             model: sparseEmbedder.contract.model,
             tokenizerModel: sparseEmbedder.contract.tokenizer,
-            batchSize: ONNX_CONFIG.sparseEmbedder.batchSize,
+            batchSize: DEFAULT_CONFIG.sparseEmbedder.batchSize,
             chunkEmbeddingDurationMs: sparseChunkEmbeddingDurationMs,
             queryTokenizationDurationMs: sparseQueryTokenizationDurationMs,
           },
@@ -425,15 +425,11 @@ interface BenchmarkCacheState {
 }
 
 const inspectBenchmarkCache = (
-  model: string,
-  dtype: EmbeddingDtype,
   cachePaths: BenchmarkCachePaths,
   queries: readonly CachedRankingQuery[],
   chunkCount: number,
 ): Effect.Effect<BenchmarkCacheState, Error> =>
   withSqliteBenchmarkStore(
-    model,
-    dtype,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const store = yield* IndexStore
@@ -449,45 +445,33 @@ const inspectBenchmarkCache = (
     cachePaths.databasePath,
   )
 
-/** Resolved model registry entry, loaded device embedder, and the effective chunk token budget. */
+/** Running Dense model with its effective chunk token budget. */
 export interface ResolvedModelContext {
   readonly model: string
-  readonly info: (typeof MODEL_REGISTRY)[string] & object
-  readonly embedder: BoundEmbedder
+  readonly dims: number
+  readonly embedder: typeof Embedder.Service
   readonly device: string
   readonly maxTokens: number
 }
 
-/** Resolve one embedding model against the registry and load it on the first working device. */
-export const resolveModelContext = (model: string): Effect.Effect<ResolvedModelContext, Error> =>
+/** Start the server of one Dense preset for the caller's scope. */
+export const resolveModelContext = (
+  model: string,
+): Effect.Effect<ResolvedModelContext, Error, Scope.Scope> =>
   Effect.gen(function* () {
-    const info = MODEL_REGISTRY[model]
-    if (info === undefined) return yield* Effect.fail(new Error(`Unknown embedding model ${model}`))
-    const sparseInfo = SPARSE_MODEL_REGISTRY[ONNX_CONFIG.sparseEmbedder.model]
-    if (sparseInfo === undefined) {
-      return yield* Effect.fail(
-        new Error(`Unknown sparse embedding model ${ONNX_CONFIG.sparseEmbedder.model}`),
-      )
-    }
-    const bound = yield* createAutoBoundEmbedder({
-      model,
-      dtype: info.defaultDtype,
-      dims: info.dims,
-    }).pipe(
-      Effect.mapError(
-        (cause) => new Error(`Could not auto-select a device for ${model}`, { cause }),
-      ),
+    const server = LLAMA_EMBEDDING_PRESETS.get(model)
+    if (server === undefined)
+      return yield* Effect.fail(new Error(`Unknown embedding model ${model}`))
+    const { url, apiKey, device } = yield* startManagedLlama(model)
+    const context = yield* Layer.build(
+      llamaEmbedderLayer(llamaEmbedder(model, server), { ...server, url }, true, apiKey, device),
     )
-    const maxTokens = resolveChunkTokenLimit(ONNX_CONFIG.chunkTokens, [
-      bound.embedder.limits,
-      { model: sparseInfo.id, ...sparseInfo },
-    ])
     return {
       model,
-      info,
-      embedder: bound.embedder,
-      device: bound.device,
-      maxTokens,
+      dims: server.dimensions,
+      embedder: Context.get(context, Embedder),
+      device: device.device,
+      maxTokens: Math.min(server.maxInputTokens, SPARSE_MAX_INPUT_TOKENS),
     }
   })
 
@@ -504,16 +488,14 @@ const collectRepositoryMeasurements = (
       )
     }
     const context = yield* resolveModelContext(models[0]!)
-    const { model, info, embedder: boundEmbedder, maxTokens } = context
+    const { model, dims, embedder: boundEmbedder, maxTokens } = context
     const bound = { device: context.device, embedder: boundEmbedder }
     const corpus = yield* withSqliteBenchmarkStore(
-      model,
-      info.defaultDtype,
       Effect.gen(function* () {
         const sparse = yield* SparseEmbedder
         return yield* prepareCorpus(repositoryPath, manifest, {
-          ...createTokenAwareChunking(ONNX_CONFIG.chunkTokens, bound.embedder, sparse),
-          overlapLines: ONNX_CONFIG.overlapLines,
+          ...createTokenAwareChunking(DEFAULT_CONFIG.chunkTokens, bound.embedder, sparse),
+          overlapLines: DEFAULT_CONFIG.overlapLines,
           onDiagnostic: () => Effect.void,
         })
       }),
@@ -551,10 +533,8 @@ const collectRepositoryMeasurements = (
     const samplesByModel = new Map<string, readonly WeightSearchSample[]>()
     let retrievalDurationMs = 0
 
-    const cachePaths = benchmarkCachePaths(manifest, model, info.dims, info.defaultDtype, maxTokens)
+    const cachePaths = benchmarkCachePaths(manifest, model, dims, maxTokens)
     const cacheState = yield* inspectBenchmarkCache(
-      model,
-      info.defaultDtype,
       cachePaths,
       queries.map(({ queryKind, query }) => ({ queryKind, query })),
       corpus.chunks.length,
@@ -576,7 +556,7 @@ const collectRepositoryMeasurements = (
         chunkEmbeddingDurationMs = performance.now() - embeddingStartedAt
       }
       const queryEmbeddingStartedAt = performance.now()
-      queryVectors = yield* embedTexts(
+      queryVectors = yield* embedQueries(
         queries.map((entry) => entry.query),
         model,
         bound.embedder,
@@ -590,7 +570,7 @@ const collectRepositoryMeasurements = (
       targetsByQuestion,
       groupedFoldAssignments,
       model,
-      info,
+      dims,
       maxTokens,
       chunkVectors,
       queryVectors,
@@ -625,7 +605,7 @@ const collectRepositoryMeasurements = (
       samplesByModel,
       retrievalDurationMs,
     }
-  })
+  }).pipe(Effect.scoped)
 
 /** Prepare every selected corpus and collect the physical rankings once. */
 export const collectBenchmarkData = (

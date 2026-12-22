@@ -13,7 +13,7 @@ import { CliConfig, Command } from "effect/cli"
 import { PixCliConfig } from "../../src/cli-config.js"
 import { JsonOutput } from "../../src/cli-output.js"
 import type { DisplayEntry } from "../../src/display/entries.js"
-import { ONNX_CONFIG } from "../../src/domain/config.js"
+import { DEFAULT_CONFIG } from "../../src/domain/config.js"
 import { ConfigError, ModelLoadError, StoreError } from "../../src/domain/errors.js"
 import type { DisplaySeverity } from "../../src/domain/ports.js"
 import { ConfigStore, Embedder, IndexStore } from "../../src/domain/ports.js"
@@ -212,14 +212,12 @@ export const expectJsonEntry = <T>(
 
 /** Create a ConfigStore layer where one method fails and all others succeed. */
 export const makeFailingConfigStore = (
-  method: "readConfig" | "writeConfig" | "healConfig",
+  method: "readConfig" | "writeConfig",
   message = `${method} failed`,
 ): Layer.Layer<ConfigStore> => {
   const fail = Effect.fail(new ConfigError({ message }))
   return Layer.succeed(ConfigStore, {
-    readConfig: method === "readConfig" ? fail : Effect.succeed(ONNX_CONFIG),
-    healConfig:
-      method === "healConfig" ? fail : Effect.succeed({ config: ONNX_CONFIG, conflicts: [] }),
+    readConfig: method === "readConfig" ? fail : Effect.succeed(DEFAULT_CONFIG),
     writeConfig: () => (method === "writeConfig" ? fail : Effect.void),
     configExists: Effect.succeed(false),
   })
@@ -234,39 +232,15 @@ export const makeFailingEmbedder = (
   return Layer.succeed(Embedder, {
     limits: {
       model: "test",
-      hardTokenLimit: 512,
       maxInputTokens: 512,
     },
     countTokens: () => Effect.succeed(1),
     embed: () =>
-      method === "embed"
-        ? fail
-        : Effect.succeed({ vector: new Float32Array(384), dims: 384, dtype: "fp32" as const }),
+      method === "embed" ? fail : Effect.succeed({ vector: new Float32Array(320), dims: 320 }),
     batch: (items) =>
       method === "batch"
         ? fail
-        : Effect.succeed(
-            items.map(() => ({ vector: new Float32Array(384), dims: 384, dtype: "fp32" as const })),
-          ),
+        : Effect.succeed(items.map(() => ({ vector: new Float32Array(320), dims: 320 }))),
     getDevice: Effect.succeed(undefined),
-    createForDevice: () =>
-      Effect.succeed({
-        limits: {
-          model: "test",
-          hardTokenLimit: 512,
-          maxInputTokens: 512,
-        },
-        countTokens: () => Effect.succeed(1),
-        embed: () =>
-          Effect.succeed({ vector: new Float32Array(384), dims: 384, dtype: "fp32" as const }),
-        batch: (items) =>
-          Effect.succeed(
-            items.map(() => ({
-              vector: new Float32Array(384),
-              dims: 384,
-              dtype: "fp32" as const,
-            })),
-          ),
-      }),
   })
 }

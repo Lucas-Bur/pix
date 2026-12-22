@@ -1,7 +1,8 @@
 import { Schema } from "effect"
 
 import { ChunkLocationSchema } from "./chunk.js"
-import type { EmbeddingDtype } from "./dtype.js"
+import { IndexDevicesSchema } from "./device.js"
+import { IndexDiagnosticSchema } from "./diagnostics.js"
 import { sparseContractsEqual, type SparseContract } from "./sparse.js"
 
 /** Runtime schema for chunk metadata persisted without source text. */
@@ -24,12 +25,24 @@ const FileManifestEntrySchema = Schema.Struct({
 /** Persisted source-file observation inferred from FileManifestEntrySchema. */
 export type FileManifestEntry = typeof FileManifestEntrySchema.Type
 
+/** Runtime schema for index metadata persisted in `.pix/index.db`. */
+const IndexMetaSchema = Schema.Struct({
+  dims: Schema.Finite,
+  model: Schema.String,
+  lastIndex: Schema.Finite,
+  chunkTokens: Schema.Finite,
+  diagnostics: Schema.Array(IndexDiagnosticSchema),
+  devices: IndexDevicesSchema,
+})
+
+/** Domain type inferred from IndexMetaSchema. */
+export type IndexMeta = typeof IndexMetaSchema.Type
+
 /** Settings that decide whether the chunks and vectors of an index can be reused. */
 export interface IndexContract {
   /** Dense model identity, including any external artifact. */
   readonly model: string
   readonly dims: number
-  readonly dtype: EmbeddingDtype
   /** Resolved composite token limit of a chunk. */
   readonly chunkTokens: number
   readonly sparseContract: SparseContract
@@ -45,6 +58,5 @@ export const fitsContract = (
 ): boolean =>
   index.meta.model === contract.model &&
   index.meta.dims === contract.dims &&
-  index.meta.dtype === contract.dtype &&
   index.meta.chunkTokens === contract.chunkTokens &&
   sparseContractsEqual(index.sparseContract, contract.sparseContract)

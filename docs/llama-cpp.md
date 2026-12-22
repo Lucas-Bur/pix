@@ -6,7 +6,7 @@ Choose a preset in `pix config`, or save it from a script. `pix index` builds th
 selected model, including after switching presets. The first run fetches the pinned GGUF if needed.
 
 ```bash
-pix config --backend llama.cpp --model f2llm-v2-80m
+pix config --model f2llm-v2-80m
 pix index
 pix bench --batch-size 1 --batch-size 4 --batch-size 16
 ```
@@ -40,14 +40,13 @@ $models = "$env:LOCALAPPDATA\pix\models"
 & $models\llama-b13559-vulkan\llama-server.exe -m $models\f2llm-v2-80m-mrad-q8_0.gguf --alias f2llm-v2-80m --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
 & $models\llama-b13559-vulkan\llama-server.exe -m $models\bekko-embedding-v1-a25m-Q8_0.gguf --alias bekko-a25m --host 127.0.0.1 --port 8080 --embeddings --pooling mean --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
 & $models\llama-b13559-vulkan\llama-server.exe -m $models\qwen3-embedding-0.6b-q8_0.gguf --alias qwen3-embedding-0.6b --host 127.0.0.1 --port 8080 --embeddings --pooling last --parallel 1 -c 2048 -b 2048 -ub 2048 -ngl 99
-pix config --backend llama.cpp --model f2llm-v2-80m --server-url http://127.0.0.1:8080
+pix config --model f2llm-v2-80m --server-url http://127.0.0.1:8080
 ```
 
 In the source checkout, use `vp run build` then `vp exec node dist/index.mjs` in place of
 `pix`. The `-m` argument selects the GGUF weights, while `--alias` names the model exposed by
 the API. Match both to the preset. To return to a pix-managed server, select the preset again
-without `--server-url`. To switch to ONNX, choose it in the menu or use
-`pix config --backend onnx --model jinaai/jina-embeddings-v2-base-code`.
+without `--server-url`.
 
 ### Proxies and certificates
 
@@ -88,10 +87,8 @@ listens on 127.0.0.1. If it cannot start, pix runs the models itself.
 
 ### Project settings and model presets
 
-llama.cpp with F2LLM is the default of new projects. A config that names its own Dense model keeps it, and
-missing fields are then filled from the ONNX settings. `pix config --backend onnx --sparse onnx` needs no
-llama.cpp. It uses MiniLM and automatic device detection. F2LLM uses Q8_0, 320 dimensions and a default
-batch size of four. Other choices are Bekko a25m, Qwen3 Embedding 0.6B, and Jina v2 Code.
+F2LLM is the default. It uses Q8_0, 320 dimensions and a default batch size of four. Other choices are Bekko a25m,
+Qwen3 Embedding 0.6B, and Jina v2 Code. For these four, a config needs only `embedder.model`. Pix fills in the rest.
 `pix config --json` reports whether each server is managed by pix or external.
 
 | Alias                  | File in the model directory         | Server pooling |
@@ -112,7 +109,6 @@ the values that the F2LLM menu preset already writes:
 ```json
 {
   "model": "f2llm-v2-80m",
-  "dtype": "q8",
   "batchSize": 4,
   "llamaServer": {
     "managed": false,
@@ -126,18 +122,17 @@ the values that the F2LLM menu preset already writes:
 ```
 
 Use the model's pooling mode and output dimensions. For Jina v2 Base Code these are `mean` and
-`768`, and the query prefix can be omitted. Match `dtype` to the weight precision. Set the token
+`768`, and the query prefix can be omitted. Set the token
 limit at or below both the server's sequence context and physical microbatch, including extra
 tokens added by its tokenizer. Select the execution device on the server command line.
 
 The `artifact` value identifies the exact GGUF and pooling settings. Update it when either changes.
-Pix uses the artifact identity, model, dimensions and dtype to separate document vector caches.
+Pix uses the artifact identity, model and dimensions to separate document vector caches.
 Changing only the query prefix keeps cached document vectors. CLI and MCP use the same
 `.pix/config.json` relative to the project working directory. Restart a running MCP process
-after a Dense settings change so it can bind the updated backend. `pix bench` tests the selected
-llama.cpp server or probes ONNX devices. With llama.cpp the first-batch timing excludes server
-startup, and `--device` has no effect on that channel. The first learned Sparse build caches the pinned IDF
-file. `pix index` reports elapsed time for Dense startup, scan and chunk preparation, and
+after a Dense settings change so it can bind the updated model. `pix bench` leaves server startup
+out of its timings. The first index build downloads the pinned tokenizer and IDF table of the Sparse queries.
+`pix index` reports elapsed time for Dense startup, scan and chunk preparation, and
 embedding plus persistence.
 
 [F2LLM GGUF used in the smoke test](https://huggingface.co/mradermacher/F2LLM-v2-80M-GGUF/tree/main),
@@ -145,15 +140,15 @@ embedding plus persistence.
 
 ### Sparse encoder
 
-The learned Sparse channel runs on a second pix-owned llama-server by default and works with either Dense
-backend. In a project that still uses ONNX, `pix config --sparse llama.cpp` switches it. The first `pix index` downloads the 91 MB checkpoint of
+The learned Sparse channel runs on a second pix-owned llama-server and works with every Dense model.
+The first `pix index` downloads the 91 MB checkpoint of
 [OpenSearch v2 Mini](https://huggingface.co/opensearch-project/opensearch-neural-sparse-encoding-doc-v2-mini)
 (Apache-2.0), converts it to GGUF in under a second, and encodes all chunks again. Both files stay in
-the model directory. `pix config --sparse onnx` switches to ONNX. Set `sparseEmbedder.device` to `cpu` to keep the
+the model directory. Set `sparseEmbedder.device` to `cpu` to keep the
 model off the GPU.
 
 Indexing the fd repository (329 chunks) with F2LLM on an NVIDIA GPU spent 7 to 10 seconds in the Sparse
-encoder, compared with 43 seconds on ONNX with CUDA. Retrieval quality was the same within the
+encoder, compared with 43 seconds on ONNX Runtime with CUDA, which older versions used. Retrieval quality was the same within the
 confidence intervals. [ADR 0024](./adr/0024-sparse-on-llama-cpp.md) has the measurements.
 
 ### CPU threads
@@ -166,7 +161,7 @@ on the CPU took two to five times as long while another program was busy. Set `L
 Reranking starts off. `pix config --reranker llama.cpp` starts the BGE Reranker v2 M3 on the first
 query that has a shortlist to rerank. Pix fuses the retrieval channels, applies path filters,
 reranks up to 20 candidates by default, then applies the requested result limit. This works
-with either Dense backend. To use your own rank-pooling server instead:
+with every Dense model. To use your own rank-pooling server instead:
 
 ```powershell
 $models = "$env:LOCALAPPDATA\pix\models"
@@ -177,7 +172,6 @@ pix config --reranker llama.cpp --reranker-url http://127.0.0.1:8091
 Run `pix config --reranker off` to switch reranking off. The menu exposes the same choice.
 Results keep their fusion `score`, gain a `rerankScore`, and use the reranked order. Metadata-only output can
 still send shortlist text to the local reranking server. CLI and MCP pick up this toggle on the
-next query, without rebuilding the index. The LateOn ONNX experiment uses a separate benchmark
-path. [Reranking results](../benchmarks/code-retrieval-staged-quality.md)
+next query, without rebuilding the index. [Reranking results](../benchmarks/code-retrieval-staged-quality.md)
 
 See the [llama.cpp benchmark report](../benchmarks/llama-cpp-embedding-research.md) for measurements and model comparisons.

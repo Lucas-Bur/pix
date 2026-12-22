@@ -4,7 +4,7 @@ import path from "node:path"
 import { Effect } from "effect"
 
 import type { Chunk } from "../../../src/domain/chunk.js"
-import { ONNX_CONFIG } from "../../../src/domain/config.js"
+import { DEFAULT_CONFIG } from "../../../src/domain/config.js"
 import type { Identifier } from "../../../src/domain/identifier.js"
 import type { Bm25Index, ChunkingOptions } from "../../../src/domain/ports.js"
 import { getExtension } from "../../../src/lib/config/extension.js"
@@ -34,7 +34,7 @@ export const prepareCorpus = (
 ): Effect.Effect<PreparedCorpus, Error> =>
   Effect.gen(function* () {
     const startedAt = performance.now()
-    const registry = buildExtensionRegistry(ONNX_CONFIG.skipExtensions)
+    const registry = buildExtensionRegistry(DEFAULT_CONFIG.skipExtensions)
     const files = yield* listCorpusFiles(repositoryPath, manifest)
     const chunksByFile = yield* Effect.forEach(
       files,
@@ -45,7 +45,7 @@ export const prepareCorpus = (
         }).pipe(
           Effect.flatMap((text) => chunkTextWithRegistry(text, file, registry, chunkingOptions)),
         ),
-      { concurrency: ONNX_CONFIG.chunkConcurrency },
+      { concurrency: DEFAULT_CONFIG.chunkConcurrency },
     )
     const chunks = chunksByFile.flat()
     const identifiers: Identifier[] = []

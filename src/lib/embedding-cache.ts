@@ -1,13 +1,8 @@
-import type { EmbeddingDtype } from "../domain/dtype.js"
 import type { SparseContract, SparseVector } from "../domain/sparse.js"
 
 /** Build the content-addressed identity for one embedding contract. */
-export const embeddingCacheKey = (
-  contentHash: string,
-  model: string,
-  dims: number,
-  dtype: EmbeddingDtype,
-): string => `${model}\u0000${dims}\u0000${dtype}\u0000${contentHash}`
+export const embeddingCacheKey = (contentHash: string, model: string, dims: number): string =>
+  `${model}\u0000${dims}\u0000${contentHash}`
 
 /** Build the content-addressed identity for one sparse embedding contract. */
 export const sparseEmbeddingCacheKey = (contentHash: string, contract: SparseContract): string =>

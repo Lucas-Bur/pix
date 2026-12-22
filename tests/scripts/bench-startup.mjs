@@ -31,7 +31,7 @@ const fixture = mkdtempSync(join(tmpdir(), "pix-startup-"))
 process.on("exit", () => rmSync(fixture, { recursive: true, force: true }))
 const runPix = (args) =>
   execFileSync(process.execPath, [PIX, ...args], { cwd: fixture, timeout: 30000 })
-runPix(["init", "--json", "--model", "Xenova/all-MiniLM-L6-v2"])
+runPix(["init", "--json"])
 
 const measure = (cmd) => {
   const start = performance.now()

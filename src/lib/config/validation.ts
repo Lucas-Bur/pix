@@ -1,7 +1,6 @@
 import { Effect, Schema, SchemaIssue } from "effect"
 
 import type { Config } from "../../domain/config.js"
-import { ONNX_CONFIG } from "../../domain/config.js"
 import { ChunkValidationError, ConfigValidationError } from "../../domain/errors.js"
 import type { IndexOptions } from "../../domain/ports.js"
 
@@ -60,7 +59,7 @@ export const decodeObjectWithErrors = <A>(
       const errors = formatSchemaErrors(error)
       const problems = errors.map(({ path, message }) => (path ? `${path}: ${message}` : message))
       return new ConfigValidationError({
-        message: `Invalid .pix/config.json. ${problems.join("; ")}`,
+        message: `Invalid .pix/config.json. ${problems.join("; ")}\nFix the file, or delete it to start with the defaults.`,
         errors,
       })
     }),
@@ -104,9 +103,7 @@ export interface EffectiveConfig {
 }
 
 export const mergeConfig = (opts: IndexOptions, config: Config): EffectiveConfig => {
-  const batchSize = clampPositive(
-    opts.batchSize ?? config.embedder.batchSize ?? ONNX_CONFIG.embedder.batchSize,
-  )
+  const batchSize = clampPositive(opts.batchSize ?? config.embedder.batchSize)
   const concurrency = clampPositive(opts.chunkConcurrency ?? config.chunkConcurrency)
   const requestedChunkTokens = opts.chunkTokens ?? config.chunkTokens
   const chunkTokens =

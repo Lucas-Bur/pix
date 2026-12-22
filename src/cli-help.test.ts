@@ -48,7 +48,7 @@ it.effect("namespace commands render their generated help when no subcommand is 
     expect(alias).toContain("pix alias <subcommand>")
     expect(alias).toContain("Save a query alias")
     expect(config).toContain("pix config <subcommand>")
-    expect(config).toContain("Validate and repair .pix/config.json")
+    expect(config).toContain("Show and change the pix settings of this project")
     expect(cache).toContain("pix cache <subcommand>")
     expect(cache).toContain("Delete cached embeddings")
   }),
@@ -97,12 +97,9 @@ it.effect("bench help documents list formats, units, defaults, and examples", ()
 
     expect(help).toContain("--batch-size COUNT")
     expect(help).toContain("--sparse-batch-size COUNT")
-    expect(help).toContain("--device DEVICE")
     expect(help).toContain("--timeout SECONDS")
     expect(help).toContain("default: 60")
-    expect(help).toContain("pix bench --device dml --device cpu --profile throughput")
-    expect(help).toContain("--apply")
-    expect(help).toContain("recommendation for --profile")
+    expect(help).toContain("pix bench --apply")
   }),
 )
 

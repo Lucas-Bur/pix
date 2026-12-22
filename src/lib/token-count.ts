@@ -1,7 +1,6 @@
 import { Effect } from "effect"
 
 import type { InferenceError, ModelLoadError } from "../domain/errors.js"
-import { resolveChunkTokenLimit } from "../domain/models.js"
 import type { EmbeddingLimits } from "../domain/ports.js"
 
 type TokenCounter = (text: string) => Effect.Effect<number, ModelLoadError | InferenceError>
@@ -71,7 +70,11 @@ export const createTokenAwareChunking = (
   dense: TokenAwareEmbedder,
   sparse: TokenAwareEmbedder,
 ) => {
-  const maxTokens = resolveChunkTokenLimit(configuredChunkTokens, [dense.limits, sparse.limits])
+  const maxTokens = Math.min(
+    configuredChunkTokens ?? Number.POSITIVE_INFINITY,
+    dense.limits.maxInputTokens,
+    sparse.limits.maxInputTokens,
+  )
   const counter = createCombinedTokenCounter(dense.countTokens, sparse.countTokens)
   return { maxTokens, countTokens: limitTokenCounter(counter, maxTokens) }
 }

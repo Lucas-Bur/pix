@@ -57,7 +57,7 @@ workload, it was 2.0× and 3.5× faster. ONNX q8 CPU had lower query latency and
 throughput than llama.cpp CPU. Vulkan took about two seconds to reach readiness with the weights
 already on disk, so keeping the server alive matters for one-shot queries.
 
-The [benchmark script](./code-embedding.mjs) uses a 15-token query and four excerpts
+The benchmark script `benchmarks/code-embedding.mjs`, removed together with ONNX Runtime, used a 15-token query and four excerpts
 each at 116–143 and 479–539 tokens. Each case uses three warmups and 20 sequential samples.
 The ONNX path replicates pix's Dense pipeline and local token-limit check. The llama.cpp path times
 the localhost HTTP call, inference and JSON decoding. Its separate tokenizer calls are outside the
@@ -71,19 +71,7 @@ A separate run with the existing `pix bench` sampled actual repo chunks. FP32 Di
 at batch size four. ONNX CUDA failed to load. Those inputs were sampled independently of the fixed
 workloads above.
 
-With the model artifacts cached locally, run from the repo root:
-
-```powershell
-vp exec node benchmarks/code-embedding.mjs fp32 dml
-vp exec node benchmarks/code-embedding.mjs q8 cpu
-vp exec node benchmarks/code-embedding.mjs llama .pix/llama-b13559/llama-server.exe .pix/jina-code-q8_0.gguf
-$env:PIX_BENCH_GPU_LAYERS = '99'
-$env:PIX_BENCH_LLAMA_DEVICE = 'Vulkan0'
-vp exec node benchmarks/code-embedding.mjs llama .pix/llama-b13559/llama-server.exe .pix/jina-code-q8_0.gguf
-```
-
-The script uses the local Transformers.js cache at `.pix/cache` and takes a path to an existing
-llama-server binary and GGUF. The measured GGUF was 173 MB (SHA-256
+The measured GGUF was 173 MB (SHA-256
 `3bd1722f09350209aa3ada93df55882666c58194bfbbe81c30545d731cb4e7a`). The 162 MB ONNX q8 export had
 SHA-256 `ed45870251c9f0cf656e78aab0d37a23489066df8a222bb1c8caf8a45f2cb16d`.
 [llama.cpp b13559](https://github.com/ggml-org/llama.cpp/releases/tag/b13559),

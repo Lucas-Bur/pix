@@ -12,13 +12,11 @@ import { InitProjectLive } from "../../src/application/init-project.js"
 import { QueryProjectLive } from "../../src/application/query-project.js"
 import { ResetIndexLive } from "../../src/application/reset-index.js"
 import type { Embedding } from "../../src/domain/chunk.ts"
-import type { EmbeddingDtype } from "../../src/domain/dtype.js"
 import type { IdentifierIndexMaps } from "../../src/domain/identifier-index.ts"
 import type { FileManifestEntry, StoredChunk } from "../../src/domain/index-data.js"
 import {
   Clipboard,
   ConfigStore,
-  DeviceDetection,
   Display,
   Embedder,
   IdentifierExtractor,
@@ -30,17 +28,17 @@ import {
   SparseEmbedder,
   type Bm25Index,
 } from "../../src/domain/ports.js"
+import { SPARSE_CONTRACT } from "../../src/domain/sparse.js"
 import { ChunkerBase } from "../../src/services/chunker.js"
 import { ConfigStoreLive } from "../../src/services/config-store.js"
 import { ContentExtractorLive } from "../../src/services/content-extractor.js"
 import { embeddingCacheLayer } from "../../src/services/embedding-cache.js"
 import { IdentifierExtractorLive } from "../../src/services/identifier-extractor.js"
 import { LlamaRerankerLive } from "../../src/services/llama-reranker.js"
-import { ModelRegistryLive } from "../../src/services/models.js"
 import { QueryAliasStoreLive } from "../../src/services/query-alias-store.js"
 import { SqliteIndexStoreBase } from "../../src/services/sqlite-index-store.js"
 import { sqliteIndexDatabaseLayer } from "../../src/services/sqlite-index-store/client.js"
-import { TEST_INDEX_CONTRACT, TEST_SPARSE_CONTRACT } from "./fixtures.js"
+import { TEST_INDEX_CONTRACT } from "./fixtures.js"
 import { memoryFsLayer } from "./memfs.js"
 import { silentDisplay } from "./silentDisplay.js"
 
@@ -51,7 +49,6 @@ export interface TestIndexSeed {
   readonly identifierIndex?: IdentifierIndexMaps
   readonly files?: readonly FileManifestEntry[]
   readonly dims?: number
-  readonly dtype?: EmbeddingDtype
 }
 
 export interface TestLayerOptions {
@@ -71,7 +68,6 @@ export interface TestLayerOptions {
   readonly projectRegistryLayer?: Layer.Layer<ProjectRegistry>
   readonly projectSearchLayer?: Layer.Layer<ProjectSearch>
   readonly displayLayer?: Layer.Layer<Display>
-  readonly deviceDetectionLayer?: Layer.Layer<DeviceDetection>
   readonly cleanStore?: boolean
   /** Database of the shared embedding cache. Defaults to a private one in memory. */
   readonly embeddingCache?: string | null
@@ -86,66 +82,28 @@ const defaultScannerLayer = Layer.succeed(Scanner, {
 /** Zero-vector Dense embedder used when a test does not need real inference. */
 export const defaultEmbedderLayer = Layer.succeed(Embedder, {
   limits: {
-    model: "Xenova/all-MiniLM-L6-v2",
-    hardTokenLimit: 512,
+    model: "f2llm-v2-80m",
     maxInputTokens: 512,
   },
   countTokens: () => Effect.succeed(0),
-  embed: () => Effect.succeed({ vector: new Float32Array(384), dims: 384, dtype: "fp32" as const }),
+  embed: () => Effect.succeed({ vector: new Float32Array(320), dims: 320 }),
   batch: (texts: readonly string[]) =>
-    Effect.succeed(
-      texts.map(() => ({ vector: new Float32Array(384), dims: 384, dtype: "fp32" as const })),
-    ),
+    Effect.succeed(texts.map(() => ({ vector: new Float32Array(320), dims: 320 }))),
   getDevice: Effect.succeed(undefined),
-  createForDevice: () =>
-    Effect.succeed({
-      limits: {
-        model: "Xenova/all-MiniLM-L6-v2",
-        hardTokenLimit: 512,
-        maxInputTokens: 512,
-      },
-      countTokens: () => Effect.succeed(0),
-      embed: () =>
-        Effect.succeed({ vector: new Float32Array(384), dims: 384, dtype: "fp32" as const }),
-      batch: (texts: readonly string[]) =>
-        Effect.succeed(
-          texts.map(() => ({
-            vector: new Float32Array(384),
-            dims: 384,
-            dtype: "fp32" as const,
-          })),
-        ),
-    }),
 })
 
 /** Empty-vector Sparse embedder used when a test does not need real inference. */
 export const defaultSparseEmbedderLayer = Layer.succeed(SparseEmbedder, {
-  contract: TEST_SPARSE_CONTRACT,
+  contract: SPARSE_CONTRACT,
   limits: {
-    model: TEST_SPARSE_CONTRACT.model,
-    hardTokenLimit: 512,
+    model: SPARSE_CONTRACT.model,
     maxInputTokens: 512,
   },
   countTokens: () => Effect.succeed(0),
   batch: (texts: readonly string[]) => Effect.succeed(texts.map(() => ({ terms: [] as const }))),
-  createForDevice: () =>
-    Effect.succeed({
-      limits: {
-        model: TEST_SPARSE_CONTRACT.model,
-        hardTokenLimit: 512,
-        maxInputTokens: 512,
-      },
-      countTokens: () => Effect.succeed(0),
-      batch: (texts: readonly string[]) =>
-        Effect.succeed(texts.map(() => ({ terms: [] as const }))),
-    }),
   getDevice: Effect.succeed(undefined),
   loadIdf: Effect.succeed([]),
-  tokenizeQuery: () => Effect.succeed({ tokenIds: [], contract: TEST_SPARSE_CONTRACT }),
-})
-
-const defaultDeviceDetectionLayer = Layer.succeed(DeviceDetection, {
-  detectAll: () => Effect.succeed(["cpu"] as const),
+  tokenizeQuery: () => Effect.succeed({ tokenIds: [], contract: SPARSE_CONTRACT }),
 })
 
 const defaultClipboardLayer = Layer.succeed(Clipboard, {
@@ -173,7 +131,6 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     projectRegistryLayer,
     projectSearchLayer,
     displayLayer,
-    deviceDetectionLayer,
     cleanStore,
     embeddingCache = ":memory:",
     indexSeed,
@@ -193,7 +150,6 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
   const servicesLayer = Layer.mergeAll(
     NodePath.layer,
     selectedConfigStore,
-    ModelRegistryLive,
     scannerLayer ?? defaultScannerLayer,
     embedderLayer ?? defaultEmbedderLayer,
     sparseEmbedderLayer ?? defaultSparseEmbedderLayer,
@@ -210,7 +166,6 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     queryAliasStoreLayer ?? QueryAliasStoreLive,
     ContentExtractorLive,
     identifierExtractorLayer ?? IdentifierExtractorLive,
-    deviceDetectionLayer ?? defaultDeviceDetectionLayer,
     configuredChunker,
   )
 
@@ -248,8 +203,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
                 bm25Index: indexSeed.bm25Index,
                 files: indexSeed.files ?? [],
                 ...TEST_INDEX_CONTRACT,
-                dims: indexSeed.dims ?? 384,
-                dtype: indexSeed.dtype ?? "fp32",
+                dims: indexSeed.dims ?? 320,
                 sparseIdf: [],
                 diagnostics: [],
               })

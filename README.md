@@ -23,7 +23,7 @@ After `npm install --global @lucas-bur/pix`, the command is just `pix`, as in th
 `pix index` creates the project settings on first use. Pix keeps its generated data out of Git
 with `.pix/.gitignore`. Run `pix config` to choose another embedding model or enable reranking.
 
-New projects run both embedding models on llama.cpp. Pix starts and stops the servers itself. It uses
+Both embedding models run on llama.cpp. Pix starts and stops the servers itself. It uses
 `llama-server` on PATH or downloads the official build for Linux, macOS on Apple silicon, or Windows,
 including CUDA libraries for NVIDIA GPUs on Linux. See the
 [local model presets and manual server commands](./docs/llama-cpp.md#use-a-local-llama-server).
@@ -45,10 +45,6 @@ checkout has. The file contains hashes, vectors, and line numbers, no source tex
 In a linked Git worktree, pix uses the settings and the index of the main checkout as a starting point and
 stores only the chunks that differ. The shared part is in the `pix` folder of the Git directory. The first query
 in a new worktree therefore takes seconds, even without a separate `pix index`.
-Projects from before this default keep the models in their `.pix/config.json`. To switch one, run
-`pix config --backend llama.cpp --model f2llm-v2-80m --sparse llama.cpp` and `pix index`. On machines
-without a llama.cpp build, such as Intel Macs, `pix config --backend onnx --sparse onnx` runs both models
-inside pix.
 Later indexing and queries are local; Sparse query weighting is persisted in `.pix/index.db` and does
 not run the document transformer.
 
@@ -56,8 +52,8 @@ not run the document transformer.
 
 | Command                       | Description                                                                                                                                                                                            | JSON flag |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| `pix init [--model MODEL]`    | Create `.pix/config.json` and a local `.gitignore`; optionally select the model without prompting                                                                                                      | `--json`  |
-| `pix config`                  | Open the project settings for Dense backend, model preset, Sparse runtime, and optional reranking after fusion                                                                                         | `--json`  |
+| `pix init`                    | Create `.pix/config.json` and a local `.gitignore` with the default settings                                                                                                                           | `--json`  |
+| `pix config`                  | Open the project settings for the Dense model and optional reranking after fusion                                                                                                                      | `--json`  |
 | `pix config show`             | Show the project settings read by the CLI and MCP                                                                                                                                                      | `--json`  |
 | `pix index`                   | Scan, chunk, embed, and store project files                                                                                                                                                            | `--json`  |
 | `pix query "<text>" [flags]`  | Five-channel evidence-routed search with DBSF compatibility fusion (`--alias`, `--top`, `--context-lines`, `--ignore-path`, `--only-path`, `--max-characters`, `--no-group`, `--no-content`, `--root`) | `--json`  |
@@ -121,10 +117,10 @@ Like Git, pix does not follow symbolic links. Use `--root` to search a directory
 Files above 1 MiB stay out as well, because they are mostly generated data. Change `maxFileBytes` in
 `.pix/config.json` to index them.
 Repeat `pix index --ignore-path PATTERN` to add multiple one-shot indexing exclusions.
-Repeat `--skip-extension EXTENSION`, `pix bench --device DEVICE`, `--batch-size COUNT`, or
-`--sparse-batch-size COUNT` for list-valued options.
-Use `pix bench --profile PROFILE --apply` to persist the recommendation for the selected benchmark
-profile.
+Repeat `pix index --skip-extension EXTENSION` to leave out file types.
+`pix bench` measures how many chunks per second this machine embeds with different batch sizes, and
+`pix bench --apply` saves the fastest ones. Repeat `--batch-size COUNT` or `--sparse-batch-size COUNT` to choose the
+sizes.
 `pix query` returns each file once. A result is the best chunk of the file, followed by the line ranges of up
 to three further matches (`config.yaml:139-167, also 12-30`), and `--top` counts files. JSON and MCP list the
 ranges in `otherRanges`. Use `--no-group` to rank chunks individually, for example to get the text of several
@@ -243,7 +239,7 @@ pix follows hexagonal architecture (ports and adapters) with three layers:
 
 - **Domain** (`src/domain/`) — Pure types, entities, port declarations
 - **Application** (`src/application/`) — Use cases orchestrating business logic
-- **Infrastructure** (`src/services/`) — Concrete adapters (filesystem, llama.cpp and ONNX models, gitignore-based scanning)
+- **Infrastructure** (`src/services/`) — Concrete adapters (filesystem, llama.cpp models, gitignore-based scanning)
 
 For details on local Dense inference, see the [llama.cpp setup](./docs/llama-cpp.md#use-a-local-llama-server).
 

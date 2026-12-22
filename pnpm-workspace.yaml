@@ -12,9 +12,6 @@ allowBuilds:
   "@tree-sitter-grammars/tree-sitter-kotlin": true
   fallow: true
   msgpackr-extract: true
-  onnxruntime-node: true
-  protobufjs: true
-  sharp: true
   tree-sitter: true
   tree-sitter-java: true
   tree-sitter-javascript: true

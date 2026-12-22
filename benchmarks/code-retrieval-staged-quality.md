@@ -96,22 +96,9 @@ Effect HTTP. LateOn can implement the same port through ONNX and MaxSim.
 
 ## Reproduce
 
-The benchmark reads the current Pix ONNX cache and the portable
-`.pix/llama-b13559/llama-server.exe`. Use the artifacts in the
-[Dense research note](code-retrieval-dense-research.md) and put the LateOn
-`model_int8.onnx`, `onnx_config.json`, `config.json`, `tokenizer.json` and
-`tokenizer_config.json` from the revision above in `.pix/lateon-code-edge/`.
-
-```powershell
-$env:PIX_RUN_STAGED_QUALITY = '1'
-$env:PIX_STAGED_REPOS = 'fd,fastapi,t3code'
-vp test --config benchmarks/vite.config.ts --run benchmarks/tests/staged-quality.test.ts
-vp test --config benchmarks/vite.config.ts --run benchmarks/tests/lateon-reranking.test.ts
-```
-
-By default, the raw measurements go to `.pix/staged-dense-quality.json`
-and `.pix/staged-lateon-quality.json`. The latter reads the frozen candidate
-lists from the former.
+Both benchmark scripts were removed together with ONNX Runtime ([ADR 0031](../docs/adr/0031-llama-cpp-only.md)).
+The results above come from `benchmarks/tests/staged-quality.test.ts` and `benchmarks/tests/lateon-reranking.test.ts`
+in the Git history.
 
 SHA-256 of tested model artifacts:
 

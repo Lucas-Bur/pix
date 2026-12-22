@@ -9,11 +9,12 @@ import {
   makeEmbedding,
   makeStoredChunk,
 } from "../../tests/test-utils/fixtures.js"
-import { TEST_INDEX_CONTRACT, TEST_SPARSE_CONTRACT } from "../../tests/test-utils/fixtures.js"
+import { TEST_INDEX_CONTRACT } from "../../tests/test-utils/fixtures.js"
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { GetStatus } from "../application/get-status.js"
 import { IndexStore } from "../domain/ports.js"
+import { SPARSE_CONTRACT } from "../domain/sparse.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
 import { rrfFuse } from "../lib/retrieval/rrf.js"
 import { ConfigStoreLive } from "./config-store.js"
@@ -276,9 +277,7 @@ it.effect("IndexStore.searchDense uses the ordinal as deterministic tie-breaker"
 it.effect("IndexStore.searchDense rejects a query with the wrong dimensions", () =>
   Effect.gen(function* () {
     const store = yield* storeFixture([makeChunk()], [makeEmbedding()])
-    const result = yield* Effect.result(
-      store.searchDense({ vector: new Float32Array(3), dims: 3, dtype: "fp32" }),
-    )
+    const result = yield* Effect.result(store.searchDense({ vector: new Float32Array(3), dims: 3 }))
     expect(result._tag).toBe("Failure")
   }).pipe(Effect.provide(indexStoreLayer()), Effect.scoped),
 )
@@ -304,7 +303,7 @@ it.effect("IndexStore.searchSparse executes exact IDF-weighted inner product in 
 
     const results = yield* store.searchSparse({
       tokenIds: [7],
-      contract: TEST_SPARSE_CONTRACT,
+      contract: SPARSE_CONTRACT,
     })
     expect(results).toEqual([
       { chunkIndex: 0, score: 6 },
@@ -332,8 +331,8 @@ it.effect("IndexStore.persistIndex replaces sparse postings without stale terms"
     yield* persist(7)
     yield* persist(8)
 
-    expect(yield* store.searchSparse({ tokenIds: [7], contract: TEST_SPARSE_CONTRACT })).toEqual([])
-    expect(yield* store.searchSparse({ tokenIds: [8], contract: TEST_SPARSE_CONTRACT })).toEqual([
+    expect(yield* store.searchSparse({ tokenIds: [7], contract: SPARSE_CONTRACT })).toEqual([])
+    expect(yield* store.searchSparse({ tokenIds: [8], contract: SPARSE_CONTRACT })).toEqual([
       { chunkIndex: 0, score: 1 },
     ])
   }).pipe(Effect.provide(indexStoreLayer()), Effect.scoped),
@@ -345,7 +344,7 @@ it.effect("IndexStore.searchSparse rejects a mismatched query contract", () =>
     const result = yield* Effect.result(
       store.searchSparse({
         tokenIds: [7],
-        contract: { ...TEST_SPARSE_CONTRACT, idfRevision: "different" },
+        contract: { ...SPARSE_CONTRACT, idfRevision: "different" },
       }),
     )
     expect(result._tag).toBe("Failure")

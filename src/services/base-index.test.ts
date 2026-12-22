@@ -20,12 +20,12 @@ import {
   makeEmbedding,
   makeStoredChunk,
   TEST_INDEX_CONTRACT,
-  TEST_SPARSE_CONTRACT,
 } from "../../tests/test-utils/fixtures.js"
-import { ONNX_CONFIG, type Config } from "../domain/config.js"
+import { DEFAULT_CONFIG, type Config } from "../domain/config.js"
 import type { IndexDiagnostic } from "../domain/diagnostics.js"
 import type { IndexContract } from "../domain/index-data.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
+import { SPARSE_CONTRACT } from "../domain/sparse.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
 import { sqliteIndexStoreLayer } from "./sqlite-index-store.js"
 import { sqliteIndexDatabaseLayer } from "./sqlite-index-store/client.js"
@@ -62,7 +62,7 @@ const makeRepository = (gitDirectory = "main/.git") => {
 const inCheckout = <A, E>(
   directory: string,
   use: (store: IndexStore["Service"]) => Effect.Effect<A, E>,
-  config = ONNX_CONFIG,
+  config = DEFAULT_CONFIG,
 ) =>
   Effect.flatMap(IndexStore, use).pipe(
     Effect.provide(
@@ -84,7 +84,7 @@ const indexFiles = (
   directory: string,
   files: Record<string, string>,
   contract: IndexContract = TEST_INDEX_CONTRACT,
-  config = ONNX_CONFIG,
+  config = DEFAULT_CONFIG,
   diagnostics: readonly IndexDiagnostic[] = [],
 ) =>
   inCheckout(
@@ -137,7 +137,7 @@ const observe = (directory: string) =>
         dense: yield* store.searchDense(query),
         sparse: yield* store.searchSparse({
           tokenIds: [3, 4, 5, 49, 9999],
-          contract: TEST_SPARSE_CONTRACT,
+          contract: SPARSE_CONTRACT,
         }),
       }
     }),
@@ -249,7 +249,7 @@ it.effect("a worktree moves to the new base when its own is lost or from an olde
 it.effect("a worktree checks files itself that the main checkout skipped as secrets", () =>
   Effect.gen(function* () {
     const repository = makeRepository()
-    yield* indexFiles(repository.main, manyFiles, TEST_INDEX_CONTRACT, ONNX_CONFIG, [
+    yield* indexFiles(repository.main, manyFiles, TEST_INDEX_CONTRACT, DEFAULT_CONFIG, [
       { kind: "skipped-secret", file: "src/00.ts", message: "secret", startLine: 1 },
     ])
     const start = yield* indexFiles(repository.addWorktree("w"), manyFiles)
@@ -274,14 +274,14 @@ it.effect("an index with other settings or quantized search does not use the bas
     const repository = makeRepository()
     yield* indexFiles(repository.main, manyFiles)
     const quantized: Config = {
-      ...ONNX_CONFIG,
-      vectorSearch: { ...ONNX_CONFIG.vectorSearch, mode: "turboquant" },
+      ...DEFAULT_CONFIG,
+      vectorSearch: { ...DEFAULT_CONFIG.vectorSearch, mode: "turboquant" },
     }
-    const otherSparse = { ...TEST_SPARSE_CONTRACT, modelRevision: "other" }
+    const otherSparse = { ...SPARSE_CONTRACT, modelRevision: "other" }
     for (const [name, change, config] of [
-      ["model", { model: "other" }, ONNX_CONFIG],
-      ["tokens", { chunkTokens: 256 }, ONNX_CONFIG],
-      ["sparse", { sparseContract: otherSparse }, ONNX_CONFIG],
+      ["model", { model: "other" }, DEFAULT_CONFIG],
+      ["tokens", { chunkTokens: 256 }, DEFAULT_CONFIG],
+      ["sparse", { sparseContract: otherSparse }, DEFAULT_CONFIG],
       ["quantized", {}, quantized],
     ] as const) {
       const worktree = repository.addWorktree(name)

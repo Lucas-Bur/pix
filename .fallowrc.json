@@ -1,13 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/refs/heads/main/schema.json",
   "production": false,
-  "entry": [
-    "src/index.ts",
-    "benchmarks/code-embedding.mjs",
-    "benchmarks/tests/**/*.test.ts",
-    "tests/scripts/bench-startup.mjs",
-    "tests/scripts/check-dtype-output.mjs"
-  ],
+  "entry": ["src/index.ts", "benchmarks/tests/**/*.test.ts", "tests/scripts/bench-startup.mjs"],
   "boundaries": {
     "zones": [
       { "name": "tests", "patterns": ["tests/**", "src/**/*.test.ts"] },
@@ -16,7 +10,6 @@
       {
         "name": "lib-core",
         "patterns": [
-          "src/lib/bench/**",
           "src/lib/config/**",
           "src/lib/deep-merge.ts",
           "src/lib/parsing/**",
@@ -27,7 +20,6 @@
       },
       { "name": "lib-errors", "patterns": ["src/lib/errors/**"] },
       { "name": "lib-formatting", "patterns": ["src/lib/formatting/**"] },
-      { "name": "lib-embedder", "patterns": ["src/lib/embedder/**"] },
       { "name": "display", "patterns": ["src/display/**"] },
       { "name": "services", "patterns": ["src/services/**"] },
       { "name": "application", "patterns": ["src/application/**"] },
@@ -42,7 +34,6 @@
           "lib-core",
           "lib-errors",
           "lib-formatting",
-          "lib-embedder",
           "display",
           "services",
           "application",
@@ -58,7 +49,6 @@
           "lib-core",
           "lib-errors",
           "lib-formatting",
-          "lib-embedder",
           "display",
           "services",
           "application",
@@ -70,12 +60,11 @@
       { "from": "lib-core", "allow": ["domain"] },
       { "from": "lib-errors", "allow": ["domain", "lib-core"] },
       { "from": "lib-formatting", "allow": ["domain", "lib-core", "lib-errors"] },
-      { "from": "lib-embedder", "allow": ["domain", "lib-core"] },
       { "from": "display", "allow": ["domain", "lib-errors"] },
-      { "from": "services", "allow": ["domain", "lib-core", "lib-errors", "lib-embedder"] },
+      { "from": "services", "allow": ["domain", "lib-core", "lib-errors"] },
       {
         "from": "application",
-        "allow": ["domain", "lib-core", "lib-errors", "lib-formatting", "lib-embedder"]
+        "allow": ["domain", "lib-core", "lib-errors", "lib-formatting"]
       },
       {
         "from": "layers",
@@ -84,7 +73,6 @@
           "lib-core",
           "lib-errors",
           "lib-formatting",
-          "lib-embedder",
           "display",
           "services",
           "application"

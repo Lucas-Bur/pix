@@ -91,15 +91,15 @@ const coordinate = (fold: string, repository = "fd"): BenchmarkMatrixCoordinate 
 })
 
 describe("benchmark matrix", () => {
-  it("expands the checked-in full manifest to all 12,960 expected coordinates", () => {
+  it("expands the checked-in full manifest to all 17,280 expected coordinates", () => {
     const manifestInput: unknown = JSON.parse(
       readFileSync(new URL("../matrix/full.json", import.meta.url), "utf8"),
     )
     const manifest = Schema.decodeUnknownSync(BenchmarkMatrixManifestSchema)(manifestInput)
     const plan = expandBenchmarkMatrixManifest(manifest)
 
-    expect(plan.coordinates).toHaveLength(12_960)
-    expect(benchmarkMatrixInvocations(manifest)).toHaveLength(30)
+    expect(plan.coordinates).toHaveLength(17_280)
+    expect(benchmarkMatrixInvocations(manifest)).toHaveLength(40)
     expect(new Set(plan.coordinates.map((entry) => entry.optimizationProfile))).toEqual(
       new Set([
         "search-priority",

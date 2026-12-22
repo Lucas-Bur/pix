@@ -11,7 +11,6 @@ import {
   makeConfigJson,
   TEST_CONFIG_JSON,
   TEST_INDEX_CONTRACT,
-  TEST_SPARSE_CONTRACT,
 } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import {
@@ -24,6 +23,7 @@ import type { ChannelDevice } from "../domain/device.js"
 import { StoreError } from "../domain/errors.js"
 import type { IndexContract } from "../domain/index-data.js"
 import { ConfigStore, Embedder, IndexStore, SparseEmbedder } from "../domain/ports.js"
+import { SPARSE_CONTRACT } from "../domain/sparse.js"
 import { ScannerLive } from "../services/scanner.js"
 import { SqliteIndexStoreBase } from "../services/sqlite-index-store.js"
 import { IndexProject } from "./index-project.js"
@@ -91,12 +91,11 @@ const lazySparseEmbedder = (device: ChannelDevice) =>
     Effect.gen(function* () {
       const active = yield* Ref.make<ChannelDevice | undefined>(undefined)
       const limits = {
-        model: TEST_SPARSE_CONTRACT.model,
-        hardTokenLimit: 512,
+        model: SPARSE_CONTRACT.model,
         maxInputTokens: 512,
       }
       return {
-        contract: TEST_SPARSE_CONTRACT,
+        contract: SPARSE_CONTRACT,
         limits,
         countTokens: () => Effect.succeed(0),
         batch: (texts: readonly string[]) =>
@@ -105,9 +104,8 @@ const lazySparseEmbedder = (device: ChannelDevice) =>
             texts.map(() => ({ terms: [] })),
           ),
         getDevice: Ref.get(active),
-        createForDevice: () => Effect.die("unexpected benchmark"),
         loadIdf: Effect.succeed([]),
-        tokenizeQuery: () => Effect.succeed({ tokenIds: [], contract: TEST_SPARSE_CONTRACT }),
+        tokenizeQuery: () => Effect.succeed({ tokenIds: [], contract: SPARSE_CONTRACT }),
       }
     }),
   )
@@ -151,9 +149,9 @@ it.effect("IndexProject.index keeps each channel within its own batch limit", ()
     Embedder,
     Effect.map(Embedder, (embedder) => ({
       ...embedder,
-      batch: (texts: readonly string[], batchSize?: number) => {
+      batch: (texts: readonly string[]) => {
         sizes.dense.push(texts.length)
-        return embedder.batch(texts, batchSize)
+        return embedder.batch(texts)
       },
     })),
   ).pipe(Layer.provide(defaultEmbedderLayer))
@@ -509,9 +507,8 @@ const recordingEmbedders = (failAfter = Number.POSITIVE_INFINITY) => {
             dense.push(...texts)
             return Effect.succeed(
               texts.map((text) => ({
-                vector: new Float32Array(384).fill(text.length / 7),
-                dims: 384,
-                dtype: "fp32" as const,
+                vector: new Float32Array(320).fill(text.length / 7),
+                dims: 320,
               })),
             )
           }),

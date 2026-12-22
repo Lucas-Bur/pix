@@ -1,13 +1,13 @@
 import { Context, Effect, Layer } from "effect"
 
 import { denseModelIdentity } from "../domain/config.js"
-import type { DtypeMismatchError, VectorDecodeError } from "../domain/dtype.js"
 import {
   ModelMismatchError,
   NoIndexError,
   type AllConfigErrors,
   type AllEmbedderErrors,
   type AllStoreErrors,
+  type VectorDecodeError,
 } from "../domain/errors.js"
 import { ConfigStore, Embedder, IndexStore, Reranker, SparseEmbedder } from "../domain/ports.js"
 import type { ChunkMetadata, SearchOptions, SearchResponse } from "../domain/ports.js"
@@ -20,7 +20,7 @@ import {
   type ChannelRankings,
 } from "../domain/retrieval.js"
 import { buildChunkValidationErrors } from "../lib/config/validation.js"
-import { checkDenseSettings } from "../lib/embedder/resolve.js"
+import { checkDenseSettings } from "../lib/dense-settings.js"
 import { pathMatcher } from "../lib/path-filter.js"
 import { rankBm25 } from "../lib/retrieval/bm25.js"
 import { rankCamelCase } from "../lib/retrieval/camelcase.js"
@@ -130,7 +130,6 @@ export class QueryProject extends Context.Service<
       | AllEmbedderErrors
       | AllStoreErrors
       | NoIndexError
-      | DtypeMismatchError
       | VectorDecodeError
       | ModelMismatchError
     >
@@ -175,7 +174,6 @@ const make = Effect.gen(function* () {
     | AllEmbedderErrors
     | AllStoreErrors
     | NoIndexError
-    | DtypeMismatchError
     | VectorDecodeError
     | ModelMismatchError
   > =>

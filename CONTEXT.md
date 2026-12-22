@@ -27,20 +27,18 @@ Raw data loaded from the index and passed to scorers at query time. Contains chu
 
 Runtime configuration stored in `.pix/config.json`. `pix init` also writes `.pix/.gitignore` with `*`,
 so all pix-owned state ignores itself without requiring a root `.gitignore` entry. Contains Dense and Sparse model contracts, devices,
-input batch sizes, Dense dtype, optional token-aware chunk parameters (`chunkTokens`, parserless
+input batch sizes, optional token-aware chunk parameters (`chunkTokens`, parserless
 `overlapLines`, concurrency), ignored paths, and skip extensions.
-Structurally healed on read: missing fields are filled via deep-merge, from `ONNX_CONFIG` when the file has an `embedder` section and from `DEFAULT_CONFIG` (llama.cpp) otherwise. Coupled rules (model exists in registry, dtype supported by model) are validated against `ModelRegistry`. Unsupported dtypes are auto-healed to the model's `defaultDtype`; unknown models produce `ConfigHealError`.
+Missing fields are filled on read: the server settings of a preset model from `LLAMA_EMBEDDING_PRESETS`, everything else from `DEFAULT_CONFIG`. A field with a wrong type, or another model without its server settings, fails with `ConfigValidationError`. Reading never writes the file.
 
 ### Embedder
 
-Component that turns text into vectors. New projects use F2LLM v2 80M (320 dims) on a pix-owned llama-server. ONNX Runtime with `Xenova/all-MiniLM-L6-v2` (384 dims, configurable dtype) remains for projects that name an ONNX model.
-Model files live in the model directory. Batch size default: 4 on llama.cpp, 16 on ONNX. Produces `Embedding` values with `dtype` field matching the configured quantization.
+Component that turns text into vectors. It is an HTTP client of a llama-server that pix owns or the user runs. Default model: F2LLM v2 80M (320 dims, batch size 4). See ADR-0031.
 
-An optional `embedder.llamaServer` config selects the system llama-server through the same Dense port.
-The server provides pooled vectors and token counts. The deployment config supplies the GGUF
+The server provides pooled vectors and token counts. `embedder.llamaServer` supplies the GGUF
 artifact identity, dimensions, and token limit.
 
-`pix config setup` writes project settings for Dense selection, the Sparse runtime, and the optional rank-pooling
+`pix config setup` writes project settings for the Dense model and the optional rank-pooling
 reranker. The CLI and MCP share this project ConfigStore. A running MCP process binds its Dense
 embedder at startup and reads reranking settings on each query through the same query use case.
 
@@ -83,60 +81,23 @@ reads Git's files without the git executable. Not used with `vectorSearch.mode: 
 
 ### Sparse Embedder
 
-The learned lexical-semantic encoder is required. `SPARSE_MODEL_REGISTRY` names the runtime of each
-pinned document model. The ONNX runtime uses the OpenSearch v3 Distill export. Its documents produce variable `(token_id, weight)` vectors through attended max pooling and
-`log1p(log1p(relu(value)))`. Queries run only the paired tokenizer; SQLite applies the persisted static
-IDF table. Model artifacts live in the model directory. Its document batch size is 2 because logits scale
-with batch size × sequence length × the 30,522-token vocabulary. See ADR-0020.
-
-New projects use OpenSearch v2 Mini on llama.cpp (`pix config --sparse llama.cpp`). Pix downloads its safetensors
-checkpoint, folds the prediction head into one more BERT layer (`src/lib/sparse/masked-lm-gguf.ts`), and
+The learned lexical-semantic encoder is required. Documents run through OpenSearch v2 Mini on llama.cpp. Pix downloads
+its safetensors checkpoint, folds the prediction head into one more BERT layer (`src/lib/sparse/masked-lm-gguf.ts`), and
 serves the GGUF from an unmodified llama-server. The adapter weighs only the tokens that occur in the
-chunk with `log1p(relu(value))`. Tokenizer and IDF table are the same for both models. See ADR-0024.
-
-### ModelRegistry
-
-Port (`Context.Service` in `src/domain/ports.ts`) for querying embedding model metadata: dimensions, supported dtypes, default dtype, hard input limit, maximum accepted input, and description. `ModelRegistryLive` in `src/services/models.ts` wraps the static `MODEL_REGISTRY` record from `src/domain/models.ts`; test layers can inject a restricted fake registry to exercise coupled-validation edge cases. Two methods: `get(id) → Option<ModelInfo>` and `list() → readonly string[]`. Follows the "two adapters = real seam" principle (live + test).
-
-### ModelInfo
-
-Metadata for a registered embedding model: `id` (HuggingFace ID), `dims`, `dtypes` (supported quantizations), `defaultDtype` (used when healing an unsupported dtype), `hardTokenLimit`, `maxInputTokens` (must not exceed the hard limit), and `description`. Dense entries live in `MODEL_REGISTRY`; pinned learned Sparse document limits live in `SPARSE_MODEL_REGISTRY`, both in `src/domain/models.ts`.
-
-### DeviceDetection
-
-Port (`Context.Service` in `src/domain/ports.ts`) used by the hardware benchmark. `detectAll(model, dtype) → readonly DeviceType[]` tests each device independently. Production adapters load models through `loadFirstAvailableDevice` in `src/services/device-detect.ts`, which tries `cuda → dml → coreml → webgpu → wasm → cpu` for `auto` and loads the model once on the first working device. An explicit Dense device falls back to the CPU; an explicit Sparse device fails. The benchmark probes Sparse devices through `SparseEmbedder.createForDevice()` because Sparse loads a masked-language model.
+chunk with `log1p(relu(value))`. Queries run only the tokenizer, with `@huggingface/tokenizers` inside pix. SQLite
+applies the persisted static IDF table. `tokenizer.json` and `idf.json` are pinned by SHA-256 in the model directory.
+llama-server cannot tokenize for this model, because its GGUF carries a placeholder vocabulary. `SPARSE_CONTRACT`
+in `src/domain/sparse.ts` names everything that the stored vectors depend on. See ADR-0020, ADR-0024, and ADR-0031.
 
 ### Channel Device
 
-Device that computed the embeddings of one channel, plus the preferred devices that failed before it and why. `Embedder.getDevice` and `SparseEmbedder.getDevice` report it once the model is loaded. `pix index` stores both in `index_meta.devices`, so `pix status` can show them without loading a model. A refresh that reuses every vector keeps the stored value. Devices that do not exist on the platform are not reported as fallbacks. On Linux the reason for a CUDA failure names the libraries that `ldd` cannot resolve, because onnxruntime prints them only to native stderr. Managed llama.cpp servers report the backend from their startup log; external servers report `external`.
+Device that computed the embeddings of one channel, plus the preferred devices that failed before it and why. `Embedder.getDevice` and `SparseEmbedder.getDevice` report it once the model is loaded. `pix index` stores both in `index_meta.devices`, so `pix status` can show them without loading a model. A refresh that reuses every vector keeps the stored value. Managed llama.cpp servers report the backend from their startup log; external servers report `external`.
 
 ### Hardware Benchmark
 
-`pix bench` measures cold-start and warm throughput for Dense and learned Sparse embedding separately. Dense
-defaults to the detected working devices and batch sizes `1,4,8,16,32,64,96,128`; Sparse probes the same
-device priority with safer batch sizes `1,2,4,8`. Repeat `--device DEVICE` to restrict both channels to
-specific devices. `--apply` writes both channel recommendations to `.pix/config.json`.
-
-### Config Healing
-
-Two-tier process that runs on every `ConfigStore.readConfig()` call:
-
-1. **Structural heal**: deep-merge user config onto `ONNX_CONFIG` if it has an `embedder` section, else onto `DEFAULT_CONFIG`, then schema-decode. Missing fields are filled from defaults; bad types (`chunkTokens: "two thousand"`) still fail with `ConfigValidationError`. Omitted `chunkTokens` means the active model limits determine chunk size.
-2. **Coupled validation**: check `embedder.model` exists in `ModelRegistry` and `embedder.dtype` is in the model's `dtypes`. Unsupported dtype → auto-healed to `defaultDtype` (conflict recorded but not blocking). Unknown model → `ConfigHealError` (unhealable, blocks).
-
-`pix config heal` is the explicit command: returns a `HealPlan`, prompts for each conflict (human mode), writes the resolved config. `--json` mode: auto-applies defaults for healed conflicts, fails with `ConfigHealError` for unhealed conflicts (agent edits config and retries). Only `pix config heal` writes config; other commands call `ConfigStore.readConfig` and heal in memory.
-
-### HealConflict
-
-A field-level conflict found during coupled validation. Shape: `{ field, currentValue, validOptions, reason, healed, healedValue? }`. `healed: true` means auto-resolved with `defaultDtype`; `healed: false` means unhealable (unknown model) — requires human/agent input.
-
-### HealPlan
-
-Result of `ConfigStore.healConfig()`: `{ config, conflicts }`. The `config` has all auto-fixable issues resolved; `conflicts` lists all issues found (both healed and unhealed). The `pix config heal` command uses this to prompt and write.
-
-### ConfigHealError
-
-`Data.TaggedError` raised when config has unhealable coupled conflicts (unknown model). Contains `conflicts` array with `field`, `currentValue`, `validOptions`, `reason` per conflict. Distinct from `ConfigValidationError` (schema decode failure) — config passed schema but failed business rules.
+`pix bench` measures the throughput of Dense and learned Sparse embedding per batch size, with chunks of the project
+after a warmup. Dense defaults to the batch sizes `1,4,8,16`; Sparse to `1,2,4,8`. The one with the
+most chunks per second is the recommendation. `--apply` writes both to `.pix/config.json`.
 
 ### InteractiveError
 
@@ -404,7 +365,7 @@ Used as quality gate: `fallow --format json` after type-checking and tests.
 
 ### Adapter Test
 
-Tests a single adapter (`src/services/*.ts`) with its real implementation against MemoryFileSystem. Only mocks dependencies that literally cannot run in CI (e.g. ONNX embedder). Asserts on domain types, not mock side-effects.
+Tests a single adapter (`src/services/*.ts`) with its real implementation against MemoryFileSystem. Only mocks dependencies that literally cannot run in CI (e.g. a llama-server). Asserts on domain types, not mock side-effects.
 
 ### Use Case Test
 
@@ -428,7 +389,7 @@ Methods:
 | `updateInteractive(payload)` | Update text & optionally advance progress bar                               | see below           | no-op          |
 | `json(data)`                 | Structured agent output                                                     | no-op               | `stdout.write` |
 
-**`d.select(message, options, defaultValue?)`**: Interactive selection prompt. Returns the chosen value. In `ClackDisplay`, renders via `clack.select` with `initialValue`. In `JsonDisplay`, returns `defaultValue` silently if provided; throws `InteractiveError` if not (agent must edit config and retry). In `SilentDisplay`, records `DisplayEntry.select` and returns `selectValue` (test override), `defaultValue`, or throws `InteractiveError`. Used by `pix config heal` for conflict resolution.
+**`d.select(message, options, defaultValue?)`**: Interactive selection prompt. Returns the chosen value. In `ClackDisplay`, renders via `clack.select` with `initialValue`. In `JsonDisplay`, returns `defaultValue` silently if provided; throws `InteractiveError` if not (agent must edit config and retry). In `SilentDisplay`, records `DisplayEntry.select` and returns `selectValue` (test override), `defaultValue`, or throws `InteractiveError`.
 
 **`d.updateInteractive(payload)` payloads** (discriminated union, exclusive keys via `never`):
 
@@ -476,7 +437,7 @@ Factory in `tests/test-utils/testLayer.ts` that builds the full application laye
 
 ### Embedder Mocking Policy
 
-The ONNX Embedder is the **only** adapter permitted to be real in its Adapter test (`embedder.test.ts`) — all other test categories (Use Case, Command, other Adapter tests) must mock it via `defaultEmbedderLayer` (zero-vectors). Rationale: model correctness is tested once in isolation; speed and determinism matter everywhere else.
+Tests never run a model. Use Case and Command tests use `defaultEmbedderLayer` (zero-vectors), Adapter tests replace the llama-server or its HTTP responses. The retrieval benchmarks run the real models.
 
 ### Agent-ready
 
@@ -511,19 +472,19 @@ A `Context.Service` interface in `src/domain/ports.ts` declaring what the applic
 
 ### Adapter
 
-A concrete implementation of a port, living in `src/services/`. Each adapter is an `Effect.Layer`. Example: `OnnxEmbedderLive` provides `Embedder`; `IndexStoreLive` provides `IndexStore`.
+A concrete implementation of a port, living in `src/services/`. Each adapter is an `Effect.Layer`. Example: `SparseEmbedderLive` provides `SparseEmbedder`; `IndexStoreLive` provides `IndexStore`.
 
 ### Domain Layer (`src/domain/`)
 
-Domain models and contracts — no infrastructure I/O. Entities (`Config`, `Chunk`), value objects (`Embedding` with `dtype: EmbeddingDtype`), typed errors (`ConfigError`), and `Context.Service` port declarations use lightweight Effect primitives where needed.
+Domain models and contracts — no infrastructure I/O. Entities (`Config`, `Chunk`), value objects (`Embedding`), typed errors (`ConfigError`), and `Context.Service` port declarations use lightweight Effect primitives where needed.
 
 ### Application Layer (`src/application/`)
 
-Use cases as `Context.Service` classes. Orchestration only — declares port dependencies via `yield*`, never touches files or ONNX directly. Examples: `InitProject`, `IndexProject`, `QueryProject`, `GetStatus`.
+Use cases as `Context.Service` classes. Orchestration only — declares port dependencies via `yield*`, never touches files or models directly. Examples: `InitProject`, `IndexProject`, `QueryProject`, `GetStatus`.
 
 ### Infrastructure Layer (`src/services/`)
 
-Concrete adapters implementing domain ports. Reads/writes files, runs ONNX models, shells out. Each provides an `Effect.Layer` for its port tag.
+Concrete adapters implementing domain ports. Reads/writes files, starts llama-server, shells out. Each provides an `Effect.Layer` for its port tag.
 
 ### Use Case
 
@@ -535,16 +496,15 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 
 ### CLI Commands
 
-- `pix init` — Create `.pix/config.json` and the self-ignoring `.pix/.gitignore`. Prompts for model selection unless `--model MODEL` selects a registered model explicitly.
+- `pix init` — Create `.pix/config.json` and the self-ignoring `.pix/.gitignore` with the default settings.
 - `pix index` — Incrementally refresh the index. Unchanged files reuse chunk metadata, vectors, BM25 terms, and identifier postings; changed chunks use the embedding cache before inference. Repeat `--ignore-path PATTERN` and `--skip-extension EXTENSION` for one-shot exclusions. `--only-path PATTERN` (`--include`) refreshes only matching files and keeps the others as indexed.
-- `pix query ["<text>"] [--alias NAME] [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model/dtype changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection.
+- `pix query ["<text>"] [--alias NAME] [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
 - `pix project list|name` — List indexed projects, or name the current one for `--project` and `--root`. `pix project query` is internal, see Search Across Projects
 - `pix status` — Show index statistics and diagnostics. Like `pix reset`, it leaves a directory without an index unchanged
 - `pix reset` — Delete the active SQLite index snapshot, in the main checkout also the base for new worktrees. The shared embedding cache stays
 - `pix cache clear` — Delete the embeddings shared by all projects.
-- `pix config heal` — Validate and repair `.pix/config.json`. Structural heal (fill missing fields from defaults) + coupled validation (model registry check). Prompts for each conflict in human mode; `--json` mode auto-applies defaults for healed conflicts, fails with `ConfigHealError` for unhealed conflicts.
-- `pix bench` — Benchmark repeated `--device`, `--batch-size`, and `--sparse-batch-size` candidates. `--profile` selects the optimization objective and boolean `--apply` persists that profile's recommendation.
+- `pix bench` — Measure repeated `--batch-size` and `--sparse-batch-size` candidates. `--apply` saves the fastest ones.
 
 All one-shot commands support the global `--json` setting before or after any subcommand for
 agent-ready structured output on stdout. `JsonOutput` in `src/cli-output.ts` is an Effect
@@ -594,7 +554,7 @@ For spinners, text updates are sufficient visual feedback. For progress bars, `d
 
 Position state is tracked locally (`state: { value, max }`) since `@clack` only exposes `advance(step)`. All delta computations clamp to `[0, max]` — safe against backwards moves or overshoot.
 
-**Display flowing into app/services**: Display is composed into the AppLayer via `Layer.mergeAll(AppLayer, cliLayer)` in `src/index.ts`. Services that need operational logging (e.g. `index-project.ts` for scan/chunk/embed progress) use `d.updateInteractive()` or `d.log()`. Embedder GPU fallback uses `d.log(..., "warn")` — no `d.json()` calls in services; all structured output flows through the command layer.
+**Display flowing into app/services**: Display is composed into the AppLayer via `Layer.mergeAll(AppLayer, cliLayer)` in `src/index.ts`. Services that need operational logging (e.g. `index-project.ts` for scan/chunk/embed progress) use `d.updateInteractive()` or `d.log()`. No `d.json()` calls in services; all structured output flows through the command layer.
 
 ### SQLite index storage
 
@@ -602,11 +562,10 @@ Generated index state lives in `.pix/index.db` and evolves through Effect SQL mi
 
 ### Model cache
 
-The model directory holds ONNX and GGUF weights, tokenizers, and the portable llama.cpp build once per
+The model directory holds GGUF weights, the Sparse tokenizer, and the portable llama.cpp build once per
 user: `~/.cache/pix/models`, `$XDG_CACHE_HOME/pix/models`, or `%LOCALAPPDATA%\pix\models`. `PIX_MODEL_DIR`
 overrides it. `modelDirectory()` in `src/lib/model-directory.ts` resolves it. Models work offline after the
-first download. The Windows location also keeps ONNX files out of OneDrive, where `onnxruntime-node` cannot
-load reparse points.
+first download.
 
 ### Raw source code for embedding
 

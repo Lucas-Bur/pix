@@ -41,7 +41,7 @@ const rankings: readonly ChannelRankings[] = [
 it.effect("benchmark ranking cache survives a physical SQLite reopen", () => {
   const databasePath = join(tmpdir(), `pix-benchmark-cache-${randomUUID()}.db`)
   const run = <A, E>(effect: Effect.Effect<A, E, SqlClient.SqlClient>) =>
-    withSqliteBenchmarkStore("cache-test", "fp32", effect, databasePath)
+    withSqliteBenchmarkStore(effect, databasePath)
 
   return Effect.gen(function* () {
     const fs = yield* FileSystem

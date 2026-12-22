@@ -6,10 +6,13 @@ import * as SqlSchema from "effect/sql/SqlSchema"
 
 import type { Embedding } from "../domain/chunk.ts"
 import type { Config } from "../domain/config.js"
-import type { EmbeddingDtype, IndexMeta } from "../domain/dtype.js"
-import { DtypeMismatchError, VectorDecodeError } from "../domain/dtype.js"
-import { NoIndexError, StoreError } from "../domain/errors.js"
-import { fitsContract, type IndexContract, type StoredChunk } from "../domain/index-data.js"
+import { NoIndexError, StoreError, VectorDecodeError } from "../domain/errors.js"
+import {
+  fitsContract,
+  type IndexContract,
+  type IndexMeta,
+  type StoredChunk,
+} from "../domain/index-data.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
 import type {
   ChunkEntry,
@@ -78,15 +81,13 @@ const copyVector = (vector: Float32Array): Float32Array<ArrayBuffer> => new Floa
 const validateVector = (
   vector: Float32Array,
   dims: number,
-  dtype: EmbeddingDtype,
   expectedDims: number,
-  expectedDtype: EmbeddingDtype,
 ): Effect.Effect<void, StoreError> =>
-  vector.length === dims && dims === expectedDims && dtype === expectedDtype
+  vector.length === dims && dims === expectedDims
     ? Effect.void
     : Effect.fail(
         new StoreError({
-          message: `Invalid embedding contract: expected ${expectedDims}/${expectedDtype}, got ${vector.length}/${dims}/${dtype}`,
+          message: `Invalid embedding dimensions: expected ${expectedDims}, got ${vector.length}/${dims}`,
         }),
       )
 
@@ -103,7 +104,6 @@ const isQuantizedOnly = (config: Config): boolean => config.vectorSearch.mode ==
 const toIndexMeta = (row: IndexMetaRow): IndexMeta => ({
   model: row.model,
   dims: row.dims,
-  dtype: row.dtype,
   lastIndex: row.lastIndex,
   chunkTokens: row.chunkTokens,
   diagnostics: row.diagnostics,
@@ -138,7 +138,6 @@ const make = (directory: string | null) =>
         id,
         model,
         dims,
-        dtype,
         lastIndex,
         chunkTokens,
         quantized,
@@ -146,10 +145,10 @@ const make = (directory: string | null) =>
         devices,
       }) => sql`
       INSERT INTO index_meta (
-        id, model, dims, dtype, last_index, chunk_tokens, quantized, diagnostics, devices
+        id, model, dims, last_index, chunk_tokens, quantized, diagnostics, devices
       )
       VALUES (
-        ${id}, ${model}, ${dims}, ${dtype}, ${lastIndex}, ${chunkTokens}, ${quantized}, ${diagnostics}, ${devices}
+        ${id}, ${model}, ${dims}, ${lastIndex}, ${chunkTokens}, ${quantized}, ${diagnostics}, ${devices}
       )
     `,
     })
@@ -401,7 +400,6 @@ const make = (directory: string | null) =>
             : Effect.fail(
                 new VectorDecodeError({
                   message: `Invalid vector dimensions for chunk ${row.id}: expected ${dims}, got ${row.embedding.length}`,
-                  dtype: "fp32",
                 }),
               ),
         )
@@ -457,13 +455,7 @@ const make = (directory: string | null) =>
         let byteSize = 0
         const seenFiles = new Set<string>()
         for (const [chunk, embedding, sparseVector] of input.chunks) {
-          yield* validateVector(
-            embedding.vector,
-            embedding.dims,
-            embedding.dtype,
-            input.dims,
-            input.dtype,
-          )
+          yield* validateVector(embedding.vector, embedding.dims, input.dims)
           const known = baseChunks.get(chunk.id)
           if (known && isSameChunk(known, chunk)) {
             yield* sql`INSERT INTO base_chunks (ordinal, base_ordinal)
@@ -528,7 +520,6 @@ const make = (directory: string | null) =>
             id: 1,
             model: input.model,
             dims: input.dims,
-            dtype: input.dtype,
             lastIndex: yield* Clock.currentTimeMillis,
             chunkTokens: input.chunkTokens,
             quantized: 0,
@@ -559,30 +550,18 @@ const make = (directory: string | null) =>
         return stats
       })
 
-    const loadSearchData: Effect.Effect<
-      SearchData,
-      StoreError | NoIndexError | DtypeMismatchError | VectorDecodeError
-    > = Effect.gen(function* () {
-      const meta = yield* requireMeta()
-      const config = yield* configStore.readConfig.pipe(
-        Effect.mapError(asStoreError("read config for search")),
-      )
-      if (meta.dtype !== config.embedder.dtype) {
-        return yield* new DtypeMismatchError({
-          message: `Index was built with dtype "${meta.dtype}" but config expects "${config.embedder.dtype}". Re-index to fix.`,
-          storedDtype: meta.dtype,
-          configDtype: config.embedder.dtype,
-        })
-      }
-      const entries = toMetadata(yield* readChunkMetadata(yield* readOverlay(meta)))
-      const indexes = yield* readRetrievalIndexes()
-      return {
-        entries,
-        bm25Index: indexes.bm25Index,
-        identifierIndex: indexes.identifierIndex,
-        malformedLines: 0,
-      }
-    })
+    const loadSearchData: Effect.Effect<SearchData, StoreError | NoIndexError | VectorDecodeError> =
+      Effect.gen(function* () {
+        const meta = yield* requireMeta()
+        const entries = toMetadata(yield* readChunkMetadata(yield* readOverlay(meta)))
+        const indexes = yield* readRetrievalIndexes()
+        return {
+          entries,
+          bm25Index: indexes.bm25Index,
+          identifierIndex: indexes.identifierIndex,
+          malformedLines: 0,
+        }
+      })
 
     const searchDense = (
       embedding: Embedding,
@@ -592,7 +571,6 @@ const make = (directory: string | null) =>
         if (embedding.dims !== meta.dims || embedding.vector.length !== meta.dims) {
           return yield* new VectorDecodeError({
             message: `Query vector dimensions do not match index: expected ${meta.dims}, got ${embedding.vector.length}`,
-            dtype: "fp32",
           })
         }
         const config = yield* configStore.readConfig.pipe(

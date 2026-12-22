@@ -1,28 +1,28 @@
 import { expect, it } from "@effect/vitest"
-import { Effect, Result } from "effect"
+import { Effect } from "effect"
 
-import { makeFailingConfigStore } from "../../tests/test-utils/command.js"
+import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
+import { DEFAULT_CONFIG } from "../domain/config.js"
+import { ConfigStore } from "../domain/ports.js"
 import { InitProject } from "./init-project.js"
 
-it.effect("InitProject.init writes DEFAULT_CONFIG via ConfigStore", () =>
+it.effect("writes the defaults for a project without a config", () =>
   Effect.gen(function* () {
-    const result = yield* (yield* InitProject).init()
-    expect(result.success).toBe(true)
-    expect(result.config.embedder.model).toBe("f2llm-v2-80m")
-  }).pipe(Effect.provide(testLayer({})), Effect.scoped),
+    const { init } = yield* InitProject
+    expect(yield* init).toEqual({ success: true, config: DEFAULT_CONFIG, created: true })
+    expect(yield* (yield* ConfigStore).configExists).toBe(true)
+  }).pipe(Effect.provide(testLayer({}))),
 )
 
-it.effect("InitProject.init returns ConfigError when writeConfig fails", () =>
+it.effect("keeps an existing config", () =>
   Effect.gen(function* () {
-    const result = yield* (yield* InitProject).init("Xenova/all-MiniLM-L6-v2").pipe(Effect.result)
-
-    expect(Result.isFailure(result)).toBe(true)
-    if (Result.isFailure(result)) {
-      expect(result.failure._tag).toBe("ConfigError")
-    }
+    const { created, config } = yield* (yield* InitProject).init
+    expect(created).toBe(false)
+    expect(config.overlapLines).toBe(3)
   }).pipe(
-    Effect.provide(testLayer({ configStoreLayer: makeFailingConfigStore("writeConfig") })),
-    Effect.scoped,
+    Effect.provide(
+      testLayer({ contents: { ".pix/config.json": makeConfigJson({ overlapLines: 3 }) } }),
+    ),
   ),
 )

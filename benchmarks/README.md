@@ -97,9 +97,9 @@ vp run bench:retrieval:full
 
 | Profile    | Repositories | Models   | Validation                    | Static fusion | Router fusion | Diagnostics            |
 | ---------- | ------------ | -------- | ----------------------------- | ------------- | ------------- | ---------------------- |
-| `smoke`    | fd           | MiniLM   | grouped 5-fold                | DBSF          | DBSF          | current router         |
-| `develop`  | all six      | MiniLM   | grouped 3-fold                | DBSF          | DBSF          | current router         |
-| `validate` | all six      | MiniLM   | grouped 5-fold and repository | DBSF          | DBSF          | current router         |
+| `smoke`    | fd           | F2LLM    | grouped 5-fold                | DBSF          | DBSF          | current router         |
+| `develop`  | all six      | F2LLM    | grouped 3-fold                | DBSF          | DBSF          | current router         |
+| `validate` | all six      | F2LLM    | grouped 5-fold and repository | DBSF          | DBSF          | current router         |
 | `full`     | all six      | selected | grouped 5-fold and repository | all three     | all three     | all active diagnostics |
 
 Run every profile, model, and optimization-profile invocation from the matrix manifest, then merge
@@ -161,7 +161,7 @@ Limit an exploratory run with comma-separated environment variables:
 
 ```powershell
 $env:PIX_BENCH_REPOS = "fd"
-$env:PIX_BENCH_MODELS = "Xenova/all-MiniLM-L6-v2"
+$env:PIX_BENCH_MODELS = "f2llm-v2-80m"
 $env:PIX_BENCH_OPTIMIZATION_PROFILE = "search-priority"
 $env:PIX_BENCH_SCOUT_SEQUENCE = "sobol"
 vp run bench:retrieval:validate
@@ -181,7 +181,7 @@ all profiles. Examples:
 
 ```powershell
 $env:PIX_BENCH_REPOS = "fd,fastapi"
-$env:PIX_BENCH_MODELS = "Xenova/all-MiniLM-L6-v2"
+$env:PIX_BENCH_MODELS = "f2llm-v2-80m"
 vp run bench:retrieval:develop
 ```
 
@@ -189,29 +189,30 @@ For a new repository, add and validate its manifest with `vp run bench:retrieval
 embedding run. Keep the revision pinned and add manually verified gold symbols; the external checkout
 is reproducible from the manifest and does not belong in the Git repository.
 
-The full profile still uses one model per process. To compare MiniLM and BGE, run the full profile once
+The full profile still uses one model per process. To compare F2LLM and Bekko, run the full profile once
 per model and compare their artifacts:
 
 ```powershell
-$env:PIX_BENCH_MODELS = "Xenova/all-MiniLM-L6-v2"
+$env:PIX_BENCH_MODELS = "f2llm-v2-80m"
 vp run bench:retrieval:full
-$env:PIX_BENCH_MODELS = "Xenova/bge-small-en-v1.5"
+$env:PIX_BENCH_MODELS = "bekko-a25m"
 vp run bench:retrieval:full
 ```
 
 The built-in repository IDs are `alacritty`, `beets`, `effect-v4`, `fastapi`, `fd`, and `t3code`;
 additional IDs come from added manifests. Every profile runs exactly one model,
-defaulting to MiniLM. Select another with `PIX_BENCH_MODELS`. Supported values are the three models in
-`MODEL_REGISTRY`:
+defaulting to F2LLM. Select another with `PIX_BENCH_MODELS`. Supported values are the presets in
+`src/domain/llama-models.ts`:
 
-- `Xenova/all-MiniLM-L6-v2`
-- `Xenova/bge-small-en-v1.5`
-- `jinaai/jina-embeddings-v2-base-code`
+- `f2llm-v2-80m`
+- `bekko-a25m`
+- `qwen3-embedding-0.6b`
+- `jina-v2-code`
 
 ### Matrix manifest
 
 `benchmarks/matrix/full.json` defines the complete benchmark matrix as explicit run axes. It expands
-to 12,960 coordinates across all models, repositories, fusion methods, optimization profiles, router
+to 17,280 coordinates across all models, repositories, fusion methods, optimization profiles, router
 objectives, grouped folds, and repository holdouts.
 
 `expandBenchmarkMatrixManifest` expands the manifest in a stable order. Pass the resulting plan and
@@ -229,11 +230,6 @@ objective-specific, so Direct and Reranker rows are real comparisons rather than
 The global scouts default to the deterministic Sobol sequence. Set `PIX_BENCH_SCOUT_SEQUENCE` to
 `halton` or `random` to seed the funnel differently; comparisons must keep the scout count,
 seeds, folds, and objectives identical.
-
-The Jina code model cannot embed Effect's longest 7,103-token AST chunk on the tested DML GPU even as
-a single-item batch. Do not silently truncate, re-chunk only one model, or mix CPU and GPU vectors to
-complete that cell: any of those choices changes the comparison. Treat the cell as unsupported until
-the corpus uses a shared hard token limit for every model.
 
 ## Matrix
 
@@ -358,14 +354,14 @@ Schema 12 adds dense confidence from the dense score distribution: top score rel
 MAD-based robust deviation, and score-tail strength. It is evaluated with the same active fusion
 matrix; model- and repository-specific calibration remains a later extension.
 Schema 17 extends pairwise agreement to all ten pairs of the five benchmark channels and records a
-benchmark-only Distill sparse ONNX channel. Production DBSF now consumes the same five-channel seam;
+benchmark-only Distill sparse channel. Production DBSF now consumes the same five-channel seam;
 historical production RRF remains an explicit diagnostic benchmark baseline.
 
 ## Operating Procedure
 
 Use `fixture` after changing benchmark logic or signal extraction. Use `corpus` after changing a
 manifest, adding a repository, or changing gold targets. Use `develop` during signal iteration because
-it runs MiniLM on all current repositories with grouped 3-fold and DBSF. Use `validate` before deciding
+it runs F2LLM on all current repositories with grouped 3-fold and DBSF. Use `validate` before deciding
 whether a signal generalizes; it adds grouped 5-fold and LORO. Use `full` for a milestone: it keeps one
 selected model, evaluates all three fusion methods, and emits fit-all candidates plus active diagnostics.
 
@@ -445,11 +441,6 @@ pairs. The throughput gain for the full matrix is unmeasured.
 Measure the current funnel with 1, 4, 6, and 11 workers on the same prepared samples before testing
 a new search strategy. Record elapsed time, candidate-sample evaluations, worker CPU and queue
 time, and peak RSS. Compare staged racing with the same scoring core and holdout quality rules.
-
-For Dense inference on Windows, compare in-process ONNX with a warm local `llama-server` using
-matching model weights when a compatible GGUF is available. Record first-response latency,
-warm latency, batch throughput, and retrieval parity on fixed inputs. Evaluate the pinned OpenSearch
-Sparse encoder independently. This comparison is pending.
 
 ## Metrics
 

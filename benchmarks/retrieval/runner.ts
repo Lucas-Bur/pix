@@ -3,8 +3,8 @@ import path from "node:path"
 
 import { Effect } from "effect"
 
-import { ONNX_CONFIG } from "../../src/domain/config.js"
-import { MODEL_REGISTRY } from "../../src/domain/models.js"
+import { DEFAULT_CONFIG } from "../../src/domain/config.js"
+import { LLAMA_EMBEDDING_PRESETS } from "../../src/domain/llama-models.js"
 import { FUSION_METHODS } from "../../src/domain/retrieval.js"
 import type { CorpusManifest } from "./corpus/manifest.js"
 import { loadCorpusManifests } from "./corpus/repository.js"
@@ -91,14 +91,10 @@ const selectModels = (): Effect.Effect<readonly string[], Error> => {
   const selected = selectValues(process.env.PIX_BENCH_MODELS)
   if (selected && selected.size !== 1)
     return Effect.fail(new Error("PIX_BENCH_MODELS must select exactly one embedding model"))
-  const models = Object.keys(MODEL_REGISTRY).filter((model) =>
-    selected ? selected.has(model) : model === "Xenova/all-MiniLM-L6-v2",
-  )
-  if (selected && models.length !== selected.size) {
-    const unknown = [...selected].filter((model) => MODEL_REGISTRY[model] === undefined)
-    return Effect.fail(new Error(`Unknown PIX_BENCH_MODELS values: ${unknown.join(", ")}`))
-  }
-  return Effect.succeed(models)
+  const [model = DEFAULT_CONFIG.embedder.model] = selected ?? []
+  return LLAMA_EMBEDDING_PRESETS.has(model)
+    ? Effect.succeed([model])
+    : Effect.fail(new Error(`Unknown PIX_BENCH_MODELS value: ${model}`))
 }
 
 const selectOptimizationProfile = (): Effect.Effect<OptimizationProfile, Error> => {
@@ -256,7 +252,7 @@ export const runRetrievalBenchmark = (
       },
       chunkConfig: {
         chunkTokens,
-        overlapLines: ONNX_CONFIG.overlapLines,
+        overlapLines: DEFAULT_CONFIG.overlapLines,
       },
       contextTokenEstimator: "utf8-bytes-divided-by-four",
       contextBudgets: CONTEXT_BUDGETS,

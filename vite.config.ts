@@ -11,7 +11,7 @@ export default defineConfig({
     banner: { js: "#!/usr/bin/env node" },
     deps: {
       neverBundle: [
-        "@huggingface/transformers",
+        "@huggingface/tokenizers",
         "@sqliteai/sqlite-vector",
         "tree-sitter",
         "tree-sitter-python",
