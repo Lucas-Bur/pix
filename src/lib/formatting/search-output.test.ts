@@ -116,6 +116,40 @@ test("applyCharBudget strips context when truncating", () => {
   expect(applied.results[0].contextAfter).toBeNull()
 })
 
+test("applyCharBudget keeps text that fits when only the context is too long", () => {
+  const result = {
+    rank: 1,
+    score: 0.98,
+    file: "a.ts",
+    startLine: 1,
+    endLine: 1,
+    text: "abc",
+    contextBefore: "x".repeat(100),
+    contextAfter: null,
+  }
+  expect(applyCharBudget([result], 60)).toEqual({
+    results: [{ ...result, contextBefore: null }],
+    truncated: true,
+  })
+})
+
+test("applyCharBudget never cuts an emoji in half", () => {
+  const result = {
+    rank: 1,
+    score: 0.98,
+    file: "a.ts",
+    startLine: 1,
+    endLine: 1,
+    text: "😀".repeat(50),
+    contextBefore: null,
+    contextAfter: null,
+  }
+  for (const limit of [40, 41]) {
+    const text = applyCharBudget([result], limit).results[0]?.text
+    expect(text).toMatch(/^(?:😀)+ \[\.\.\.\]$/u)
+  }
+})
+
 const outputOf = (...results: QueryResponse["results"]) =>
   toQueryOutput({
     indexRefresh: {

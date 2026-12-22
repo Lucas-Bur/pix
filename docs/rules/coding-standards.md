@@ -63,6 +63,8 @@
 - Give boolean flags an explicit default when omission should resolve to a boolean.
 - In MCP, reserve tool `dependencies` for request-scoped services. Capture shared application
   services when building the handler layer so every call reuses the process-level services.
+- Declare tool failures as a `Schema.TaggedError` with a `message`. Effect sends that message as plain
+  text, but any other failure, including a string, as JSON.
 - MCP `2026-07-28` requests carry their own protocol metadata, older versions start with an
   initialization handshake. Test stdio calls both ways and verify that closing stdin ends the process
   scope.

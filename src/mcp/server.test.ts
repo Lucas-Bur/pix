@@ -237,9 +237,93 @@ it.effect("the MCP query tool rejects unknown parameters instead of ignoring the
     const client = yield* makeTestClient(defaultApplicationLayer)
     const response = yield* client.callTool({ name: "query", arguments: { query: "a", limit: 3 } })
     expect(response.isError).toBe(true)
-    expect(JSON.stringify(response.content)).toContain("limit")
+    expect(response.content).toEqual([
+      expect.objectContaining({
+        text: expect.stringMatching(
+          /Accepted arguments: query, alias, roots, top, ignorePath, onlyPath, includeText\..*limit/su,
+        ),
+      }),
+    ])
   }),
 )
+
+it.effect("the MCP query tool returns the message of a failure as plain text", () =>
+  Effect.gen(function* () {
+    const client = yield* makeTestClient(defaultApplicationLayer)
+    const response = yield* client.callTool({
+      name: "query",
+      arguments: { query: "test", alias: "doc" },
+    })
+    expect(response.isError).toBe(true)
+    expect(response.content).toEqual([
+      expect.objectContaining({ text: 'Alias "doc" not found. Saved aliases: docs.' }),
+    ])
+  }),
+)
+
+it.effect("the MCP query tool limits the source text and says what it left out", () => {
+  const applicationLayer = testLayer({
+    contents: {
+      ".pix/aliases.json": JSON.stringify({ short: { options: { maxCharacters: 10_000 } } }),
+    },
+    projectRegistryLayer: Layer.mock(ProjectRegistry, {
+      resolve: () => Effect.succeed([{ root: "/notes", directory: "" }]),
+    }),
+    projectSearchLayer: Layer.succeed(ProjectSearch, {
+      search: (root, { noContent }) =>
+        Effect.succeed({
+          root,
+          dense: { model: "test", identity: "test" },
+          indexRefresh: {
+            kind: "none",
+            processedFiles: 0,
+            reusedFiles: 0,
+            cacheHits: 0,
+            cacheMisses: 0,
+          },
+          results: [1, 2, 3, 4].map((rank) => ({
+            rank,
+            score: 1 / rank,
+            channels: { dense: 1 / rank },
+            file: `${rank}.md`,
+            startLine: 1,
+            endLine: 1,
+            text: noContent ? null : "x".repeat(9_000),
+            contextBefore: null,
+            contextAfter: null,
+          })),
+          validationErrors: [],
+          warnings: [],
+        }),
+    }),
+  })
+  return Effect.gen(function* () {
+    const client = yield* makeTestClient(applicationLayer)
+    const search = (args: Record<string, unknown>) =>
+      Effect.map(
+        client.callTool({
+          name: "query",
+          arguments: { query: "test", roots: ["notes"], top: 4, ...args },
+        }),
+        ({ structuredContent }) => structuredContent,
+      )
+    const limited = yield* search({ includeText: true })
+    expect(limited).toMatchObject({
+      results: [
+        { file: "1.md" },
+        { file: "2.md" },
+        { text: expect.stringMatching(/ \[\.\.\.\]$/u) },
+      ],
+      warnings: [{ _tag: "TextTruncated", maxCharacters: 20_000, omittedResults: 1 }],
+    })
+    expect(yield* search({ includeText: true, alias: "short" })).toMatchObject({
+      warnings: [{ _tag: "TextTruncated", maxCharacters: 10_000, omittedResults: 2 }],
+    })
+    const locations = yield* search({})
+    expect(locations).toMatchObject({ results: [{}, {}, {}, { file: "4.md" }] })
+    expect(locations).not.toHaveProperty("warnings")
+  })
+})
 
 it.effect("the MCP query tool applies a saved alias and names the known ones otherwise", () =>
   Effect.gen(function* () {

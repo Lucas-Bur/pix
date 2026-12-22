@@ -72,6 +72,9 @@ it.effect("runQuery applies the shared response character budget", () =>
 
     expect(response.results).toHaveLength(1)
     expect(response.results[0].text).toContain(" [...]")
+    expect(response.warnings).toEqual([
+      { _tag: "TextTruncated", maxCharacters: 20, omittedResults: 0 },
+    ])
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures, indexSeed }))),
 )
 

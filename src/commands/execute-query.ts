@@ -7,17 +7,25 @@ import {
   type QueryPlan,
 } from "../application/run-query.js"
 import { Clipboard, Display } from "../domain/ports.js"
-import type { QueryResponse } from "../domain/query.js"
+import type { QueryResponse, QueryWarning } from "../domain/query.js"
 import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
 import { formatResult, toQueryOutput } from "../lib/formatting/search-output.js"
 
+const formatWarning = (warning: QueryWarning): string =>
+  warning._tag === "TopKClamped"
+    ? `topK clamped from ${warning.requested} to ${warning.applied}`
+    : `Output limited to ${warning.maxCharacters} characters, ${warning.omittedResults} further result(s) left out`
+
 const renderResults = (d: typeof Display.Service, response: QueryResponse): Effect.Effect<void> =>
   Effect.gen(function* () {
-    const { root, excludedRepositories, results } = response
+    const { root, excludedRepositories, results, warnings } = response
     yield* d.json(toQueryOutput(response))
 
     if (results.length === 0) {
-      yield* d.log("No results found", "warn")
+      // A tiny character limit can leave out every result. The warning already says so.
+      if (!warnings.some(({ _tag }) => _tag === "TextTruncated")) {
+        yield* d.log("No results found", "warn")
+      }
     } else {
       if (root !== undefined) yield* d.log(`Paths are relative to ${root}`, "info")
       yield* Effect.forEach(results, (result) => d.text(formatResult(result)))
@@ -47,9 +55,7 @@ export const executeQuery = <ROut, E, RIn>(
       }),
     )
 
-    yield* Effect.forEach(response.warnings, (warning) =>
-      d.log(`topK clamped from ${warning.requested} to ${warning.applied}`, "warn"),
-    )
+    yield* Effect.forEach(response.warnings, (warning) => d.log(formatWarning(warning), "warn"))
 
     if (copy && response.results.length > 0) {
       const clipboard = yield* Clipboard
