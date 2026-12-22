@@ -20,10 +20,11 @@ import {
 } from "../domain/query-alias.js"
 import { QueryRequestSchema, QueryResponseSchema } from "../domain/query.js"
 import { StatusResultSchema } from "../domain/status.js"
+import { withProgress } from "./progress.js"
 
 const QueryTool = Tool.make("query", {
   description:
-    "Semantic discovery search for the current repository, or for other projects named in roots. Use this first when exploring an unfamiliar codebase or locating files related to a concept in natural language. Start with noContent=true and a small top value, then inspect the returned files at startLine-endLine and otherRanges for exact source. Do not use this for exact identifier or literal-string lookup when the name is already known.",
+    "Semantic discovery search for the current repository, or for other projects named in roots. Use this first when exploring an unfamiliar codebase or locating files related to a concept in natural language. Start with noContent=true and a small top value, then inspect the returned files at startLine-endLine and otherRanges for exact source. Five results with text take about 2,000 tokens, without text about 200. The index in .pix is refreshed first, source files are never changed. Do not use this for exact identifier or literal-string lookup when the name is already known.",
   parameters: QueryRequestSchema,
   success: QueryResponseSchema,
   failure: Schema.String,
@@ -136,6 +137,7 @@ type Application =
 const QueryToolHandlersLive = PixToolkit.toLayer(
   Effect.gen(function* () {
     const application = yield* Effect.context<Application>()
+    const server = yield* McpServer.McpServer
     const querySemaphore = yield* Semaphore.make(1)
     const runTool = <A, E extends { readonly message: string }>(
       effect: Effect.Effect<A, E, Application>,
@@ -144,9 +146,16 @@ const QueryToolHandlersLive = PixToolkit.toLayer(
         Effect.provideContext(application),
         Effect.mapError((error) => error.message),
       )
+    /** For tools that change the index or need models. They run one at a time. */
+    const runExclusive = <A, E extends { readonly message: string }>(
+      effect: Effect.Effect<A, E, Application>,
+    ) =>
+      withProgress(
+        server.notifications["notifications/progress"],
+        querySemaphore.withPermits(1)(runTool(effect)),
+      )
     return {
-      query: (request: typeof QueryRequestSchema.Type) =>
-        querySemaphore.withPermits(1)(runTool(runQuery(request))),
+      query: (request: typeof QueryRequestSchema.Type) => runExclusive(runQuery(request)),
       project_list: () =>
         runTool(
           Effect.flatMap(ProjectRegistry, ({ list }) =>
@@ -154,15 +163,12 @@ const QueryToolHandlersLive = PixToolkit.toLayer(
           ),
         ),
       status: () => runTool(Effect.flatMap(GetStatus, (getStatus) => getStatus.getStatus)),
-      index: (request: typeof IndexRequestSchema.Type) =>
-        querySemaphore.withPermits(1)(runTool(runIndex(request))),
+      index: (request: typeof IndexRequestSchema.Type) => runExclusive(runIndex(request)),
       alias_list: () => runTool(Effect.map(listAliases, (aliases) => ({ aliases }))),
-      alias_add: (request: typeof AliasAddRequestSchema.Type) =>
-        querySemaphore.withPermits(1)(runTool(addAlias(request))),
+      alias_add: (request: typeof AliasAddRequestSchema.Type) => runExclusive(addAlias(request)),
       alias_remove: (request: typeof AliasNameRequestSchema.Type) =>
-        querySemaphore.withPermits(1)(runTool(removeAlias(request))),
-      alias_run: (request: typeof AliasRunRequestSchema.Type) =>
-        querySemaphore.withPermits(1)(runTool(runAlias(request))),
+        runExclusive(removeAlias(request)),
+      alias_run: (request: typeof AliasRunRequestSchema.Type) => runExclusive(runAlias(request)),
     }
   }),
 )
