@@ -83,6 +83,18 @@ Repeat `--root` to search several projects together, by directory or name:
 pix query "release process" --root notes --root ../api --include "*.md"
 ```
 
+Save the projects and other options that every query should use. Quote the pattern `DIRECTORY/*`, which stands for
+all Git repositories in a directory, including ones added later:
+
+```bash
+pix config query --root . --root 'repos/*' --top 8
+```
+
+`pix query`, `pix run` and the MCP `query` tool then use them. An option of the query itself replaces the saved one,
+so `--root .` searches only the current project. Each call of `pix config query` replaces all saved options, `--clear`
+removes them, and without options it shows them. Saved paths are relative to the project. `pix alias add` accepts
+`--root` as well.
+
 Each result then names its own `root`. A directory inside a larger project limits the search to it, and path
 patterns are then relative to it. A directory that the surrounding `.gitignore` excludes gets its own index
 on first use. All projects need the same embedding model. `--include` is another name for `--only-path`. In

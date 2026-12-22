@@ -1,9 +1,9 @@
 import { Schema } from "effect"
 
-import { QueryOptionsSchema, SavedQueryOptionsSchema } from "./query.js"
+import { QueryRequestSchema, SavedQueryOptionsSchema, type SavedQueryOptions } from "./query.js"
 
 /** Options persisted with a saved query alias. */
-export type QueryAliasOptions = typeof SavedQueryOptionsSchema.Type
+export type QueryAliasOptions = SavedQueryOptions
 
 /** Alias entry keyed by alias name. */
 const QueryAliasEntrySchema = Schema.Struct({
@@ -25,7 +25,7 @@ export const AliasAddRequestSchema = Schema.Struct({
   query: Schema.String.pipe(
     Schema.annotate({ description: "Natural-language query to run when this alias is executed." }),
   ),
-  ...QueryOptionsSchema.fields,
+  ...SavedQueryOptionsSchema.fields,
 })
 
 /** Decoded alias add request. */
@@ -39,12 +39,14 @@ export const AliasNameRequestSchema = Schema.Struct({
 /** Result returned after removing a saved alias. */
 export const AliasRemoveResponseSchema = Schema.Struct({ removed: Schema.String })
 
+const { query: _, ...overrides } = QueryRequestSchema.fields
+
 /** Request for running a saved alias with optional query overrides. */
 export const AliasRunRequestSchema = Schema.Struct({
   aliasName: Schema.String.pipe(
     Schema.annotate({ description: "Name of the saved alias to execute." }),
   ),
-  ...QueryOptionsSchema.fields,
+  ...overrides,
 })
 
 /** Decoded alias run request. */

@@ -1,17 +1,14 @@
 import { Effect } from "effect"
 
 import { QueryAliasStore } from "../domain/ports.js"
-import type {
-  AliasAddRequest,
-  AliasRunRequest,
-  QueryAlias,
-  QueryAliasOptions,
-} from "../domain/query-alias.js"
+import type { AliasAddRequest, AliasRunRequest } from "../domain/query-alias.js"
 import type { AliasNameRequestSchema } from "../domain/query-alias.js"
-import type { QueryRequest } from "../domain/query.js"
-import { runQuery } from "./run-query.js"
+import type { SavedQueryOptions } from "../domain/query.js"
+import { planQuery, runPlan } from "./run-query.js"
 
-const savedOptions = (request: AliasAddRequest): QueryAliasOptions => ({
+/** Keep only the options that differ from the behaviour without them. */
+export const savedOptions = (request: SavedQueryOptions): SavedQueryOptions => ({
+  ...(request.roots !== undefined && request.roots.length > 0 && { roots: request.roots }),
   ...(request.top !== undefined && { top: request.top }),
   ...(request.contextLines !== undefined && { contextLines: request.contextLines }),
   ...(request.ignorePath !== undefined &&
@@ -45,33 +42,13 @@ export const removeAlias = (request: typeof AliasNameRequestSchema.Type) =>
     return { removed: request.name }
   })
 
-/** Resolve saved alias options and explicit overrides into one shared query request. */
-const resolveAliasQuery = (alias: QueryAlias, request: AliasRunRequest): QueryRequest => ({
-  query: alias.query,
-  top: request.top ?? alias.options.top,
-  contextLines: request.contextLines ?? alias.options.contextLines,
-  ignorePath:
-    request.ignorePath !== undefined && request.ignorePath.length > 0
-      ? request.ignorePath
-      : alias.options.ignorePath,
-  onlyPath:
-    request.onlyPath !== undefined && request.onlyPath.length > 0
-      ? request.onlyPath
-      : alias.options.onlyPath,
-  maxCharacters: request.maxCharacters ?? alias.options.maxCharacters,
-  groupByFile: request.groupByFile ?? alias.options.groupByFile,
-  noContent: request.noContent ?? alias.options.noContent,
-  profile: request.profile ?? alias.options.profile,
-})
-
-/** Resolve a saved alias into a shared query request. */
-export const getAliasQuery = (request: AliasRunRequest) =>
+/** Resolve a saved alias, the overrides of the request, and the project defaults. */
+export const planAlias = ({ aliasName, ...overrides }: AliasRunRequest) =>
   Effect.gen(function* () {
     const store = yield* QueryAliasStore
-    const alias = yield* store.get(request.aliasName)
-    return resolveAliasQuery(alias, request)
+    const alias = yield* store.get(aliasName)
+    return yield* planQuery({ query: alias.query, ...overrides }, alias.options)
   })
 
 /** Run a saved alias through the shared query application API. */
-export const runAlias = (request: AliasRunRequest) =>
-  getAliasQuery(request).pipe(Effect.flatMap(runQuery))
+export const runAlias = (request: AliasRunRequest) => Effect.flatMap(planAlias(request), runPlan)

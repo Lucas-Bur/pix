@@ -3,7 +3,8 @@ import { Effect } from "effect"
 
 import { indexFixtures } from "../../tests/test-utils/command.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
-import { addAlias, getAliasQuery, listAliases, removeAlias } from "./query-aliases.js"
+import { ConfigStore } from "../domain/ports.js"
+import { addAlias, planAlias, listAliases, removeAlias } from "./query-aliases.js"
 
 it.effect("addAlias persists an alias in an initialized pix project", () =>
   Effect.gen(function* () {
@@ -32,11 +33,11 @@ it.effect("removeAlias deletes an existing alias", () =>
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures }))),
 )
 
-it.effect("getAliasQuery resolves stored options and runtime overrides", () =>
+it.effect("planAlias resolves stored options and runtime overrides", () =>
   Effect.gen(function* () {
     yield* addAlias({ name: "docs", query: "find docs", top: 3, groupByFile: false })
 
-    expect(yield* getAliasQuery({ aliasName: "docs", noContent: true })).toEqual({
+    expect((yield* planAlias({ aliasName: "docs", noContent: true })).request).toEqual({
       query: "find docs",
       top: 3,
       contextLines: undefined,
@@ -46,6 +47,33 @@ it.effect("getAliasQuery resolves stored options and runtime overrides", () =>
       groupByFile: false,
       noContent: true,
     })
-    expect((yield* getAliasQuery({ aliasName: "docs", groupByFile: true })).groupByFile).toBe(true)
+    expect((yield* planAlias({ aliasName: "docs", groupByFile: true })).request.groupByFile).toBe(
+      true,
+    )
+  }).pipe(Effect.provide(testLayer({ contents: indexFixtures }))),
+)
+
+it.effect("planAlias prefers overrides, then the alias, then the project defaults", () =>
+  Effect.gen(function* () {
+    const store = yield* ConfigStore
+    yield* store.writeConfig({
+      ...(yield* store.readConfig),
+      queryDefaults: { roots: [".", "repos/*"], top: 9, noContent: true },
+    })
+    yield* addAlias({ name: "plain", query: "a" })
+    yield* addAlias({ name: "api", query: "b", roots: ["api"], top: 3 })
+    const base = process.cwd()
+
+    const plain = yield* planAlias({ aliasName: "plain" })
+    expect(plain).toMatchObject({
+      request: { query: "a", roots: [".", "repos/*"], top: 9, noContent: true },
+      base,
+    })
+    const api = yield* planAlias({ aliasName: "api", noContent: false })
+    expect(api).toMatchObject({ request: { roots: ["api"], top: 3, noContent: false }, base })
+    // Roots of the caller are relative to the start directory instead.
+    const other = yield* planAlias({ aliasName: "api", roots: ["ui"] })
+    expect(other.request.roots).toEqual(["ui"])
+    expect(other.base).toBeUndefined()
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures }))),
 )

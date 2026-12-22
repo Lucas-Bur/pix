@@ -1,14 +1,14 @@
-import { Effect, Option } from "effect"
+import { Effect } from "effect"
 import { Argument, CliError, Command } from "effect/cli"
 
-import { addAlias, getAliasQuery, listAliases, removeAlias } from "../application/query-aliases.js"
-import { searchCurrentProject } from "../application/run-query.js"
+import { addAlias, listAliases, planAlias, removeAlias } from "../application/query-aliases.js"
+import { runPlan } from "../application/run-query.js"
 import { Display } from "../domain/ports.js"
 import type { QueryAlias } from "../domain/query-alias.js"
 import { NonEmptyTextSchema } from "../domain/text.js"
 import { reportError } from "../lib/errors/error-format.js"
 import { executeQuery } from "./execute-query.js"
-import { queryAliasFlags, queryAliasRunFlags } from "./query-options.js"
+import { flagsToOptions, queryAliasFlags, queryAliasRunFlags } from "./query-options.js"
 
 const aliasRunConfig = {
   aliasName: Argument.String("name").pipe(
@@ -41,32 +41,10 @@ export const aliasAddCommand = Command.make(
     ),
     ...queryAliasFlags,
   },
-  ({
-    name,
-    query,
-    top,
-    contextLines,
-    ignorePath,
-    onlyPath,
-    maxCharacters,
-    groupByFile,
-    noContent,
-    profile,
-  }) =>
+  ({ name, query, ...flags }) =>
     Effect.gen(function* () {
       const d = yield* Display
-      const alias = yield* addAlias({
-        name,
-        query,
-        top: Option.getOrUndefined(top),
-        contextLines: Option.getOrUndefined(contextLines),
-        ignorePath,
-        onlyPath,
-        maxCharacters: Option.getOrUndefined(maxCharacters),
-        groupByFile,
-        noContent,
-        profile: Option.getOrUndefined(profile),
-      })
+      const alias = yield* addAlias({ name, query, ...flagsToOptions(flags) })
       yield* d.json(alias)
       yield* d.log(`Saved alias "${alias.name}"`, "success")
     }).pipe(Effect.catch(reportError)),
@@ -118,21 +96,12 @@ export const aliasRemoveCommand = Command.make(
 
 const runAliasHandler = ({
   aliasName,
+  copy,
   ...flags
 }: Command.Command.Config.Infer<typeof aliasRunConfig>) =>
   Effect.gen(function* () {
-    const request = yield* getAliasQuery({
-      aliasName,
-      top: Option.getOrUndefined(flags.top),
-      contextLines: Option.getOrUndefined(flags.contextLines),
-      ignorePath: flags.ignorePath,
-      onlyPath: flags.onlyPath,
-      maxCharacters: Option.getOrUndefined(flags.maxCharacters),
-      groupByFile: Option.getOrUndefined(flags.groupByFile),
-      noContent: Option.getOrUndefined(flags.noContent),
-      profile: Option.getOrUndefined(flags.profile),
-    })
-    yield* executeQuery(request, flags.copy, searchCurrentProject)
+    const plan = yield* planAlias({ aliasName, ...flagsToOptions(flags) })
+    yield* executeQuery(plan, copy, runPlan)
   }).pipe(Effect.catch(reportError))
 
 /** CLI command: pix run <name> [query overrides...] */

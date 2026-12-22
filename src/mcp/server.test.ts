@@ -25,7 +25,8 @@ import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { GetStatus } from "../application/get-status.js"
 import { IndexProject } from "../application/index-project.js"
 import { QueryProject } from "../application/query-project.js"
-import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
+import { DEFAULT_CONFIG } from "../domain/config.js"
+import { ConfigStore, ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
 import { PixMcpToolsLive, pixMcpStdioLayer } from "./server.js"
 
 const defaultApplicationLayer = testLayer({
@@ -38,7 +39,13 @@ const defaultApplicationLayer = testLayer({
 
 const makeTestClient = <E>(
   applicationLayer: Layer.Layer<
-    IndexProject | QueryProject | GetStatus | QueryAliasStore | ProjectRegistry | ProjectSearch,
+    | ConfigStore
+    | IndexProject
+    | QueryProject
+    | GetStatus
+    | QueryAliasStore
+    | ProjectRegistry
+    | ProjectSearch,
     E
   >,
 ) =>
@@ -144,7 +151,7 @@ it.effect("the MCP server lists projects and searches several of them", () => {
   const applicationLayer = testLayer({
     projectRegistryLayer: Layer.mock(ProjectRegistry, {
       list: Effect.succeed([project]),
-      resolve: () => Effect.succeed({ root: project.root, directory: "" }),
+      resolve: () => Effect.succeed([{ root: project.root, directory: "" }]),
     }),
     projectSearchLayer: Layer.succeed(ProjectSearch, {
       search: (root) =>
@@ -463,6 +470,7 @@ it.live("the MCP server serializes overlapping query executions", () =>
         queryLayer,
         statusLayer,
         aliasLayer,
+        Layer.mock(ConfigStore, { readConfig: Effect.succeed(DEFAULT_CONFIG) }),
         Layer.mock(ProjectRegistry, {}),
         Layer.mock(ProjectSearch, {}),
       ),

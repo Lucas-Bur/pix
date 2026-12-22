@@ -1,12 +1,13 @@
 import { Effect } from "effect"
 
 import { ProjectSearchError } from "../domain/errors.js"
-import { ProjectRegistry, ProjectSearch } from "../domain/ports.js"
+import { ConfigStore, ProjectRegistry, ProjectSearch } from "../domain/ports.js"
 import {
   normalizeQueryRequest,
   type ProjectQueryResponse,
   type QueryRequest,
   type QueryResponse,
+  type SavedQueryOptions,
 } from "../domain/query.js"
 import { clampTopK } from "../lib/config/validation.js"
 import { applyCharBudget } from "../lib/formatting/search-output.js"
@@ -18,8 +19,8 @@ import { QueryProject } from "./query-project.js"
 const MIN_TOP_K = 1
 const MAX_TOP_K = 100
 
-/** Each project needs a process with its own index in memory. */
-const PARALLEL_PROJECTS = 4
+/** Each project needs a process with its own index in memory. Half the cores remain for the models. */
+const PARALLEL_PROJECTS = Math.max(2, Math.min(8, Math.floor(navigator.hardwareConcurrency / 2)))
 
 const clampRequest = (request: QueryRequest) => {
   const requested = normalizeQueryRequest(request).top
@@ -85,15 +86,53 @@ const pathsWithin = (directories: readonly string[], request: QueryRequest) => {
   }
 }
 
+/** Request with all saved options applied, and the directory its roots are relative to. */
+export interface QueryPlan {
+  readonly request: QueryRequest
+  /** Undefined for roots of the caller, which are relative to the start directory. */
+  readonly base: string | undefined
+}
+
+/** Flags that may be repeated arrive as an empty list when they are not used. */
+const isSet = (value: unknown) =>
+  value !== undefined && !(Array.isArray(value) && value.length === 0)
+
+const withSaved = ({ request, base }: QueryPlan, saved: SavedQueryOptions): QueryPlan => ({
+  request: {
+    ...saved,
+    ...Object.fromEntries(Object.entries(request).filter(([, value]) => isSet(value))),
+    query: request.query,
+  },
+  base: !isSet(request.roots) && isSet(saved.roots) ? process.cwd() : base,
+})
+
+/** Fill a request with the options of an alias and then with the defaults of the current project. */
+export const planQuery = (request: QueryRequest, alias: SavedQueryOptions = {}) =>
+  Effect.gen(function* () {
+    const configStore = yield* ConfigStore
+    // Searching other projects works without a config here. The current project reports its own errors.
+    const defaults = yield* configStore.readConfig.pipe(
+      Effect.map(({ queryDefaults }) => queryDefaults ?? {}),
+      Effect.orElseSucceed((): SavedQueryOptions => ({})),
+    )
+    return withSaved(withSaved({ request, base: undefined }, alias), defaults)
+  })
+
 /** Search several projects and rank their results together. */
-const queryProjects = (names: readonly string[], request: QueryRequest) =>
+const queryProjects = (names: readonly string[], { request, base }: QueryPlan) =>
   Effect.gen(function* () {
     const registry = yield* ProjectRegistry
     const search = yield* ProjectSearch
     const { top, warnings } = clampRequest(request)
     const directories = new Map<string, readonly string[]>()
-    for (const { root, directory } of yield* Effect.forEach(names, registry.resolve)) {
+    const projects = yield* Effect.forEach(names, (name) => registry.resolve(name, base))
+    for (const { root, directory } of projects.flat()) {
       directories.set(root, [...new Set([...(directories.get(root) ?? []), directory])])
+    }
+    if (directories.size === 0) {
+      return yield* new ProjectSearchError({
+        message: `There is no Git repository in ${names.join(", ")}`,
+      })
     }
     const { roots: _, maxCharacters: _budget, ...options } = request
     const responses = yield* Effect.forEach(
@@ -140,19 +179,23 @@ const applyBudget = (request: QueryRequest, response: QueryResponse): QueryRespo
     : { ...response, results: applyCharBudget(response.results, request.maxCharacters).results }
 
 /** Search the current project within the character budget of the request. */
-export const searchCurrentProject = (request: QueryRequest) =>
+export const searchCurrentProject = ({ request }: QueryPlan) =>
   Effect.map(queryCurrentProject(request), (response) => applyBudget(request, response))
 
 /** Search the projects named by `roots` within the character budget of the request. */
-export const searchProjects = (request: QueryRequest) =>
-  Effect.map(queryProjects(request.roots ?? [], request), (response) =>
-    applyBudget(request, response),
+export const searchProjects = (plan: QueryPlan) =>
+  Effect.map(queryProjects(plan.request.roots ?? [], plan), (response) =>
+    applyBudget(plan.request, response),
   )
 
+/** Whether a plan leaves the index of the current project closed. */
+export const searchesProjects = ({ request }: QueryPlan) => (request.roots?.length ?? 0) > 0
+
 /** Search the projects named by `roots`, or the current project without them. */
-export const runQuery = (request: QueryRequest) =>
+export const runPlan = (plan: QueryPlan) =>
   Effect.gen(function* () {
-    return request.roots && request.roots.length > 0
-      ? yield* searchProjects(request)
-      : yield* searchCurrentProject(request)
+    return searchesProjects(plan) ? yield* searchProjects(plan) : yield* searchCurrentProject(plan)
   })
+
+/** Apply saved options to a request and run it. */
+export const runQuery = (request: QueryRequest) => Effect.flatMap(planQuery(request), runPlan)

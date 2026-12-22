@@ -9,7 +9,7 @@ import { QueryProject } from "../application/query-project.js"
 import { runIndex } from "../application/run-index.js"
 import { runQuery } from "../application/run-query.js"
 import { IndexRequestSchema, IndexResponseSchema } from "../domain/index.js"
-import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
+import { ConfigStore, ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
 import { RegisteredProjectSchema } from "../domain/project.js"
 import {
   AliasAddRequestSchema,
@@ -24,7 +24,7 @@ import { withProgress } from "./progress.js"
 
 const QueryTool = Tool.make("query", {
   description:
-    "Semantic discovery search for the current repository, or for other projects named in roots. Use this first when exploring an unfamiliar codebase or locating files related to a concept in natural language. Start with noContent=true and a small top value, then inspect the returned files at startLine-endLine and otherRanges for exact source. Five results with text take about 2,000 tokens, without text about 200. The index in .pix is refreshed first, source files are never changed. Do not use this for exact identifier or literal-string lookup when the name is already known.",
+    "Semantic discovery search for the current repository and its default projects, or for other projects named in roots. Use this first when exploring an unfamiliar codebase or locating files related to a concept in natural language. Start with noContent=true and a small top value, then inspect the returned files at startLine-endLine and otherRanges for exact source. Five results with text take about 2,000 tokens, without text about 200. The index in .pix is refreshed first, source files are never changed. Do not use this for exact identifier or literal-string lookup when the name is already known.",
   parameters: QueryRequestSchema,
   success: QueryResponseSchema,
   failure: Schema.String,
@@ -127,6 +127,7 @@ const PixToolkit = Toolkit.make(
 
 /** Use cases and ports behind the tools. */
 type Application =
+  | ConfigStore
   | IndexProject
   | QueryProject
   | GetStatus
@@ -192,7 +193,7 @@ const MCP_PROTOCOLS = [
 
 /** Hosts add this to the system prompt, so it covers what no single tool description can say. */
 const INSTRUCTIONS =
-  "Use query to find code or documents by meaning when you do not know the exact names, and text search for known identifiers. query refreshes the index itself, so call index only to prepare a large repository. Paths in results are relative to root. Tools work on the project the server was started in. To search others, pass names or paths from project_list as roots to query. If excludedRepositories in a response names the code you need, repeat the query with those roots. The first query of a project indexes it, which can take minutes. If the call times out, repeat it: finished work is kept."
+  "Use query to find code or documents by meaning when you do not know the exact names, and text search for known identifiers. query refreshes the index itself, so call index only to prepare a large repository. Paths in results are relative to root. Tools work on the project the server was started in. query without roots also covers the default projects saved for it. To search others, pass names or paths from project_list as roots to query. If excludedRepositories in a response names the code you need, repeat the query with those roots. The first query of a project indexes it, which can take minutes. If the call times out, repeat it: finished work is kept."
 
 /** Build the stdio MCP layer while leaving application services and `Stdio` injectable. */
 export const pixMcpStdioLayer = (version: string) =>

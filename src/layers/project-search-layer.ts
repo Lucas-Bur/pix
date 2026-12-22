@@ -3,10 +3,12 @@ import { Layer } from "effect"
 
 import { ClipboardLive } from "../services/clipboard.js"
 import { ProjectSearchLive } from "../services/project-search.js"
+import { ConfigLayer } from "./config-layer.js"
 import { ProjectLayer } from "./project-layer.js"
 
-/** Layer for `pix query --root`, which does not open the current project. */
+/** Layer for `pix query`: options, and a search that does not open the current project. */
 export const ProjectSearchLayer = Layer.mergeAll(
+  ConfigLayer,
   ProjectLayer,
   ProjectSearchLive,
   ClipboardLive.pipe(Layer.provide(NodeServices.layer)),

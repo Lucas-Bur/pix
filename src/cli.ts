@@ -27,6 +27,7 @@ import {
   projectNameCommand,
   projectQueryCommand,
 } from "./commands/project.js"
+import { queryDefaultsCommand } from "./commands/query-defaults.js"
 import { makeQueryCommand } from "./commands/query.js"
 import { resetCommand } from "./commands/reset.js"
 import { serverCommand } from "./commands/server.js"
@@ -80,13 +81,14 @@ export const pixCommand = rootCommand.pipe(
       showConfigCommand.pipe(Command.provide(configHealLayer)),
       setupCommand.pipe(Command.provide(configHealLayer)),
       healCommand.pipe(Command.provide(configHealLayer)),
+      queryDefaultsCommand.pipe(Command.provide(projectSearchLayer)),
     ]).pipe(Command.provide(configHealLayer)),
     makeAliasCommand([
       aliasAddCommand.pipe(Command.provide(aliasLayer)),
       aliasListCommand.pipe(Command.provide(aliasLayer)),
       aliasRemoveCommand.pipe(Command.provide(aliasLayer)),
     ]),
-    runAliasShortcutCommand.pipe(Command.provide(aliasLayer)),
+    runAliasShortcutCommand.pipe(Command.provide(aliasLayer), Command.provide(projectSearchLayer)),
     makeCacheCommand([clearCacheCommand.pipe(Command.provide(cacheLayer))]),
     makeProjectCommand([
       projectListCommand.pipe(Command.provide(projectLayer)),

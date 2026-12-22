@@ -101,7 +101,7 @@ const projectsLayer = (requests: QueryRequest[], identities: Readonly<Record<str
     projectRegistryLayer: Layer.mock(ProjectRegistry, {
       resolve: (name) => {
         const [root, ...directory] = name.replace("./", "").split("/")
-        return Effect.succeed({ root: `/${root}`, directory: directory.join("/") })
+        return Effect.succeed([{ root: `/${root}`, directory: directory.join("/") }])
       },
     }),
     projectSearchLayer: Layer.succeed(ProjectSearch, {
@@ -186,4 +186,17 @@ it.effect("runQuery rejects roots with different Dense models", () =>
     const error = yield* Effect.flip(runQuery({ query: "test", roots: ["notes", "api"] }))
     expect(error.message).toContain("/notes and /api use different embedding models")
   }).pipe(Effect.provide(projectsLayer([], { "/api": "other" }))),
+)
+
+it.effect("runQuery fails when a pattern matches no repository", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip(runQuery({ query: "test", roots: ["repos/*"] }))
+    expect(error.message).toBe("There is no Git repository in repos/*")
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        projectRegistryLayer: Layer.mock(ProjectRegistry, { resolve: () => Effect.succeed([]) }),
+      }),
+    ),
+  ),
 )

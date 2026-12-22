@@ -86,17 +86,37 @@ const make = (directory: string) =>
         return renamed
       })
 
-    const resolve = (directoryOrName: string) =>
+    const openDirectory = (directory: string) =>
       Effect.gen(function* () {
-        const directory = path.resolve(yield* StartDirectory, directoryOrName)
+        const named = yield* fs.realPath(directory)
+        const root = yield* findSearchRoot(named)
+        return { root, directory: path.relative(root, named).replaceAll("\\", "/") }
+      })
+
+    const repositoriesIn = (directory: string) =>
+      Effect.gen(function* () {
+        if (!(yield* fs.exists(directory))) return []
+        const children = (yield* fs.readDirectory(directory)).sort()
+        const repositories = yield* Effect.filter(
+          children.map((child) => path.join(directory, child)),
+          (child) => fs.exists(path.join(child, ".git")).pipe(Effect.orElseSucceed(() => false)),
+          { concurrency: 16 },
+        )
+        return yield* Effect.forEach(repositories, openDirectory)
+      })
+
+    const resolve = (directoryOrName: string, base?: string) =>
+      Effect.gen(function* () {
+        const directory = path.resolve(base ?? (yield* StartDirectory), directoryOrName)
+        if (/(^|[\\/])\*$/u.test(directoryOrName)) {
+          return yield* repositoriesIn(path.dirname(directory))
+        }
         const info = yield* Effect.option(fs.stat(directory))
         if (Option.isSome(info) && info.value.type === "Directory") {
-          const named = yield* fs.realPath(directory)
-          const root = yield* findSearchRoot(named)
-          return { root, directory: path.relative(root, named).replaceAll("\\", "/") }
+          return [yield* openDirectory(directory)]
         }
         const matches = findProjects(yield* list, directoryOrName)
-        if (matches.length === 1) return { root: matches[0]!.root, directory: "" }
+        if (matches.length === 1) return [{ root: matches[0]!.root, directory: "" }]
         return yield* new StoreError({
           message:
             matches.length === 0
