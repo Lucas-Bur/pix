@@ -2,6 +2,7 @@ import { Schema } from "effect"
 
 import { ChunkValidationErrorSchema } from "./errors.js"
 import { NonNegativeIntSchema, PositiveIntSchema } from "./numeric.js"
+import { ExcludedRepositoriesSchema } from "./repositories.js"
 import {
   ChannelScoresSchema,
   ProductionProfileNameSchema,
@@ -171,6 +172,14 @@ export const QueryResponseSchema = Schema.Struct({
       Schema.annotate({
         description:
           "Absolute path of the searched project. Every file is relative to it. Missing when several projects were searched, because each result has its own root then.",
+      }),
+    ),
+  ),
+  excludedRepositories: Schema.optional(
+    Schema.Array(ExcludedRepositoriesSchema).pipe(
+      Schema.annotate({
+        description:
+          "Git repositories inside root that were not searched, because Git ignores them. To search one, pass directory/name in roots.",
       }),
     ),
   ),

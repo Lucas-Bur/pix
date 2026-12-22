@@ -18,6 +18,7 @@ const fixedScannerLayer = (files: readonly string[]) =>
       Effect.succeed({
         files: files.map((path) => ({ path, mtimeMs: 1, size: 0 })),
         skipped: [],
+        excludedRepositories: [],
       }),
   })
 

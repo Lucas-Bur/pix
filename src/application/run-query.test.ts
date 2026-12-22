@@ -109,6 +109,7 @@ const projectsLayer = (requests: QueryRequest[], identities: Readonly<Record<str
         requests.push(request)
         return Effect.succeed({
           root,
+          excludedRepositories: [{ directory: "", names: ["api", `hidden${root.slice(1)}`] }],
           dense: { model: "f2llm-v2-80m", identity: identities[root] ?? "f2llm" },
           indexRefresh: {
             kind: root === "/notes" ? "incremental" : "none",
@@ -169,6 +170,11 @@ it.effect("runQuery searches every root once and ranks the results together", ()
       cacheHits: 6,
       cacheMisses: 8,
     })
+    // "/api" is one of the searched roots.
+    expect(response.excludedRepositories).toEqual([
+      { directory: "", names: ["hiddennotes"] },
+      { directory: "", names: ["hiddenapi"] },
+    ])
     expect(response.results[0]).toMatchObject({ rank: 1, root: "/notes", file: "1.md" })
     expect(response.results).toHaveLength(2)
     expect(response.results[1]!.text).toContain(" [...]")

@@ -2,17 +2,19 @@ import { Effect } from "effect"
 
 import { Clipboard, Display } from "../domain/ports.js"
 import { normalizeQueryRequest, type QueryRequest, type QueryResponse } from "../domain/query.js"
+import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
 import { formatResult, toJsonOutput } from "../lib/formatting/search-output.js"
 
 const renderResults = (
   d: typeof Display.Service,
-  { root, indexRefresh, results, validationErrors, warnings }: QueryResponse,
+  { root, excludedRepositories, indexRefresh, results, validationErrors, warnings }: QueryResponse,
   ctxLines: number,
   noContent: boolean,
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
     yield* d.json({
       ...(root !== undefined && { root }),
+      ...(excludedRepositories && { excludedRepositories }),
       indexRefresh,
       results: toJsonOutput(results, ctxLines, noContent),
       ...(validationErrors.length > 0 && { validationErrors }),
@@ -25,6 +27,9 @@ const renderResults = (
       if (root !== undefined) yield* d.log(`Paths are relative to ${root}`, "info")
       yield* Effect.forEach(results, (result) => d.text(formatResult(result, noContent)))
     }
+    yield* Effect.forEach(formatExcludedRepositories(excludedRepositories ?? []), (line) =>
+      d.log(line, "info"),
+    )
   })
 
 const formatClipboardResults = (results: QueryResponse["results"], noContent: boolean): string =>

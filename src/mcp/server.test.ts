@@ -425,6 +425,7 @@ it.live("the MCP server serializes overlapping query executions", () =>
             processedFiles: 0,
             diagnostics: [],
             devices: {},
+            excludedRepositories: [],
           } as const
         }),
     })

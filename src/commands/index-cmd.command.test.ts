@@ -70,7 +70,9 @@ it.effect("pix index accepts repeated --ignore-path values", () =>
     const captured = yield* Ref.make<readonly string[]>([])
     const scannerLayer = Layer.succeed(Scanner, {
       scanFiles: (ignoredPaths: readonly string[]) =>
-        Ref.set(captured, ignoredPaths).pipe(Effect.as({ files: [], skipped: [] })),
+        Ref.set(captured, ignoredPaths).pipe(
+          Effect.as({ files: [], skipped: [], excludedRepositories: [] }),
+        ),
     })
 
     yield* run(["index", "--ignore-path", "generated/**", "--ignore-path", "temp/**"]).pipe(

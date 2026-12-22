@@ -80,7 +80,7 @@ export interface TestLayerOptions {
 
 const defaultScannerLayer = Layer.succeed(Scanner, {
   scanFiles: (_ignoredPaths: readonly string[], _ignoreGitignore?: boolean) =>
-    Effect.succeed({ files: [], skipped: [] }),
+    Effect.succeed({ files: [], skipped: [], excludedRepositories: [] }),
 })
 
 /** Zero-vector Dense embedder used when a test does not need real inference. */

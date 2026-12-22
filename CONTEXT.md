@@ -153,6 +153,9 @@ Deeper rules can override matching parent rules while ignored parent directories
 Extension-based filtering is handled downstream by the ContentExtractor processor map. Configurable
 `ignoredPaths` patterns are merged with the root `.gitignore` and `.git/info/exclude`. Always ignores:
 `.pix`, `node_modules`, `.git`, `dist`, `build`, `.next`.
+Files without a dot in their name are read for two bytes: `#!` marks them as scripts (`isScript`), which are indexed
+as plain text. For directories that only Git rules ignore, the scanner checks the directory and its direct children
+for a `.git` directory and returns them as `excludedRepositories`. Linked worktrees do not count.
 
 ### IndexStore
 
