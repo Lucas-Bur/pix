@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { mkdir, readFile } from "node:fs/promises"
+import { mkdir, readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { AutoConfig, AutoModelForMaskedLM, AutoTokenizer, env } from "@huggingface/transformers"
@@ -23,7 +23,7 @@ import {
   type SparseVector,
 } from "../domain/sparse.js"
 import { modelDirectory } from "../lib/model-directory.js"
-import { ensurePinnedFile } from "../lib/pinned-file.js"
+import { ensurePinnedFile, verifyFile } from "../lib/pinned-file.js"
 import { makeRestartable } from "../lib/restartable.js"
 import { buildSparseQueryTokenIds, poolSparseLogits } from "../lib/sparse/encoding.js"
 import { ConfigStoreLive } from "./config-store.js"
@@ -91,6 +91,8 @@ const loadIdf = (
       const cacheKey = createHash("sha256").update(expectedHash).digest("hex")
       const file = join(directory, `idf-${cacheKey}.json`)
       await mkdir(directory, { recursive: true })
+      // A damaged file would give wrong weights without an error, so it is downloaded again.
+      await verifyFile(file, expectedHash, signal).catch(() => rm(file, { force: true }))
       await ensurePinnedFile(
         file,
         `https://huggingface.co/${encodeModelPath(model)}/resolve/${encodeURIComponent(revision)}/idf.json`,
