@@ -57,7 +57,7 @@ Pix follows `.gitignore` and leaves out:
 - files without an extension, unless their first line starts with `#!`
 - file types that pix does not know, for example images. `pix status` lists them.
 
-Pix splits TypeScript, JavaScript, Python, Rust, Java, Kotlin, and Go along functions and classes. It splits all other text files along lines.
+Pix splits TypeScript, JavaScript, Python, Rust, Java, Kotlin, and Go along functions and classes, and Markdown at its headings. It splits all other text files along lines.
 
 `pix index --ignore-path PATTERN` and `--skip-extension EXTENSION` leave out more for one run.
 

@@ -78,9 +78,9 @@ The [guide](./docs/guide.md) explains searching several projects, aliases, which
 
 ## How it works
 
-Every query first refreshes the index. Pix splits new and changed files into chunks along functions and
-classes, or along lines if it has no parser for the language. It then stores one set of data per search
-method:
+Every query first refreshes the index. Pix splits new and changed files into chunks: code along functions
+and classes, Markdown at its headings, and other files along lines. It then stores one set of data per
+search method:
 
 ```mermaid
 flowchart LR

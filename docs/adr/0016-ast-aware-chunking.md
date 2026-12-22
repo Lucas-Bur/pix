@@ -33,6 +33,12 @@ shared extension registry for parser dispatch.
 - Use the tree even if it contains syntax errors, because tree-sitter keeps the structure around them.
   Fall back to token-aware line chunking when no parser exists or the parser finds no structure at all.
   `overlapLines` applies only to this fallback; AST chunks do not overlap.
+- Split Markdown at `#` headings outside of fenced code and join neighbouring sections up to the limit. In
+  four sets of documents, two of them German, the wanted section was among the first five results for 63
+  to 77 % of 150 headings each with chunks along lines, and for 67 to 91 % with this rule. Chunks for
+  every single section found some decisions worse, because short sections lose their context. A line
+  scanner is enough to find headings, so there is no Markdown parser. It does not recognize headings that
+  are underlined with `===` or `---`. `overlapLines` does not apply to Markdown.
 - Derive the effective cap from optional configured `chunkTokens` and the Dense/Sparse
   `maxInputTokens`. `maxInputTokens` must not exceed the corresponding hard model limit.
   `TokenLimitError` rejects any input that still exceeds an adapter limit before inference.
