@@ -100,6 +100,11 @@ const fuseResults = (
 export class QueryProject extends Context.Service<
   QueryProject,
   {
+    /**
+     * Start the configured llama.cpp models concurrently. Failures are left to the query, which
+     * reports them when it needs the model.
+     */
+    readonly prepareModels: Effect.Effect<void>
     readonly queryProject: (
       queryText: string,
       options?: SearchOptions,
@@ -122,6 +127,17 @@ const make = Effect.gen(function* () {
   const store = yield* IndexStore
   const configStore = yield* ConfigStore
   const reranker = yield* Reranker
+
+  const prepareModels = Effect.gen(function* () {
+    const { reranker: settings } = yield* configStore.readConfig
+    yield* Effect.all(
+      [
+        Effect.ignore(embedder.prepare ?? Effect.void),
+        settings ? Effect.ignore(reranker.prepare(settings)) : Effect.void,
+      ],
+      { concurrency: 2, discard: true },
+    )
+  }).pipe(Effect.ignore)
 
   const loadSource = (result: RankedResult, contextLines: number) =>
     store.loadSource({
@@ -249,7 +265,7 @@ const make = Effect.gen(function* () {
       }
     })
 
-  return { queryProject } as const
+  return { prepareModels, queryProject } as const
 })
 
 export const QueryProjectLive = Layer.effect(QueryProject, make)

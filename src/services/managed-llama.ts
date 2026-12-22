@@ -105,11 +105,9 @@ const verifyFile = async (path: string, expected: string, signal: AbortSignal) =
   if (hash.digest("hex") !== expected) throw new Error(`Unexpected SHA-256 for ${path}`)
 }
 
+/** Fetch a pinned file once. It only reaches `path` after its hash matched. */
 const ensureDownload = async (path: string, url: string, hash: string, signal: AbortSignal) => {
-  if (await exists(path)) {
-    await verifyFile(path, hash, signal)
-    return
-  }
+  if (await exists(path)) return
   const temporary = `${path}.${randomUUID()}.part`
   try {
     const response = await fetch(url, { signal })
@@ -136,12 +134,12 @@ const ensureModel = async (root: string, artifact: Artifact, signal: AbortSignal
     const temporary = `${file}.${randomUUID()}.part`
     try {
       await writeFile(temporary, gguf, { signal })
+      await verifyFile(temporary, checkpoint.convertedHash, signal)
       await rename(temporary, file)
     } finally {
       await rm(temporary, { force: true })
     }
   }
-  if (checkpoint) await verifyFile(file, checkpoint.convertedHash, signal)
   return { file, source }
 }
 
@@ -296,7 +294,7 @@ export const startManagedLlama = (model: string, useCpu = false) =>
     )
     yield* Effect.tryPromise({
       try: async (signal) => {
-        for (let attempt = 0; attempt < 300; attempt++) {
+        for (let attempt = 0; attempt < 1200; attempt++) {
           if (
             server.process.pid === undefined ||
             server.process.exitCode !== null ||
@@ -309,7 +307,7 @@ export const startManagedLlama = (model: string, useCpu = false) =>
           }).catch(() => undefined)
           await response?.body?.cancel()
           if (response?.ok) return
-          await delay(200, undefined, { signal })
+          await delay(50, undefined, { signal })
         }
         throw new Error(`llama-server startup timed out. ${server.detail()}`)
       },

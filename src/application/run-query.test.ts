@@ -3,8 +3,9 @@ import { Effect, Layer, Ref } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
 import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
-import { testLayer } from "../../tests/test-utils/testLayer.js"
-import { IndexStore } from "../domain/ports.js"
+import { defaultEmbedderLayer, testLayer } from "../../tests/test-utils/testLayer.js"
+import { ModelLoadError } from "../domain/errors.js"
+import { Embedder, IndexStore } from "../domain/ports.js"
 import { ScannerLive } from "../services/scanner.js"
 import { SqliteIndexStoreBase } from "../services/sqlite-index-store.js"
 import { runQuery } from "./run-query.js"
@@ -68,4 +69,24 @@ it.effect("runQuery applies the shared response character budget", () =>
     expect(response.results).toHaveLength(1)
     expect(response.results[0].text).toContain(" [...]")
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures, indexSeed }))),
+)
+
+it.effect("runQuery starts the Dense model early and leaves its failure to the embedding", () =>
+  Effect.gen(function* () {
+    const starts = yield* Ref.make(0)
+    const embedderLayer = Layer.effect(
+      Embedder,
+      Effect.map(Embedder, (embedder) => ({
+        ...embedder,
+        prepare: Ref.update(starts, (count) => count + 1).pipe(
+          Effect.andThen(new ModelLoadError({ model: "test", message: "failed" })),
+        ),
+      })),
+    ).pipe(Layer.provide(defaultEmbedderLayer))
+    const response = yield* runQuery({ query: "test", top: 1, noContent: true }).pipe(
+      Effect.provide(testLayer({ contents: indexFixtures, indexSeed, embedderLayer })),
+    )
+    expect(response.results).toHaveLength(1)
+    expect(yield* Ref.get(starts)).toBe(1)
+  }),
 )

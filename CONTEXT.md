@@ -143,7 +143,8 @@ provides distinct values.
 
 Transport-independent retrieval boundary shared by CLI, saved aliases, and MCP. `QueryRequestSchema`
 defines the search text (`query`, the same name as the CLI argument) plus retrieval options; `runQuery()` applies shared defaults, refreshes the index,
-runs hybrid retrieval, and applies the character budget. CLI-only presentation controls such as
+runs hybrid retrieval, and applies the character budget. While it checks the index, it already starts
+the pix-owned Dense and reranker servers side by side. CLI-only presentation controls such as
 `--json` and `--copy` stay outside this API. The CLI renders `QueryResponse`; the MCP adapter returns
 the same structured response through a read-only `query` tool. `rank` is the only field that defines
 the result order. `score` is the fused score on a rough 0-1 scale. `rerankScore` is present only on
