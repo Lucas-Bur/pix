@@ -39,9 +39,8 @@ export const buildIdentifierIndex = (identifiers: readonly Identifier[]): Identi
   }
 
   const toRecord = (m: Record<string, Set<number>>): Record<string, readonly number[]> => {
-    const out: Record<string, number[]> = {}
-    for (const k of Object.keys(m)) out[k] = [...m[k]!]
-    return out
+    // Assigning "__proto__" to an ordinary object would set its prototype.
+    return Object.fromEntries(Object.entries(m).map(([key, chunks]) => [key, [...chunks]]))
   }
 
   return { exact: toRecord(exact), split: toRecord(split) }
