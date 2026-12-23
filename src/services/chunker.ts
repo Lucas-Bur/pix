@@ -9,7 +9,7 @@ import { ConfigStore, Chunker, type ChunkingOptions } from "../domain/ports.js"
 import { chunkId } from "../lib/chunk-id.js"
 import { getExtension } from "../lib/config/extension.js"
 import { markdownSectionStarts } from "../lib/parsing/markdown.js"
-import { parseTreeSitterSource } from "../lib/parsing/tree-sitter.js"
+import { LEADING_NODE, parseTreeSitterSource } from "../lib/parsing/tree-sitter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { ConfigStoreLive } from "./config-store.js"
 
@@ -261,9 +261,6 @@ interface NodePart {
   readonly node: Parser.SyntaxNode
   readonly range: Range
 }
-
-/** Nodes that belong to the declaration after them. */
-const LEADING_NODE = /comment|decorator|attribute_item/u
 
 /** Body of a declaration or loop. The Kotlin grammar has no field for it. */
 const bodyOf = (node: Parser.SyntaxNode): Parser.SyntaxNode | undefined =>

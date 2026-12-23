@@ -121,6 +121,14 @@ const LineRangeSchema = Schema.Struct({ startLine: Schema.Finite, endLine: Schem
 /** Inclusive 1-based line range. */
 export type LineRange = typeof LineRangeSchema.Type
 
+const EnclosingDeclarationSchema = Schema.Struct({
+  name: Schema.String,
+  ...LineRangeSchema.fields,
+})
+
+/** Named declaration around a result, including the comments and decorators in front of it. */
+export type EnclosingDeclaration = typeof EnclosingDeclarationSchema.Type
+
 const QueryResultSchema = Schema.Struct({
   rank: PositiveIntSchema.pipe(
     Schema.annotate({
@@ -150,6 +158,14 @@ const QueryResultSchema = Schema.Struct({
   ),
   file: Schema.String,
   ...LineRangeSchema.fields,
+  within: Schema.optional(
+    EnclosingDeclarationSchema.pipe(
+      Schema.annotate({
+        description:
+          "Declaration of which this result is only a part. Read its lines for the rest.",
+      }),
+    ),
+  ),
   otherRanges: Schema.optional(
     Schema.Array(LineRangeSchema).pipe(
       Schema.annotate({

@@ -4,6 +4,8 @@
 
 `pix query` returns each file once: its best chunk, followed by the line ranges of up to three further matches (`config.yaml:139-167, also 12-30`). `--top` counts files. `--no-group` ranks chunks individually, for example to get the text of several matches in one file.
 
+A match that is only a part of a function, class, or similar declaration also names it with its lines: `src/parser.ts:30-60 in parse (12-90)`. In JSON this is `"within": { "name": "parse", "startLine": 12, "endLine": 90 }`. If a match covers parts of two methods, pix names their class. This works for the languages that pix [splits along functions and classes](#indexed-files).
+
 `--only-path` (`--include`) and `--ignore-path` filter by path pattern. `--no-content` leaves out the source text, and `--context-lines` adds lines around it.
 
 With `--json`, `root` names the project that the paths belong to, and `otherRanges` lists the further matches. Errors go to stdout as well, with exit code 1 and a stable `code`:

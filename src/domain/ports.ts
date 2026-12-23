@@ -29,7 +29,13 @@ import type { FileManifestEntry, IndexContract, IndexMeta, StoredChunk } from ".
 import type { ModelServerStatus } from "./model-server.js"
 import type { RegisteredProject } from "./project.js"
 import type { QueryAlias } from "./query-alias.js"
-import type { ProjectQueryResponse, QueryRequest, SavedQueryOptions } from "./query.js"
+import type {
+  EnclosingDeclaration,
+  LineRange,
+  ProjectQueryResponse,
+  QueryRequest,
+  SavedQueryOptions,
+} from "./query.js"
 import type { ExcludedRepositories } from "./repositories.js"
 import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "./sparse.js"
 
@@ -148,7 +154,7 @@ export class Chunker extends Context.Service<
 
 // === IdentifierExtractor Port ===
 
-/** Port for extracting code identifiers from source files. */
+/** Port for the declarations in source files. */
 export class IdentifierExtractor extends Context.Service<
   IdentifierExtractor,
   {
@@ -164,6 +170,16 @@ export class IdentifierExtractor extends Context.Service<
       text: string,
       chunks: readonly Chunk[],
     ) => Effect.Effect<readonly Identifier[]>
+    /**
+     * Find the smallest named declaration around each line range of a file. A declaration that has
+     * no lines besides the range is not one, and files without a grammar have none. `text` is the
+     * complete file.
+     */
+    readonly enclosingDeclarations: (
+      file: string,
+      text: string,
+      ranges: readonly LineRange[],
+    ) => Effect.Effect<readonly Option.Option<EnclosingDeclaration>[]>
   }
 >()("IdentifierExtractor") {}
 

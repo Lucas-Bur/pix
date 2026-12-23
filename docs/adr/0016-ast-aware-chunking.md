@@ -59,6 +59,6 @@ selection in one place.
 
 AST-supported source receives semantic boundaries without producing tiny embeddings for each import or
 declaration, and no embedding call relies on silent tokenizer truncation. Unsupported or temporarily
-malformed source remains indexable where safe; diagnostics identify skipped leaves. Parent-child
-retrieval, hierarchical embeddings, and result auto-merging require new persisted metadata and remain
-separate follow-up slices of issue #83.
+malformed source remains indexable where safe; diagnostics identify skipped leaves. Results
+name the declaration around a partial chunk at query time (ADR-0017). Hierarchical embeddings and result
+auto-merging require new persisted metadata and remain separate follow-up slices of issue #83.

@@ -1,8 +1,10 @@
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Option } from "effect"
 
 import { IdentifierExtractor } from "../domain/ports.js"
 import { getExtension } from "../lib/config/extension.js"
+import { enclosingDeclarations } from "../lib/parsing/enclosing-declaration.js"
 import { extractIdentifiers } from "../lib/parsing/identifier-extractor.js"
+import { parseTreeSitterSource } from "../lib/parsing/tree-sitter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 
 const registry = buildExtensionRegistry([])
@@ -19,5 +21,13 @@ export const IdentifierExtractorLive = Layer.succeed(IdentifierExtractor, {
     return Effect.try(() => extractIdentifiers(parser, mapKind, text, chunks)).pipe(
       Effect.orElseSucceed(() => []),
     )
+  },
+  enclosingDeclarations: (file, text, ranges) => {
+    const { parser, mapKind } = registry[getExtension(file)] ?? {}
+    const none = ranges.map(() => Option.none())
+    if (!parser || !mapKind) return Effect.succeed(none)
+    return Effect.try(() =>
+      enclosingDeclarations(parseTreeSitterSource(parser, text).rootNode, mapKind, text, ranges),
+    ).pipe(Effect.orElseSucceed(() => none))
   },
 })

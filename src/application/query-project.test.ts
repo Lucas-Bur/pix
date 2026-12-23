@@ -407,3 +407,56 @@ it.effect("QueryProject applies the path weights configured at query time", () =
     expect(yield* query({ topK: 1, onlyPaths: ["*.test.ts"] })).toEqual(["src/parse.test.ts"])
   }).pipe(Effect.provide(hybridLayer), Effect.scoped),
 )
+
+it.effect("QueryProject names the declaration of which a result is only a part", () => {
+  const partOf = (file: string, source: string, text: string) => {
+    const startOffset = source.indexOf(text)
+    const startLine = source.slice(0, startOffset).split("\n").length
+    return makeChunk({
+      id: file,
+      file,
+      text,
+      startOffset,
+      endOffset: startOffset + text.length,
+      startLine,
+      endLine: startLine + text.split("\n").length - 1,
+    })
+  }
+  const code = `const parse = () => {\n  parse(1)\n  parse(2)\n}\n`
+  const part = "parse(1)\n  parse(2)"
+  const sources = { "part.ts": code, "whole.ts": code, "notes.txt": code }
+  const chunks = [
+    partOf("part.ts", code, part),
+    partOf("whole.ts", code, code.trimEnd()),
+    partOf("notes.txt", code, part),
+    // These files changed or disappeared after they were indexed.
+    partOf("changed.ts", code, part),
+    partOf("deleted.ts", code, part),
+  ].map((chunk, idx) => ({ ...chunk, idx }))
+  return Effect.gen(function* () {
+    yield* indexFixture(
+      chunks,
+      chunks.map(() => makeEmbedding()),
+    )
+    const project = yield* QueryProject
+    const query = (options: SearchOptions) =>
+      Effect.map(project.queryProject("parse", options), ({ results }) =>
+        results.flatMap(({ file, within }) => (within ? [{ file, within }] : [])),
+      )
+    const expected = [{ file: "part.ts", within: { name: "parse", startLine: 1, endLine: 4 } }]
+    expect(yield* query({ noContent: true })).toEqual(expected)
+    expect(yield* query({ noContent: true, groupByFile: true })).toEqual(expected)
+    expect(yield* query({ onlyPaths: Object.keys(sources) })).toEqual(expected)
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfigJson(),
+          ...sources,
+          "changed.ts": `// New line\n${code}`,
+        },
+        embedderLayer: nonZeroEmbedder,
+      }),
+    ),
+  )
+})

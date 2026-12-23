@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect"
+import { Array, Context, Effect, Layer, Option } from "effect"
 
 import { denseModelIdentity } from "../domain/config.js"
 import {
@@ -9,9 +9,17 @@ import {
   type AllStoreErrors,
   type VectorDecodeError,
 } from "../domain/errors.js"
-import { ConfigStore, Embedder, IndexStore, Reranker, SparseEmbedder } from "../domain/ports.js"
+import {
+  ConfigStore,
+  ContentExtractor,
+  Embedder,
+  IdentifierExtractor,
+  IndexStore,
+  Reranker,
+  SparseEmbedder,
+} from "../domain/ports.js"
 import type { ChunkMetadata, SearchOptions, SearchResponse } from "../domain/ports.js"
-import type { ProjectSearchResult } from "../domain/query.js"
+import type { EnclosingDeclaration, ProjectSearchResult } from "../domain/query.js"
 import {
   CHANNEL_NAMES,
   type ChannelName,
@@ -20,6 +28,7 @@ import {
   type ChannelRankings,
 } from "../domain/retrieval.js"
 import { buildChunkValidationErrors } from "../lib/config/validation.js"
+import { contentHash } from "../lib/content-hash.js"
 import { checkDenseSettings } from "../lib/dense-settings.js"
 import { pathMatcher } from "../lib/path-filter.js"
 import { rankBm25 } from "../lib/retrieval/bm25.js"
@@ -117,6 +126,8 @@ const make = Effect.gen(function* () {
   const store = yield* IndexStore
   const configStore = yield* ConfigStore
   const reranker = yield* Reranker
+  const contentExtractor = yield* ContentExtractor
+  const identifierExtractor = yield* IdentifierExtractor
 
   const prepareModels = Effect.gen(function* () {
     const { reranker: settings } = yield* configStore.readConfig
@@ -138,6 +149,35 @@ const make = Effect.gen(function* () {
       endOffset: result.endOffset,
       contentHash: result.contentHash,
       contextLines,
+    })
+
+  /**
+   * Add the declaration around each result that is only a part of one. Each file is parsed once. A
+   * file that changed since indexing or cannot be read gets none, because the lines may be wrong.
+   */
+  const addDeclarations = <T extends RankedResult>(results: readonly T[]) =>
+    Effect.gen(function* () {
+      const declarations = new Map<T, EnclosingDeclaration>()
+      yield* Effect.forEach(
+        Object.entries(Array.groupBy(results, ({ file }) => file)),
+        ([file, matches]) =>
+          Effect.gen(function* () {
+            const text = yield* contentExtractor.extract(file)
+            const current = matches.filter(
+              (match) =>
+                contentHash(text.slice(match.startOffset, match.endOffset)) === match.contentHash,
+            )
+            const found = yield* identifierExtractor.enclosingDeclarations(file, text, current)
+            for (const [index, declaration] of found.entries()) {
+              if (Option.isSome(declaration)) declarations.set(current[index]!, declaration.value)
+            }
+          }).pipe(Effect.ignore),
+        { discard: true },
+      )
+      return results.map((result) => {
+        const within = declarations.get(result)
+        return within ? { ...result, within } : result
+      })
     })
 
   const queryProject = (
@@ -236,7 +276,9 @@ const make = Effect.gen(function* () {
       })
 
       const topK = Math.max(0, Math.floor(options?.topK ?? ranked.length))
-      const finalResults = options?.groupByFile ? groupByFile(ranked, topK) : ranked.slice(0, topK)
+      const finalResults = yield* addDeclarations(
+        options?.groupByFile ? groupByFile(ranked, topK) : ranked.slice(0, topK),
+      )
 
       const hydratedResults = options?.noContent
         ? finalResults
