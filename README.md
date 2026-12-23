@@ -101,7 +101,7 @@ adds them up:
 ```mermaid
 flowchart LR
   query["Query"]
-  query --> identity["Identity<br/>exact identifier"]
+  query --> identity["Identity<br/>exact identifiers"]
   query --> camelcase["CamelCase<br/>parts of identifiers"]
   query --> bm25["BM25<br/>words in the text"]
   query --> dense["Dense<br/>meaning"]
