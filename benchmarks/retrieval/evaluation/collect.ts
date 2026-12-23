@@ -254,6 +254,7 @@ const buildModelSamples = (
           successAt10: successAt(ranked, targets, 10),
           successAt20: successAt(ranked, targets, 20),
           reciprocalRank: reciprocalRank(ranked, targets),
+          fileRecallAt1: fileRecallAt(files, question.groundTruth, 1),
           fileRecallAt5: fileRecallAt(files, question.groundTruth, 5),
           fileRecallAt10: fileRecallAt(files, question.groundTruth, 10),
           fileRecallAt20: fileRecallAt(files, question.groundTruth, 20),

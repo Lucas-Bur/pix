@@ -138,6 +138,7 @@ export interface QueryMeasurement {
   readonly successAt20: boolean
   readonly reciprocalRank: number
   /** Fraction of distinct gold files among the first K files of the grouped result list. */
+  readonly fileRecallAt1: number
   readonly fileRecallAt5: number
   readonly fileRecallAt10: number
   readonly fileRecallAt20: number

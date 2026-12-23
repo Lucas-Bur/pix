@@ -65,6 +65,7 @@ const artifact = {
       successAt10: true,
       successAt20: true,
       reciprocalRank: 0.5,
+      fileRecallAt1: 0.1,
       fileRecallAt5: 0.25,
       fileRecallAt10: 0.75,
       fileRecallAt20: 1,
@@ -99,9 +100,9 @@ it("renders file-level quality next to the chunk metrics", () => {
   const report = renderMarkdownReport(artifact)
 
   expect(report).toContain(
-    "MRR | File R@5 | File R@10 | File R@20 | File S@5 | File S@10 | File S@20",
+    "MRR | File R@1 | File R@5 | File R@10 | File R@20 | File S@5 | File S@10 | File S@20",
   )
-  expect(report).toContain("| 0.500 | 25.0% | 75.0% | 100.0% | 0.0% | 0.0% | 100.0% |")
+  expect(report).toContain("| 0.500 | 10.0% | 25.0% | 75.0% | 100.0% | 0.0% | 0.0% | 100.0% |")
 })
 
 it("renders quality and answer ranks by question type", () => {

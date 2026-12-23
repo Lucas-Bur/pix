@@ -511,7 +511,7 @@ time, and peak RSS. Compare staged racing with the same scoring core and holdout
 
 - `Recall@5/10/20/50`: fraction of authored gold targets represented by at least one returned chunk.
 - `Success@10/20`: whether all authored targets for the question are represented.
-- `File R@5/10/20`: fraction of distinct gold files among the first K files. The ranked chunks pass
+- `File R@1/5/10/20`: fraction of distinct gold files among the first K files. The ranked chunks pass
   through `groupByFile`, the same function that groups product results, so the first K entries are K
   distinct files.
 - `File S@5/10/20`: whether every distinct gold file is among the first K files.
