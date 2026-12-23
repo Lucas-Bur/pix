@@ -567,4 +567,4 @@ Lookup table that decides how each file extension is processed:
 - In-memory search optimization (mmap for large indexes)
 - `.pixignore` as additional blacklist (research needed)
 - Ranking improvements for query results
-- Structured query history in `.pix/history.jsonl` for future alias recommendations. Each entry could record timestamp, query text, options, duration, and result metadata so a future LLM workflow can suggest useful **Query Alias** candidates.
+- Alias recommendations from the query log of the MCP server (`src/services/query-log.ts`).

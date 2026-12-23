@@ -7,6 +7,7 @@ import { McpDisplayLive } from "../mcp/display.js"
 import { pixMcpStdioLayer } from "../mcp/server.js"
 import { ProjectRegistryLive } from "../services/project-registry.js"
 import { QueryAliasStoreLive } from "../services/query-alias-store.js"
+import { QueryLogLive } from "../services/query-log.js"
 import { VERSION } from "../version.js"
 import { commandLayer } from "./command-layer.js"
 import { FullInfraLayer } from "./full-infra-layer.js"
@@ -19,7 +20,9 @@ const SearchLive = commandLayer(
 /** Complete long-running MCP server layer. The command provides `Stdio`. */
 const McpLayer = pixMcpStdioLayer(VERSION, SearchLive).pipe(
   Layer.provide(
-    Layer.merge(QueryAliasStoreLive, ProjectRegistryLive).pipe(Layer.provide(NodeServices.layer)),
+    Layer.mergeAll(QueryAliasStoreLive, ProjectRegistryLive, QueryLogLive).pipe(
+      Layer.provide(NodeServices.layer),
+    ),
   ),
 )
 

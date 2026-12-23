@@ -37,3 +37,10 @@ export const embeddingCacheFile = (options: CacheLocationOptions = {}): string |
 /** Per-user directory with one small file for each indexed project. */
 export const projectRegistryDirectory = (options: CacheLocationOptions = {}): string =>
   userCachePath("projects", options)
+
+/** Per-user directory with the queries of the MCP server, or `null` when `PIX_QUERY_LOG=off`. */
+export const queryLogDirectory = (options: CacheLocationOptions = {}): string | null => {
+  const configured = (options.env ?? process.env).PIX_QUERY_LOG
+  if (configured === "off") return null
+  return configured || userCachePath("queries", options)
+}

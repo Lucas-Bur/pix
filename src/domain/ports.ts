@@ -697,3 +697,14 @@ export class ProjectRegistry extends Context.Service<
     readonly rename: (name: string) => Effect.Effect<RegisteredProject, StoreError>
   }
 >()("ProjectRegistry") {}
+
+// === Query Log Port ===
+
+/** Port for the local record of MCP queries, which shows how agents search and what they get. */
+export class QueryLog extends Context.Service<
+  QueryLog,
+  {
+    /** Add one query. Failures are ignored, because a search does not depend on the log. */
+    readonly append: (entry: object) => Effect.Effect<void>
+  }
+>()("QueryLog") {}

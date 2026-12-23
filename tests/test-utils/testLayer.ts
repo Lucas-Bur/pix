@@ -24,6 +24,7 @@ import {
   ProjectRegistry,
   ProjectSearch,
   QueryAliasStore,
+  QueryLog,
   Scanner,
   SparseEmbedder,
   type Bm25Index,
@@ -67,6 +68,7 @@ export interface TestLayerOptions {
   readonly clipboardLayer?: Layer.Layer<Clipboard>
   readonly queryAliasStoreLayer?: Layer.Layer<QueryAliasStore, never, FileSystem>
   readonly projectRegistryLayer?: Layer.Layer<ProjectRegistry>
+  readonly queryLogLayer?: Layer.Layer<QueryLog>
   readonly projectSearchLayer?: Layer.Layer<ProjectSearch>
   readonly displayLayer?: Layer.Layer<Display>
   readonly cleanStore?: boolean
@@ -130,6 +132,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     clipboardLayer,
     queryAliasStoreLayer,
     projectRegistryLayer,
+    queryLogLayer,
     projectSearchLayer,
     displayLayer,
     cleanStore,
@@ -165,6 +168,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
       }),
     projectSearchLayer ?? Layer.mock(ProjectSearch, {}),
     queryAliasStoreLayer ?? QueryAliasStoreLive,
+    queryLogLayer ?? Layer.succeed(QueryLog, { append: () => Effect.void }),
     ContentExtractorLive,
     identifierExtractorLayer ?? IdentifierExtractorLive,
     configuredChunker,
