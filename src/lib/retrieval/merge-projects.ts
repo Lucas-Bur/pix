@@ -11,14 +11,17 @@ import { routeAndFuse } from "./route-and-fuse.js"
 type MergedResult = QueryResponse["results"][number]
 type Location = { readonly root: string; readonly file: string }
 
-/** Keep the first item of each key. */
-const dedupe = <A>(items: readonly A[], keyOf: (item: A) => string): readonly A[] => {
-  const seen = new Set<string>()
+/** Drop items whose key already came from another project. A project may use a key repeatedly. */
+const dropFoundByOthers = <A extends Location>(
+  items: readonly A[],
+  keyOf: (item: A) => string,
+): readonly A[] => {
+  const roots = new Map<string, string>()
   return items.filter((item) => {
     const key = keyOf(item)
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
+    const root = roots.get(key) ?? item.root
+    roots.set(key, root)
+    return root === item.root
   })
 }
 
@@ -33,7 +36,8 @@ export const mergeProjects = (
 ): readonly MergedResult[] => {
   // A project can contain another one, which finds the same files again.
   const path = ({ root, file }: Location) => `${root.replaceAll("\\", "/")}/${file}`
-  const candidates = dedupe(
+  // Two chunks of a long line have the same line range, so only another project repeats a chunk.
+  const candidates = dropFoundByOthers(
     responses.flatMap(({ root, results }) => results.map((result) => ({ ...result, root }))),
     (result) => `${path(result)}:${result.startLine}-${result.endLine}`,
   )
@@ -70,7 +74,7 @@ export const mergeProjects = (
     })
   }
   // Both projects may consider another chunk of the file the best one.
-  return (groupByFile ? dedupe(merged, path) : merged).map(
+  return (groupByFile ? dropFoundByOthers(merged, path) : merged).map(
     ({ channels: _channels, ...result }, index) => ({ ...result, rank: index + 1 }),
   )
 }

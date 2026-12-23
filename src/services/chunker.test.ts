@@ -4,447 +4,339 @@ import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
+import type { Chunk } from "../domain/chunk.js"
+import type { IndexDiagnostic } from "../domain/diagnostics.js"
 import { Chunker } from "../domain/ports.js"
 import { createTokenAwareChunking } from "../lib/token-count.js"
 import { ChunkerLive } from "./chunker.js"
 import { ConfigStoreLive } from "./config-store.js"
-
-const fixtureFile = `import { Context, Effect } from "effect"
-
-// Line 3
-export interface Test {
-  // Line 5
-  readonly name: string
-  // Line 7
-  readonly value: number
-}
-
-// Line 10
-export class Service extends Context.Service<Service>()("Service", {
-  // Line 12
-  accessors: true,
-  // Line 14
-  effect: Effect.gen(function* () {
-    // Line 16
-    const result = yield* Effect.succeed(42)
-    // Line 18
-    return { result }
-  }),
-}) {}
-
-// Line 22
-export const makeService = () => {
-  // Line 24
-  const config = {
-    // Line 26
-    name: "test-service",
-    // Line 28
-    version: "1.0.0",
-    // Line 30
-    description: "A test service for chunking",
-  }
-  // Line 32
-  return config
-}
-
-// Line 35
-export const createConfig = (name: string) => ({
-  // Line 37
-  id: crypto.randomUUID(),
-  // Line 39
-  name,
-  // Line 41
-  createdAt: new Date().toISOString(),
-  // Line 43
-})
-
-// Line 45
-export const isValid = (value: number) => {
-  // Line 47
-  if (value < 0) return false
-  // Line 49
-  if (value > 100) return false
-  // Line 51
-  return true
-}
-
-// Line 54
-export const processData = (data: readonly string[]) => {
-  // Line 56
-  const results = data.map((item) => item.toUpperCase())
-  // Line 58
-  return results.filter((item) => item.length > 0)
-}
-
-// Line 61
-export const DEFAULT_TIMEOUT = 5000
-// Line 63
-export const MAX_RETRIES = 3
-// Line 65
-export const BATCH_SIZE = 16
-// Line 67
-export const OVERLAP = 10
-// Line 69
-export const MIN_CHUNK_SIZE = 20
-`
 
 const testLayer = Layer.provideMerge(
   Layer.provideMerge(ChunkerLive, ConfigStoreLive),
   memoryFsLayer({}),
 )
 
-const filePath = "src/domain/chunk.ts"
+const wordCount = (text: string) => text.split(/\s+/u).filter(Boolean).length
 
-it.effect("Chunker chunks a source file from memory fixture", () =>
+const wordLimit = (maxTokens: number) => ({
+  maxTokens,
+  overlapLines: 0,
+  countTokens: (text: string) => Effect.succeed(wordCount(text)),
+  onDiagnostic: () => Effect.void,
+})
+
+/** Every character except whitespace is in exactly one chunk, and the lines are those of the text. */
+const expectPartition = (source: string, chunks: readonly Chunk[]) => {
+  const lines = source.split("\n")
+  let end = 0
+  for (const [idx, chunk] of chunks.entries()) {
+    expect(chunk.idx).toBe(idx)
+    expect(chunk.startOffset).toBeGreaterThanOrEqual(end)
+    expect(source.slice(end, chunk.startOffset).trim()).toBe("")
+    expect(source.slice(chunk.startOffset, chunk.endOffset)).toBe(chunk.text)
+    const text = chunk.text.split("\n")
+    expect(text[0]!.trim()).not.toBe("")
+    expect(text.at(-1)!.trim()).not.toBe("")
+    expect(lines[chunk.startLine - 1]).toContain(text[0])
+    expect(lines[chunk.endLine - 1]).toContain(text.at(-1))
+    expect(chunk.endLine - chunk.startLine).toBe(text.length - 1)
+    end = chunk.endOffset
+  }
+  expect(source.slice(end).trim()).toBe("")
+}
+
+const SOURCES: Record<string, string> = {
+  ts: `// License
+
+import { a } from "a"
+
+/** Doc. */
+@decorate("x")
+export class Store {
+  size = 1 // trailing
+
+  @log("y")
+  load(input: string) {
+    if (input) { return a(input, { deep: [1, 2] }) }
+
+    return this.size
+  }
+}
+;
+function first() { return 1 } function second() { return 2 }
+
+// The end.
+`,
+  jsx: `const View = ({ items }) => {
+  const count = items.length
+
+  return (
+    <ul title="list">
+      {items.map((item) => <li key={item.id}>{item.name} of {count}</li>)}
+    </ul>
+  )
+}
+`,
+  py: `"""Module."""
+
+import os
+
+@app.get("/items")
+def read(item: str, limit: int = 1):
+    """Read items."""
+
+    for part in item.split(","):
+        print(part, limit)
+    return os.path.join(item, "x")
+
+# The end.
+`,
+  rs: `//! Crate.
+
+#[derive(Debug)]
+pub struct Point { x: i32, y: i32 }
+
+impl Point {
+    /// Doubles.
+    #[inline]
+    pub fn double(&self) -> Point {
+        let x = self.x * 2;
+
+        Point { x, y: self.y * 2 }
+    }
+}
+`,
+  java: `package a.b;
+
+import java.util.List;
+
+/** Doc. */
+public class Store {
+  private int size = 1;
+
+  @Override
+  public String load(String input) {
+    if (input != null) { return input.trim(); }
+
+    return List.of(input, "x").toString();
+  }
+}
+`,
+  kt: `package a.b
+
+/** Doc. */
+class Store(val size: Int) {
+  fun load(input: String): String {
+    if (input.isEmpty()) { return "empty" }
+
+    return listOf(input, "x").joinToString(",")
+  }
+}
+
+fun a() = 1
+fun b() = 2
+`,
+  go: `package main
+
+import "fmt"
+
+// Load reads.
+func Load(input string) (string, error) {
+	if input == "" { return "", nil }
+
+	fmt.Println(input, []int{1, 2})
+	return input, nil
+}
+
+type Point struct { X int; Y int }
+`,
+}
+
+const COVERAGE_CASES = Object.entries(SOURCES).flatMap(([extension, source]) => {
+  const half = source.indexOf("\n", source.length / 2) + 1
+  return [
+    { name: extension, file: `src/a.${extension}`, source },
+    {
+      name: `${extension} with a syntax error`,
+      file: `src/a.${extension}`,
+      source: `${source.slice(0, half)}\\\n) = = (\n${source.slice(half)}`,
+    },
+  ]
+})
+
+it.effect.each([
+  ...COVERAGE_CASES,
+  {
+    name: "kt with an error between functions",
+    file: "src/a.kt",
+    source: "fun a() = 1\n\\\nfun b() = 2\n",
+  },
+])("Chunker covers the whole file: $name", ({ file, source }) =>
   Effect.gen(function* () {
     const chunker = yield* Chunker
-    const chunks = yield* chunker.chunkText(fixtureFile, filePath)
-    expect(chunks.length).toBeGreaterThan(0)
-    for (const chunk of chunks) {
-      expect(chunk.file).toBe(filePath)
-      expect(chunk.startLine).toBeGreaterThan(0)
-      expect(chunk.endLine).toBeGreaterThanOrEqual(chunk.startLine)
-      expect(chunk.text.length).toBeGreaterThanOrEqual(20)
-      expect(chunk.id.length).toBe(12)
+    for (const limit of [1, 2, 3, 5, 8, 13, 21, 1000]) {
+      const chunks = yield* chunker.chunkText(source, file, wordLimit(limit))
+      expectPartition(source, chunks)
+      expect(chunks.every(({ text }) => wordCount(text) <= limit)).toBe(true)
     }
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
-it.effect("Chunker computes fallback chunk-ID from the source range", () =>
+it.effect("Chunker returns no chunks for empty and blank text", () =>
   Effect.gen(function* () {
     const chunker = yield* Chunker
-    const fallbackFile = "docs/fixture.md"
-    const chunks = yield* chunker.chunkText(fixtureFile, fallbackFile)
-    expect(chunks.length).toBeGreaterThan(0)
-    const expectedId = crypto
-      .createHash("sha1")
-      .update(`${fallbackFile}:0:${fixtureFile.length}`)
-      .digest("hex")
-      .slice(0, 12)
-    expect(chunks[0].id).toBe(expectedId)
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
-
-it.effect("Chunker uses index-based IDs", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const chunks = yield* chunker.chunkText(fixtureFile, filePath)
-    for (let i = 0; i < chunks.length; i++) {
-      expect(chunks[i].idx).toBe(i)
+    for (const file of ["src/empty.ts", "docs/empty.md"]) {
+      expect(yield* chunker.chunkText("", file, wordLimit(5))).toEqual([])
+      expect(yield* chunker.chunkText(" \n\n", file, wordLimit(5))).toEqual([])
     }
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
-it.effect("Chunker skips chunks shorter than 20 characters", () =>
+it.effect("Chunker derives the chunk ID from the source range", () =>
   Effect.gen(function* () {
     const chunker = yield* Chunker
-    const chunks = yield* chunker.chunkText(fixtureFile, filePath)
-    for (const chunk of chunks) {
-      expect(chunk.text.length).toBeGreaterThanOrEqual(20)
-    }
+    const [chunk] = yield* chunker.chunkText("\n  some text\n", "docs/a.md", wordLimit(5))
+    const expectedId = crypto.createHash("sha1").update("docs/a.md:1:12").digest("hex").slice(0, 12)
+    expect(chunk).toMatchObject({ id: expectedId, text: "  some text", startLine: 2, endLine: 2 })
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
-it.effect("Chunker.chunkText produces chunks from raw text", () =>
+it.effect("Chunker packs whole declarations with the comments before them", () =>
   Effect.gen(function* () {
     const chunker = yield* Chunker
-    const lines = Array.from({ length: 70 }, (_, i) => `Line ${i + 1} - some content here`)
-    const text = lines.join("\n")
-    const chunks = yield* chunker.chunkText(text, "docs/test.md")
-    expect(chunks.length).toBeGreaterThan(0)
-    for (const chunk of chunks) {
-      expect(chunk.file).toBe("docs/test.md")
-      expect(chunk.startLine).toBeGreaterThan(0)
-      expect(chunk.endLine).toBeGreaterThanOrEqual(chunk.startLine)
-      expect(chunk.id.length).toBe(12)
-    }
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
+    const small = "const first = 1\nconst second = 2"
+    const documented = "/** Doubles a value. */\nfunction double(value) {\n  return value * 2\n}"
+    const source = `${small}\n\n${documented}\n`
 
-it.effect("Chunker.chunkText returns empty array for empty text", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const chunks = yield* chunker.chunkText("", "src/empty.ts")
-    expect(chunks).toEqual([])
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
+    const chunks = yield* chunker.chunkText(source, "src/a.ts", wordLimit(14))
 
-it.effect("Chunker emits top-level AST units as structural chunks", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const source = [
-      "function first() {",
-      "  return 1",
-      "}",
-      "",
-      "class Second {",
-      "  method() {}",
-      "}",
-    ].join("\n")
-
-    const chunks = yield* chunker.chunkText(source, "src/example.ts")
-
-    expect(chunks).toHaveLength(2)
-    expect(chunks.map(({ startLine, endLine }) => [startLine, endLine])).toEqual([
-      [1, 3],
-      [5, 7],
+    expect(chunks.map(({ text, startLine }) => [startLine, text])).toEqual([
+      [1, small],
+      [4, documented],
     ])
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
-it.effect("Chunker embeds leading docs and comments inside declarations", () =>
+it.effect("Chunker parses sources larger than one tree-sitter input slice", () =>
   Effect.gen(function* () {
     const chunker = yield* Chunker
-    const source = [
-      "/** Doubles a value. */",
-      "function double(value: number) {",
-      "  // Multiplication keeps this implementation explicit.",
-      "  return value * 2",
-      "}",
-    ].join("\n")
-
-    const chunks = yield* chunker.chunkText(source, "src/comments.ts")
-
-    expect(chunks).toHaveLength(1)
-    expect(chunks[0].startLine).toBe(1)
-    expect(chunks[0].endLine).toBe(5)
-    expect(chunks[0].text).toBe(source)
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
-
-it.effect("Chunker keeps a detached top-level comment as its own unit", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const source = [
-      "// Explains the module rather than the declaration.",
-      "",
-      "function run() {",
-      "  return true",
-      "}",
-    ].join("\n")
-
-    const chunks = yield* chunker.chunkText(source, "src/detached-comment.ts")
-
-    expect(chunks).toHaveLength(2)
-    expect(chunks.map(({ text }) => text)).toEqual([
-      "// Explains the module rather than the declaration.",
-      ["function run() {", "  return true", "}"].join("\n"),
-    ])
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
-
-it.effect("Chunker keeps a trailing top-level comment as its own unit", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const source = [
-      "function run() {",
-      "  return true",
-      "}",
-      "",
-      "// Keep this implementation note.",
-    ].join("\n")
-
-    const chunks = yield* chunker.chunkText(source, "src/trailing-comment.ts")
-
-    expect(chunks).toHaveLength(2)
-    expect(chunks.map(({ text }) => text)).toEqual([
-      ["function run() {", "  return true", "}"].join("\n"),
-      "// Keep this implementation note.",
-    ])
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
-
-it.effect("Chunker keeps an AST node intact without production token options", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const body = Array.from({ length: 70 }, (_, index) => `  const value${index} = ${index}`)
-    const source = ["function large() {", ...body, "}"].join("\n")
-
-    const chunks = yield* chunker.chunkText(source, "src/large.ts")
-
-    expect(chunks).toHaveLength(1)
-    expect(chunks[0].startLine).toBe(1)
-    expect(chunks[0].endLine).toBe(72)
-    expect(chunks[0].text).toBe(source)
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
-
-it.effect("Chunker groups adjacent Python and Rust AST nodes", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const python = yield* chunker.chunkText(
-      ["def first():", "    return 1", "", "class Second:", "    pass"].join("\n"),
-      "src/example.py",
-    )
-    const rust = yield* chunker.chunkText(
-      ["fn first() {", "    1;", "}", "", "struct Second {", "    value: i32,", "}"].join("\n"),
-      "src/example.rs",
-    )
-
-    expect(python.map(({ startLine, endLine }) => [startLine, endLine])).toEqual([
-      [1, 2],
-      [4, 5],
-    ])
-    expect(rust.map(({ startLine, endLine }) => [startLine, endLine])).toEqual([
-      [1, 3],
-      [5, 7],
-    ])
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
-
-it.effect("Chunker parses large Python sources through the tree-sitter input callback", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const source = Array.from(
+    const functions = Array.from(
       { length: 1_200 },
       (_, index) => `def function${index}():\n    return ${index}`,
-    ).join("\n")
+    )
 
-    const chunks = yield* chunker.chunkText(source, "src/large.py")
+    const chunks = yield* chunker.chunkText(functions.join("\n"), "src/a.py", wordLimit(4))
 
-    expect(chunks).toHaveLength(1_200)
-    expect(chunks.some(({ text }) => text.includes("def function1199"))).toBe(true)
-    expect(
-      chunks.every((chunk) => source.slice(chunk.startOffset, chunk.endOffset) === chunk.text),
-    ).toBe(true)
+    expect(chunks.map(({ text }) => text)).toEqual(functions)
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
-it.effect("Chunker keeps same-line AST units from duplicating source", () =>
+it.effect("Chunker reports a file without any structure and splits it along lines", () =>
   Effect.gen(function* () {
     const chunker = yield* Chunker
-    const source = "function first() {} function second() {}"
-    const chunks = yield* chunker.chunkText(source, "src/same-line.ts")
+    const diagnostics: IndexDiagnostic[] = []
+    const source = "if (\n".repeat(70)
 
-    expect(chunks).toHaveLength(2)
-    expect(chunks.map(({ text }) => text)).toEqual(["function first() {}", "function second() {}"])
-    expect(
-      chunks.every((chunk) => source.slice(chunk.startOffset, chunk.endOffset) === chunk.text),
-    ).toBe(true)
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
-
-it.effect("Chunker keeps consecutive imports as structural units", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const source = Array.from(
-      { length: 65 },
-      (_, index) => `import { value${index} } from "./module-${index}.js"`,
-    ).join("\n")
-
-    const chunks = yield* chunker.chunkText(source, "src/imports.ts")
-
-    expect(chunks).toHaveLength(65)
-    expect(chunks.every((chunk) => chunk.startLine === chunk.endLine)).toBe(true)
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
-
-it.effect("Chunker returns a structural fallback for malformed TypeScript", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const source = Array.from({ length: 70 }, (_, index) => `const value${index} =`).join("\n")
-
-    const chunks = yield* chunker.chunkText(source, "src/malformed.ts")
-
-    expect(chunks.map(({ startLine, endLine }) => [startLine, endLine])).toEqual([[1, 70]])
-  }).pipe(Effect.provide(testLayer), Effect.scoped),
-)
-
-it.effect("Chunker greedily packs AST units under the composite token limit", () =>
-  Effect.gen(function* () {
-    const chunker = yield* Chunker
-    const source = ["const first = 1", "const second = 2", "const third = 3"].join("\n")
-    const countTokens = (text: string) =>
-      Effect.succeed(text.trim().length === 0 ? 0 : text.trim().split(/\s+/u).length)
-
-    const chunks = yield* chunker.chunkText(source, "src/token-aware.ts", {
-      maxTokens: 5,
-      overlapLines: 0,
-      countTokens,
-      onDiagnostic: () => Effect.void,
+    const chunks = yield* chunker.chunkText(source, "src/malformed.ts", {
+      ...wordLimit(20),
+      onDiagnostic: (diagnostic) => Effect.sync(() => diagnostics.push(diagnostic)),
     })
 
-    expect(chunks).toHaveLength(3)
-    expect(chunks.every((chunk) => countTokens(chunk.text).pipe(Effect.runSync) <= 5)).toBe(true)
-    expect(
-      chunks.every((chunk) => source.slice(chunk.startOffset, chunk.endOffset) === chunk.text),
-    ).toBe(true)
+    expectPartition(source, chunks)
+    expect(chunks).toHaveLength(7)
+    expect(diagnostics.map(({ kind }) => kind)).toEqual(["parser-fallback"])
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
-it.effect("Chunker keeps call callees attached when splitting oversized AST nodes", () =>
+it.effect("Chunker keeps the callee and the closing delimiter of a split call", () =>
   Effect.gen(function* () {
     const chunker = yield* Chunker
-    const source = [
-      'describe("suite", () => {',
-      ...Array.from({ length: 20 }, (_, index) => `  const value${index} = ${index}`),
-      "})",
-    ].join("\n")
-    const wordCount = (text: string) =>
-      text.trim().length === 0 ? 0 : text.trim().split(/\s+/u).length
-    const countTokens = (text: string) => Effect.succeed(wordCount(text))
+    const values = Array.from({ length: 20 }, (_, index) => `  const value${index} = ${index}`)
+    const source = ['describe("suite", () => {', ...values, "})"].join("\n")
 
-    const chunks = yield* chunker.chunkText(source, "src/oversized-call.ts", {
-      maxTokens: 8,
-      overlapLines: 0,
-      countTokens,
-      onDiagnostic: () => Effect.void,
-    })
+    const chunks = yield* chunker.chunkText(source, "src/call.ts", wordLimit(8))
 
-    expect(chunks.some(({ text }) => text.includes("describe("))).toBe(true)
-    expect(chunks.some(({ text }) => text.trim() === "describe")).toBe(false)
-    expect(chunks.every(({ text }) => wordCount(text) <= 8)).toBe(true)
-    expect(chunks.map(({ text }) => text).join("")).toBe(source)
+    expectPartition(source, chunks)
+    expect(chunks[0]!.text).toContain("value0")
+    expect(chunks.at(-1)!.text).toContain("value19")
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
-it.effect("Chunker keeps closing delimiters attached when splitting oversized AST nodes", () =>
+const SIGNATURE_CASES = [
+  {
+    file: "src/a.ts",
+    open: "class Store {\n  small() { return 0 }\n",
+    method: (name: string) => `  ${name}(input: string) {`,
+    close: "  }",
+    end: "}",
+  },
+  {
+    file: "src/a.py",
+    open: "class Store:\n    small = 0\n",
+    method: (name: string) => `    @log("x")\n    def ${name}(self, input):`,
+    close: "",
+    end: "",
+  },
+  {
+    file: "src/a.kt",
+    open: "class Store {\n  val small = 0\n",
+    method: (name: string) => `  fun ${name}(input: Int) {`,
+    close: "  }",
+    end: "}",
+  },
+]
+
+it.effect.each(SIGNATURE_CASES)(
+  "Chunker starts a chunk with the signature and body of a large method: $file",
+  ({ file, open, method, close, end }) =>
+    Effect.gen(function* () {
+      const chunker = yield* Chunker
+      const lines = (name: string) => [
+        method(name),
+        ...Array.from({ length: 12 }, (_, index) => `        ${name}${index}(input + ${index})`),
+        close,
+      ]
+      const source = [open, ...lines("load"), ...lines("save"), end].join("\n")
+
+      for (const limit of [12, 15, 20, 25, 30, 35]) {
+        const chunks = yield* chunker.chunkText(source, file, wordLimit(limit))
+        expectPartition(source, chunks)
+        const save = chunks.find(({ text }) => text.includes(method("save")))
+        expect(save?.text.startsWith(method("save"))).toBe(true)
+        expect(save?.text).toContain("save0(")
+        expect(chunks.find(({ text }) => text.includes(method("load")))?.text).toContain("load0(")
+      }
+    }).pipe(Effect.provide(testLayer), Effect.scoped),
+)
+
+it.effect("Chunker keeps functions whole next to a syntax error", () =>
   Effect.gen(function* () {
     const chunker = yield* Chunker
-    const source = [
-      "export const testLayer = () => {",
-      ...Array.from({ length: 20 }, (_, index) => `  const value${index} = ${index}`),
-      "}",
-    ].join("\n")
-    const wordCount = (text: string) =>
-      text.trim().length === 0 ? 0 : text.trim().split(/\s+/u).length
-    const countTokens = (text: string) => Effect.succeed(wordCount(text))
+    const intact = "function intact() {\n  return 1\n}"
+    const source = `const broken = = 1\n\n${intact}\n\nfunction other() {\n  return 2\n}\n`
 
-    const chunks = yield* chunker.chunkText(source, "src/oversized-function.ts", {
-      maxTokens: 8,
-      overlapLines: 0,
-      countTokens,
-      onDiagnostic: () => Effect.void,
-    })
+    const chunks = yield* chunker.chunkText(source, "src/broken.ts", wordLimit(7))
 
-    expect(chunks.some(({ text }) => text.trim() === "}")).toBe(false)
-    expect(chunks.some(({ text }) => text.includes("}"))).toBe(true)
-    expect(chunks.every(({ text }) => wordCount(text) <= 8)).toBe(true)
-    expect(chunks.map(({ text }) => text).join("")).toBe(source)
+    expect(chunks.map(({ text }) => text)).toContain(intact)
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
-it.effect("Chunker reports parserless fallback and skips unsplittable leaves", () =>
+it.effect("Chunker reports parserless files and skips only the word that is too long", () =>
   Effect.gen(function* () {
     const chunker = yield* Chunker
-    const diagnostics: unknown[] = []
-    const options = {
+    const diagnostics: IndexDiagnostic[] = []
+
+    const chunks = yield* chunker.chunkText("ab abcdef cd", "docs/long-word.md", {
       maxTokens: 3,
       overlapLines: 0,
-      countTokens: (text: string) => Effect.succeed(text.length),
-      onDiagnostic: (diagnostic: unknown) =>
-        Effect.sync(() => {
-          diagnostics.push(diagnostic)
-        }),
-    }
+      countTokens: (text) => Effect.succeed(text.length),
+      onDiagnostic: (diagnostic) => Effect.sync(() => diagnostics.push(diagnostic)),
+    })
 
-    const chunks = yield* chunker.chunkText("abcdef", "docs/long-word.md", options)
-
-    expect(chunks).toEqual([])
-    expect(diagnostics).toHaveLength(2)
-    expect(diagnostics.map((diagnostic) => (diagnostic as { kind: string }).kind)).toEqual([
-      "parser-fallback",
-      "skipped-chunk",
+    expect(chunks.map(({ text }) => text)).toEqual(["ab", "cd"])
+    expect(diagnostics).toMatchObject([
+      { kind: "parser-fallback" },
+      { kind: "skipped-chunk", actualTokens: 6, limit: 3 },
     ])
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
@@ -471,6 +363,45 @@ it.effect("Chunker fills line chunks and their overlap to the limit with few tok
       1, 101, 201, 301, 401, 501, 601, 701, 801, 901,
     ])
     expect(counts).toBeLessThan(250)
+  }).pipe(Effect.provide(testLayer), Effect.scoped),
+)
+
+it.effect("Chunker does not repeat a chunk when only whitespace follows a skipped word", () =>
+  Effect.gen(function* () {
+    const chunker = yield* Chunker
+    const source = `kind: Blob\ndata: |\n  ${"ab".repeat(40)}\n\nnext: 1\n  ${"cd".repeat(40)}\n`
+
+    const chunks = yield* chunker.chunkText(source, "k8s/blob.yaml", {
+      maxTokens: 30,
+      overlapLines: 5,
+      countTokens: (text) => Effect.succeed(text.length),
+      onDiagnostic: () => Effect.void,
+    })
+
+    expect(chunks.map(({ text }) => text)).toEqual(["kind: Blob\ndata: |", "next: 1"])
+    expect(new Set(chunks.map(({ id }) => id)).size).toBe(chunks.length)
+  }).pipe(Effect.provide(testLayer), Effect.scoped),
+)
+
+it.effect("Chunker gives every overlapping line chunk text of its own", () =>
+  Effect.gen(function* () {
+    const chunker = yield* Chunker
+    const line = (index: number) => "word ".repeat(index % 9) + "x".repeat((index * 7) % 60)
+    const source = Array.from({ length: 200 }, (_, index) => `${line(index)}\n`).join("")
+
+    for (const maxTokens of [15, 40, 90]) {
+      const chunks = yield* chunker.chunkText(source, "docs/a.txt", {
+        maxTokens,
+        overlapLines: 3,
+        countTokens: (text) => Effect.succeed(text.length),
+        onDiagnostic: () => Effect.void,
+      })
+      for (const [index, chunk] of chunks.entries()) {
+        const previousEnd = chunks[index - 1]?.endOffset ?? 0
+        expect(source.slice(previousEnd, chunk.endOffset).trim()).not.toBe("")
+        expect(chunk.text.length).toBeLessThanOrEqual(maxTokens)
+      }
+    }
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
