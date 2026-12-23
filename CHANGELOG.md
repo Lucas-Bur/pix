@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.1.0...pix-v1.2.0) (2026-12-23)
+
+### Features
+
+- A result that is only a part of a function, class, or similar declaration names it with its lines: `src/parser.ts:30-60 in parse (12-90)`. In JSON and over MCP the field is `within`. [#267](https://github.com/Lucas-Bur/pix/pull/267)
+
+### Bug fixes
+
+- All Dense models use the same weights for the five rankings. Jina, Bekko, and custom models still used values fitted for a model that pix no longer offers. [#266](https://github.com/Lucas-Bur/pix/pull/266)
+- When pix crashes with `--json`, stdout contains only JSON, and the stack trace goes to stderr. [#265](https://github.com/Lucas-Bur/pix/pull/265)
+
 ## [1.1.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.0.2...pix-v1.1.0) (2026-12-23)
 
 ### Features
