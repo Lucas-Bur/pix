@@ -16,7 +16,7 @@ import {
   CHANNEL_NAMES,
   type ChannelName,
   type EvidenceRouterConfig,
-  resolveRouterConfig,
+  PRODUCTION_ROUTER_CONFIG,
   type ChannelRankings,
 } from "../domain/retrieval.js"
 import { buildChunkValidationErrors } from "../lib/config/validation.js"
@@ -199,14 +199,13 @@ const make = Effect.gen(function* () {
         dense: denseRanks,
         sparse: sparseRanks,
       }
-      const routerConfig = resolveRouterConfig(config.embedder.model)
       const evidence = buildRoutingEvidence(
         queryText,
         rankings,
         buildQueryTermCoverage(queryText, bm25Index, identifierIndex),
       )
       const results = Object.values(rankings).some((list) => list.length > 0)
-        ? fuseResults(rankings, evidence, routerConfig, entryMap)
+        ? fuseResults(rankings, evidence, PRODUCTION_ROUTER_CONFIG, entryMap)
         : []
       const weighted = applyPathWeights(filterResults(results, options), config.pathWeights)
 

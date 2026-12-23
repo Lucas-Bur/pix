@@ -223,7 +223,7 @@ const buildModelSamples = (
         const variantStartedAt = performance.now()
         const ranked =
           variant === "production"
-            ? fuseProduction(entry.query, rankings, termCoverage, model, corpus.chunks)
+            ? fuseProduction(entry.query, rankings, termCoverage, corpus.chunks)
             : variant === "grep"
               ? rankGrep(entry.query, corpus.chunks)
               : fuseVariant(variant, entry.query, rankings)

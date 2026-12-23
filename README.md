@@ -118,8 +118,8 @@ flowchart LR
   group --> source["Load the source text<br/>of these results"]
 ```
 
-The weights depend on the Dense model. For the default model, Identity and Dense count most
-([ADR 0025](./docs/adr/0025-router-weights-per-dense-model.md)). When a query covers several projects,
+The weights are the same for every query. Identity and Dense count most
+([ADR 0032](./docs/adr/0032-one-set-of-router-weights.md)). When a query covers several projects,
 each project runs these steps on its own. Pix then fuses the scores of all results once more, so that
 they are comparable.
 

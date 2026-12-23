@@ -130,11 +130,10 @@ init, incremental index, self-refreshing query, status, reset, and explicit embe
 
 ### Query Routing
 
-Evidence-based routing adjusts scorer weights before fusion using channel availability, score geometry,
-term coverage, pairwise agreement, dense confidence, identifier shape, and explicit query-length bands.
-F2LLM and Qwen3 Embedding use constant weights fitted to the model (`resolveRouterConfig`, ADR-0025). For all other Dense models,
-the evidence router uses the general configuration: short queries (1-2 tokens) boost BM25 and reduce Dense;
-long queries (8+ tokens) boost Dense and reduce BM25.
+The router sets the weight of each ranking before fusion. Production uses the same constant weights for every
+query and Dense model (`PRODUCTION_ROUTER_CONFIG`, ADR-0032). The router can also adjust weights by signals such
+as score geometry, term coverage, and query length. Their influence is zero in production; the benchmark's router
+search still covers them.
 
 ### Path Weights
 
@@ -207,9 +206,8 @@ production seam is an explicit fusion method plus an evidence router, so Identit
 Dense, and the learned Sparse channel participate without fusion-specific channel branches. The router
 may adjust each channel's base weight using score separation, score geometry, term coverage, pairwise
 agreement, dense confidence, identifier likelihood, query length, and channel availability.
-The promoted full configuration, including its `dbsf` fusion method, is
-`PROMOTED_SEARCH_PRIORITY_CONFIG` in `src/domain/retrieval.ts`; `PRODUCTION_COMPATIBILITY_CONFIG` is a
-direct alias.
+The production configuration, including its `dbsf` fusion method, is `PRODUCTION_ROUTER_CONFIG` in
+`src/domain/retrieval.ts`.
 
 The benchmark's default `search-priority` profile weights the four authored query forms as
 intent-weighted: `identifier=1`, `agentTask=2`, `naturalQuestion=3`, and `searchPhrase=4`, while still

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Deviates from the promotion gate in ADR-0023, see below.
+Superseded by [ADR 0032](./0032-one-set-of-router-weights.md). Deviated from the promotion gate in ADR-0023, see below.
 
 ## Context
 

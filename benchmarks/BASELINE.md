@@ -73,7 +73,7 @@ classes and functions. Fused R@5 went from 74.2 to 74.0 and 73.5, Dense R@20 fro
 
 419 queries, original corpora and question types. A grid of 480 weight combinations was fitted without the
 repository it was scored on. F2LLM: R@5 72.1 to 71.7, NDCG@20 64.5 to 63.5. Qwen3: 75.2 to 76.1 and 67.2 to
-66.2. The weights of ADR 0025 stay.
+66.2. A fit over all four Dense models later replaced these weights, see below.
 
 | F2LLM, current weights |  R@5 | R@20 | NDCG@20 | Budget 4k |
 | ---------------------- | ---: | ---: | ------: | --------: |
@@ -84,6 +84,87 @@ repository it was scored on. F2LLM: R@5 72.1 to 71.7, NDCG@20 64.5 to 63.5. Qwen
 | without Sparse         | 71.5 | 89.1 |    63.8 |      83.9 |
 | without Dense          | 68.1 | 82.0 |    57.6 |      76.0 |
 | only Dense             | 61.8 | 85.3 |    48.8 |      77.8 |
+
+### One set of weights for all Dense models
+
+419 queries per model: the six router corpora and the question types. "Before" is the configuration per model
+from ADR 0025. "Shared" is Identity 1.5, CamelCase 0.3, BM25 0.25, Dense 1, Sparse 0.25 for every model, chosen from
+192 combinations on all models and queries. "Held out" repeats that choice for each repository and model without
+using either of them. Intervals are 95% bootstrap intervals over intents for the difference to "before".
+
+| Dense model | Weights  |  R@5 | R@20 | NDCG@20 | Budget 4k | Interval R@5 | Interval NDCG@20 |
+| ----------- | -------- | ---: | ---: | ------: | --------: | -----------: | ---------------: |
+| F2LLM       | before   | 72.2 | 89.4 |    64.4 |      84.7 |              |                  |
+| F2LLM       | shared   | 73.9 | 90.2 |    64.4 |      86.2 |  -0.6 to 4.0 |      -1.3 to 1.3 |
+| F2LLM       | held out | 72.0 | 90.0 |    63.5 |      85.2 |  -3.2 to 2.3 |      -2.3 to 0.4 |
+| Qwen3       | before   | 75.3 | 92.4 |    67.0 |      87.9 |              |                  |
+| Qwen3       | shared   | 77.7 | 92.6 |    66.8 |      88.7 |  -0.1 to 4.8 |      -1.7 to 1.1 |
+| Qwen3       | held out | 77.1 | 92.0 |    66.1 |      87.7 |  -0.5 to 4.0 |      -2.5 to 0.5 |
+| Bekko       | before   | 71.8 | 88.9 |    61.9 |      83.5 |              |                  |
+| Bekko       | shared   | 74.2 | 89.5 |    63.2 |      84.0 |   0.3 to 4.7 |       0.1 to 2.4 |
+| Bekko       | held out | 73.5 | 89.5 |    63.0 |      84.2 |  -0.5 to 3.9 |       0.0 to 2.2 |
+| Jina v2     | before   | 73.3 | 88.3 |    60.6 |      83.5 |              |                  |
+| Jina v2     | shared   | 73.6 | 90.2 |    62.3 |      84.6 |  -2.7 to 3.2 |       0.4 to 2.9 |
+| Jina v2     | held out | 72.9 | 89.0 |    61.6 |      84.4 |  -3.9 to 3.0 |      -0.5 to 2.5 |
+
+The intervals of the "shared" rows are optimistic, because the weights were chosen on the same queries. For F2LLM
+there is no proven gain: R@5 improved for 16 queries and dropped for 8. Some groups got worse, each interval without
+a correction for the number of groups:
+
+- F2LLM: NDCG@20 on FastAPI by 3.4 points (-7.3 to 0.1) and on alacritty by 2.2, R@5 on the 59 question types from
+  57.6 to 52.5.
+- Qwen3: on beets NDCG@20 by 3.3 points (-6.7 to -0.1) and R@5 by 5.8.
+- Bekko: context recall of the search phrases by 5.6 points (-11.1 to -1.1).
+
+### Router signals on top of the shared weights
+
+419 queries per model. "Fitted" rows searched 1,200 configurations without the repository they were scored on, once
+with the five weights only and once with all seven signals as well. Intervals are for the mean of R@5, NDCG@20, and
+Budget 4k against the shared weights.
+
+| Dense model | Configuration                 |  R@5 | NDCG@20 | Budget 4k |     Interval |
+| ----------- | ----------------------------- | ---: | ------: | --------: | -----------: |
+| F2LLM       | shared weights                | 73.9 |    64.4 |      86.2 |              |
+| F2LLM       | router with the MiniLM values | 70.8 |    63.6 |      83.5 | -3.5 to -0.9 |
+| F2LLM       | fitted weights                | 72.7 |    64.3 |      85.7 | -1.2 to -0.1 |
+| F2LLM       | fitted router                 | 73.9 |    64.1 |      85.9 |  -0.8 to 0.4 |
+| Bekko       | shared weights                | 74.2 |    63.2 |      84.0 |              |
+| Bekko       | router with the MiniLM values | 71.8 |    61.9 |      83.5 |  -2.8 to 0.1 |
+| Bekko       | fitted weights                | 74.7 |    62.3 |      84.5 |  -0.8 to 0.9 |
+| Bekko       | fitted router                 | 74.0 |    62.3 |      84.0 |  -1.2 to 0.5 |
+| Qwen3       | shared weights                | 77.7 |    66.8 |      88.7 |              |
+| Qwen3       | router with the MiniLM values | 74.1 |    65.1 |      85.8 | -4.0 to -1.5 |
+| Qwen3       | fitted weights                | 77.0 |    66.6 |      87.2 |  -1.7 to 0.0 |
+| Qwen3       | fitted router                 | 75.4 |    66.1 |      87.5 | -2.3 to -0.6 |
+
+The shared weights were chosen on these queries, so compare the two fitted rows: the router is not better than constant
+weights for any model. Separate weights for each query form, with the form known, did not help reliably either.
+
+### File level and import graph
+
+Three models with 419 queries each, added to the shared weights. "File R@1" is the share of queries whose best result is the
+right file.
+
+| Added signal                                        |  R@5 | NDCG@20 | File R@1 | Interval File R@1 |
+| --------------------------------------------------- | ---: | ------: | -------: | ----------------: |
+| none                                                | 75.3 |    64.8 |     64.0 |                   |
+| mean of the chunk vectors of the file, factor 0.3   | 75.3 |    65.3 |     66.1 |        0.4 to 4.0 |
+| embedding of path and start of the file, factor 0.3 | 75.9 |    65.6 |     66.5 |        0.7 to 4.7 |
+
+The factor was chosen on the same queries; 0.2 and 0.5 give similar values. For the import graph, the best, the mean, and the top three
+scores of neighbouring files and the number of imports of a file were tried. None helped on held-out repositories. The
+questions ask for one place in the code, so they do not measure questions such as "who uses X".
+
+### Parameters without a measurable effect
+
+F2LLM, 300 queries on five repositories, unless stated otherwise.
+
+- **BM25 k1 and b.** 25 combinations with k1 from 0.4 to 2 and b from 0 to 1. Fused R@5 stayed between 79.2 and 80.2, and
+  the best combination of the other repositories did not improve the held-out one. BM25 keeps 1.5 and 0.75.
+- **Candidates per ranking.** Depths of 50, 100, and 200 differ by less than their intervals. With 350 and 500, NDCG@20
+  drops by 1.1 and 1.6 points. The depth stays 200.
+- **File order from several chunks.** Adding 10 to 50% of the scores of further chunks to the best one of a file did not
+  raise the file MRR for F2LLM (119 queries) or Bekko (314 queries).
 
 ### F2LLM and Qwen3 on the question types
 
@@ -271,9 +352,7 @@ The promoted Production configuration is the dynamic DBSF router, not the static
 | Identifier       |     0.00 |      0.40 | -0.10 | -0.10 |  -0.70 |
 | Query length     |     0.00 |     -0.30 | -0.40 | -0.30 |  -0.40 |
 
-The exact coupled runtime object is `PROMOTED_SEARCH_PRIORITY_CONFIG` in `src/domain/retrieval.ts`;
-`PRODUCTION_COMPATIBILITY_CONFIG` is its direct alias. The other experimental Production profile names
-currently reuse this same fusion/evidence model until the matrix determines distinct runtime values.
+Production used this configuration until [ADR 0032](../docs/adr/0032-one-set-of-router-weights.md) replaced it.
 Benchmark-owned optimization profiles retain their authored base priors and are not separately promoted.
 
 ## Schema 17: Experimental Sparse Smoke

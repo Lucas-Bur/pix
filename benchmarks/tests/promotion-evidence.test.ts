@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 
-import { PRODUCTION_COMPATIBILITY_CONFIG } from "../../src/domain/retrieval.js"
+import { PRODUCTION_ROUTER_CONFIG } from "../../src/domain/retrieval.js"
 import {
   buildGuardrailBlockers,
   derivePromotionEvidence,
@@ -83,7 +83,7 @@ describe("promotion evidence", () => {
         validation: quality(0.8),
         productionValidation: quality(0.8),
         holdoutBreakdown: [holdout(0.8, 0.8)],
-        config: PRODUCTION_COMPATIBILITY_CONFIG,
+        config: PRODUCTION_ROUTER_CONFIG,
       },
     ]
 
@@ -105,7 +105,7 @@ describe("promotion evidence", () => {
       validation: quality(0.81),
       productionValidation: quality(0.8),
       holdoutBreakdown: [holdout(0.81, 0.8)],
-      config: PRODUCTION_COMPATIBILITY_CONFIG,
+      config: PRODUCTION_ROUTER_CONFIG,
     }
     const rows: readonly PromotionHoldoutRow[] = [
       { ...base, strategy: "grouped-5-fold", fold: "1" },
@@ -147,7 +147,7 @@ describe("promotion evidence", () => {
       validation: quality(1, { ndcgAt5: 0.9, recallAt5: 0.1 }),
       productionValidation: quality(1, { ndcgAt5: 0.8, recallAt5: 0.9 }),
       holdoutBreakdown: [holdout(1, 1)],
-      config: PRODUCTION_COMPATIBILITY_CONFIG,
+      config: PRODUCTION_ROUTER_CONFIG,
     })
     const evidence = derivePromotionEvidence(
       [row("direct"), row("direct-recall-first")],
