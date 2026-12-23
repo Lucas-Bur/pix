@@ -25,6 +25,12 @@ test("formatError handles object with message property", () => {
   expect(result.message).toBe("disk full")
 })
 
+test("formatError ends at a cause that refers back to its error", () => {
+  const error = new Error("outer")
+  error.cause = new Error("inner", { cause: error })
+  expect(formatError(error)).toEqual({ error: true, code: "UNKNOWN", message: "outer" })
+})
+
 test("formatError handles null / unknown error", () => {
   const result = formatError(null)
   expectError(result, { code: "UNKNOWN", message: "Unknown error" })

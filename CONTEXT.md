@@ -316,6 +316,13 @@ Three implementations:
 
 Tests the full `Command.run` → all layers → CLI output path. Exercises the composition root. Asserts on `SilentDisplay` ref entries or `Exit` status from `Command.run`.
 
+### E2E Test
+
+`tests/e2e/*.e2e.ts` runs the built `dist/index.mjs` as a child process on a temporary copy of a project from
+`tests/fixtures/`, with real models, SQLite, and files. Asserts on files, line ranges, and refresh kinds, never on
+scores, durations, or devices. `vp run test:e2e` runs it, `vp test` does not. `PIX_KEEP_ALIVE=0` keeps it off the
+shared model server.
+
 ### Default Embedder (test)
 
 Zero-vector Dense Embedder and empty-vector Sparse Embedder provided by `testLayer()`. Used in Use Case and Command tests where model inference is irrelevant to the assertion.
@@ -334,7 +341,7 @@ Factory in `tests/test-utils/testLayer.ts` that builds the full application laye
 
 ### Embedder Mocking Policy
 
-Tests never run a model. Use Case and Command tests use `defaultEmbedderLayer` (zero-vectors), Adapter tests replace the llama-server or its HTTP responses. The retrieval benchmarks run the real models.
+Only E2E tests run a model. Use Case and Command tests use `defaultEmbedderLayer` (zero-vectors), Adapter tests replace the llama-server or its HTTP responses. The retrieval benchmarks run the real models.
 
 ### Agent-ready
 
@@ -343,6 +350,7 @@ Structured JSON output on stdout (not stderr). Enables piping between `pix` and 
 ### CI (Continuous Integration)
 
 Automated quality pipeline on PR to `main`: format + lint + type-check + test + build.
+A separate job runs the E2E tests on the CPU and caches the models.
 Effect TS-Go errors and warnings plus the fallow audit run non-blocking for surfacing insights;
 suggestion-level Effect diagnostics remain available locally and to agents. See
 [ADR 0004](docs/adr/0004-ci-cd-pipeline.md).

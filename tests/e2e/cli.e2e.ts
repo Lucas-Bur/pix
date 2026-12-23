@@ -1,0 +1,155 @@
+import { appendFile } from "node:fs/promises"
+import { join } from "node:path"
+
+import { expect, it } from "@effect/vitest"
+
+import { openFixture } from "./pix.js"
+
+it("indexes a project, finds an edited file, and rebuilds after a reset", async () => {
+  const { root, json, query } = await openFixture("ts-docs")
+
+  expect(await json("init")).toMatchObject({ success: true, created: true })
+  expect(await json("init")).toMatchObject({ success: true, created: false })
+  expect(await json("index")).toMatchObject({
+    refresh: "full",
+    files: 3,
+    chunks: 3,
+    processedFiles: 3,
+    reusedFiles: 0,
+    cacheHits: 0,
+    diagnostics: [],
+  })
+  expect(await json("status")).toMatchObject({
+    files: 3,
+    chunks: 3,
+    model: "f2llm-v2-80m",
+    validationErrors: [],
+  })
+
+  const found = await query("retry a failed request with growing pauses")
+  expect(found).toMatchObject({ root, indexRefresh: { kind: "none", reusedFiles: 3 } })
+  expect(found.validationErrors).toBeUndefined()
+  expect(found.results[0]).toMatchObject({
+    rank: 1,
+    file: "src/retry.ts",
+    startLine: 1,
+    endLine: 19,
+    text: expect.stringContaining("retryWithBackoff"),
+  })
+  expect((await query("how to roll back a release")).results[0]).toMatchObject({
+    file: "docs/deployment.md",
+    startLine: 1,
+    endLine: 7,
+  })
+
+  await appendFile(
+    join(root, "docs/deployment.md"),
+    "\n## Rotate the signing certificate\n\nRequest a new certificate and upload it to the vault.\n",
+  )
+  const edited = await query("rotate the signing certificate")
+  expect(edited.indexRefresh).toMatchObject({
+    kind: "incremental",
+    processedFiles: 1,
+    reusedFiles: 2,
+  })
+  expect(edited.validationErrors).toBeUndefined()
+  expect(edited.results[0]).toMatchObject({
+    file: "docs/deployment.md",
+    startLine: 1,
+    endLine: 11,
+    text: expect.stringContaining("upload it to the vault"),
+  })
+
+  expect(await json("reset")).toMatchObject({
+    status: "ok",
+    deletedChunks: true,
+    deletedVectors: true,
+  })
+  expect(await json("status")).toMatchObject({ files: 0, chunks: 0 })
+  expect(await json("index")).toMatchObject({
+    refresh: "full",
+    files: 3,
+    chunks: 3,
+    cacheHits: 3,
+    cacheMisses: 0,
+  })
+})
+
+it("searches Go, YAML, German text, and a file with a very long word", async () => {
+  const { json, query } = await openFixture("mixed")
+
+  await json("init")
+  expect(await json("index")).toMatchObject({
+    refresh: "full",
+    files: 4,
+    chunks: 5,
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({
+        kind: "skipped-chunk",
+        file: "data/export.txt",
+        startLine: 4,
+        endLine: 4,
+      }),
+    ]),
+  })
+  expect(await json("status")).toMatchObject({ files: 4, chunks: 5, validationErrors: [] })
+
+  for (const [text, file, startLine, endLine] of [
+    ["HTTP port environment variable", "cmd/main.go", 1, 18],
+    ["health check interval", "config/service.yaml", 1, 6],
+    ["Rückläufer", "docs/abrechnung.md", 1, 8],
+    // The text around the long word stays searchable.
+    ["when are old exports archived", "data/export.txt", 6, 6],
+  ] as const) {
+    const { results, validationErrors } = await query(text)
+    expect(validationErrors).toBeUndefined()
+    expect(results[0], text).toMatchObject({ file, startLine, endLine })
+  }
+
+  // No file contains this word, which is also a property of every JavaScript object.
+  expect((await query("constructor")).validationErrors).toBeUndefined()
+})
+
+it("reports invalid arguments as JSON", async () => {
+  const { run } = await openFixture("ts-docs")
+
+  const { exitCode, stdout } = await run("index", "--batch-size", "0")
+
+  expect(exitCode).toBe(1)
+  expect(JSON.parse(stdout)).toMatchObject({ error: true, code: "INVALID_ARGUMENTS" })
+})
+
+it("serves the query tool over MCP and ends with its input", async () => {
+  const { root, startMcp } = await openFixture("ts-docs")
+  const { send, receive, close } = startMcp()
+
+  send({
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "pix-e2e", version: "1.0.0" },
+    },
+  })
+  expect(await receive()).toMatchObject({ id: 1, result: { serverInfo: { name: "pix" } } })
+  send({ method: "notifications/initialized" })
+  send({ id: 2, method: "tools/list" })
+  expect(await receive()).toMatchObject({
+    id: 2,
+    result: { tools: expect.arrayContaining([expect.objectContaining({ name: "query" })]) },
+  })
+  send({
+    id: 3,
+    method: "tools/call",
+    params: { name: "query", arguments: { query: "where are expired sessions removed" } },
+  })
+  const response = await receive()
+  expect(response).toMatchObject({ id: 3, result: { structuredContent: { root } } })
+  expect(response).toHaveProperty(
+    "result.structuredContent.results.0",
+    expect.objectContaining({ file: "src/session-store.ts", startLine: 1, endLine: 25 }),
+  )
+
+  expect(await close()).toBe(0)
+})

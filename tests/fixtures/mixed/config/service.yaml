@@ -1,0 +1,6 @@
+service:
+  name: billing
+  replicas: 3
+  healthcheck:
+    path: /healthz
+    intervalSeconds: 15

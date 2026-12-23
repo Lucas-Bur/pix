@@ -50,8 +50,15 @@ export interface FormattedError {
 /** Message at the end of a chain of causes, which names what the system or a library said. */
 export const rootMessage = (cause: unknown): string => {
   let current = cause
-  while (Predicate.hasProperty(current, "cause") && current.cause !== undefined)
+  const visited = new Set<unknown>()
+  while (
+    Predicate.hasProperty(current, "cause") &&
+    current.cause !== undefined &&
+    !visited.has(current.cause)
+  ) {
+    visited.add(current)
     current = current.cause
+  }
   return Predicate.isError(current) ? current.message : String(current)
 }
 

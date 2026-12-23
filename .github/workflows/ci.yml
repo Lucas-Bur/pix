@@ -54,3 +54,26 @@ jobs:
       - name: Fallow crash warning
         if: ${{ steps.fallow-audit.outcome == 'failure' }}
         run: echo "::warning::Fallow audit step crashed — check that fallow is installed and not segfaulting"
+
+  # Separate from check, because it downloads models and depends on Hugging Face and GitHub releases.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: voidzero-dev/setup-vp@v1.10.0
+        with:
+          node-version: "24"
+          cache: true
+
+      # llama-server, two models, and the query tokenizer: 213 MB to download, 343 MB on disk.
+      # These files pin their versions.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pix/models
+          key: pix-models-${{ runner.os }}-${{ hashFiles('src/services/llama-binary.ts', 'src/services/managed-llama.ts', 'src/services/sparse-embedder.ts', 'src/domain/llama-models.ts', 'src/domain/sparse.ts') }}
+
+      - run: vp install
+
+      - run: vp run test:e2e
