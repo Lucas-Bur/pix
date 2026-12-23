@@ -1,7 +1,12 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/refs/heads/main/schema.json",
   "production": false,
-  "entry": ["src/index.ts", "benchmarks/tests/**/*.test.ts", "tests/scripts/bench-startup.mjs"],
+  "entry": [
+    "src/index.ts",
+    "benchmarks/tests/**/*.test.ts",
+    "tests/e2e/**/*.e2e.ts",
+    "tests/scripts/bench-startup.mjs"
+  ],
   "boundaries": {
     "zones": [
       { "name": "tests", "patterns": ["tests/**", "src/**/*.test.ts"] },

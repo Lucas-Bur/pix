@@ -36,12 +36,17 @@ Every PR runs automatically (see `.github/workflows/ci.yml`):
 | Tests                      | `vp test --coverage` | Yes                |
 | Build                      | `vp run build`       | Yes                |
 | Code quality audit         | `vpx fallow audit`   | No (informational) |
+| E2E tests with real models | `vp run test:e2e`    | No (separate job)  |
 
 Run locally before pushing:
 
 ```powershell
 vp run ci
 ```
+
+`vp test` never runs a model. `vp run test:e2e` builds the CLI and runs it on copies of the projects in
+`tests/fixtures/`, with real models and a llama-server. The first run downloads up to 213 MB (more for the CUDA
+build). It shares only the model directory with your own pix, not the project list or the embedding cache.
 
 Branch protection requires PR + CI green before merging.
 
