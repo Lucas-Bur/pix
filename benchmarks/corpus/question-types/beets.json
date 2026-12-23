@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 2,
+  "id": "beets",
+  "repository": "https://github.com/beetbox/beets.git",
+  "revision": "b7952299941543d4507ac7931edb223acd684b3d",
+  "language": "python",
+  "size": "medium",
+  "includeRoots": [
+    "beets/autotag/",
+    "beets/dbcore/",
+    "beets/importer/",
+    "beets/library/",
+    "beets/test/",
+    "test/autotag/",
+    "test/dbcore/",
+    "test/library/",
+    "test/test_importer.py",
+    "test/test_library.py"
+  ],
+  "excludePaths": [],
+  "extensions": [".py"],
+  "questions": [
+    {
+      "id": "beets-production-code-1",
+      "queries": {
+        "naturalQuestion": "Where are the files of an old duplicate album deleted during an import?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "beets/importer/tasks.py",
+          "symbol": "remove_duplicates"
+        }
+      ]
+    },
+    {
+      "id": "beets-production-code-2",
+      "queries": {
+        "naturalQuestion": "How is it decided which file belongs to which track of a release?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "beets/autotag/match.py",
+          "symbol": "assign_items"
+        }
+      ]
+    },
+    {
+      "id": "beets-production-code-3",
+      "queries": {
+        "naturalQuestion": "Which code finds the field that tells two albums with the same name apart in a path?"
+      },
+      "category": "production-code",
+      "difficulty": "hard",
+      "groundTruth": [
+        {
+          "file": "beets/library/models.py",
+          "symbol": "_tmpl_unique"
+        }
+      ]
+    },
+    {
+      "id": "beets-production-code-4",
+      "queries": {
+        "naturalQuestion": "Where is a date range in a query split into its start and its end?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "beets/dbcore/query.py",
+          "symbol": "_parse_periods"
+        }
+      ]
+    },
+    {
+      "id": "beets-production-code-5",
+      "queries": {
+        "naturalQuestion": "Where are missing columns added to an existing database table?"
+      },
+      "category": "production-code",
+      "difficulty": "easy",
+      "groundTruth": [
+        {
+          "file": "beets/dbcore/db.py",
+          "symbol": "_make_table"
+        }
+      ]
+    },
+    {
+      "id": "beets-test-code-1",
+      "queries": {
+        "naturalQuestion": "Which test checks that a reimported album keeps the date it was added?"
+      },
+      "category": "test-code",
+      "difficulty": "easy",
+      "groundTruth": [
+        {
+          "file": "test/test_importer.py",
+          "symbol": "test_reimported_album_preserves_added"
+        }
+      ]
+    },
+    {
+      "id": "beets-test-code-2",
+      "queries": {
+        "naturalQuestion": "Which test makes sure that very long names are shortened in the destination path?"
+      },
+      "category": "test-code",
+      "difficulty": "easy",
+      "groundTruth": [
+        {
+          "file": "test/test_library.py",
+          "symbol": "test_destination_long_names_truncated"
+        }
+      ]
+    },
+    {
+      "id": "beets-test-code-3",
+      "queries": {
+        "naturalQuestion": "Which test compares the results of the same query with and without SQL?"
+      },
+      "category": "test-code",
+      "difficulty": "hard",
+      "groundTruth": [
+        {
+          "file": "test/dbcore/test_query.py",
+          "symbol": "test_fast_vs_slow"
+        }
+      ]
+    },
+    {
+      "id": "beets-test-code-4",
+      "queries": {
+        "naturalQuestion": "What replaces the metadata lookup with made-up candidates, so that no request is sent?"
+      },
+      "category": "test-code",
+      "difficulty": "hard",
+      "groundTruth": [
+        {
+          "file": "beets/test/helper.py",
+          "symbol": "AutotagStub"
+        }
+      ]
+    }
+  ]
+}

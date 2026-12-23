@@ -3,6 +3,33 @@
 The schema-17 entries below are historical artifacts from the benchmark-owned Sparse implementation.
 Current schema-31 runs use the production SparseEmbedder and IndexStore without benchmark vector caches.
 
+## Path weights for test files (#205)
+
+Measured on 2026-12-23 with `f2llm-v2-80m` and the test patterns from the [guide](../docs/guide.md#path-weights). The variant
+`production` was ranked again with each factor, without a reranker. The answer is in production code for 75 queries:
+the 15 `production-code` questions and the 60 queries of the T3 Code corpus, the only one of the six router
+corpora with test files among its chunks. It is in a test file for the 17 `test-code` questions.
+
+| Answer in  |  Factor |   R@1 |   R@3 |   R@5 |  R@10 | File R@1 | File R@3 | File R@5 | File R@10 |
+| ---------- | ------: | ----: | ----: | ----: | ----: | -------: | -------: | -------: | --------: |
+| production | 1 (off) | 53.3% | 69.3% | 77.3% | 88.0% |    68.0% |    90.7% |    93.3% |     97.3% |
+| production |    0.95 | 58.7% | 69.3% | 77.3% | 88.0% |    73.3% |    90.7% |    94.7% |     97.3% |
+| production |     0.9 | 58.7% | 70.7% | 78.7% | 89.3% |    77.3% |    90.7% |    94.7% |     98.7% |
+| production |     0.8 | 58.7% | 72.0% | 80.0% | 90.7% |    77.3% |    90.7% |    96.0% |     98.7% |
+| tests      | 1 (off) | 35.3% | 52.9% | 58.8% | 82.4% |    52.9% |    70.6% |    82.4% |    100.0% |
+| tests      |    0.95 | 35.3% | 47.1% | 58.8% | 82.4% |    52.9% |    70.6% |    82.4% |    100.0% |
+| tests      |     0.9 | 29.4% | 47.1% | 58.8% | 76.5% |    47.1% |    70.6% |    82.4% |    100.0% |
+| tests      |     0.8 | 23.5% | 29.4% | 52.9% | 70.6% |    29.4% |    52.9% |    76.5% |     94.1% |
+
+- With 0.95, the right file moved to rank 1 for 4 of the 75 production queries (3 of 30 intents), with 0.9 for 7 queries
+  (6 intents). None lost rank 1.
+- With 0.95, no test question lost its file rank 1, but one lost its place among the first three chunks. With 0.9, one of
+  the 17 test questions also lost file rank 1, with 0.8 four did.
+- The other 27 questions about code and documents kept their first file with every factor.
+
+Even 0.95 moved one test answer down, so the default is an empty list. The 17 test questions are too
+few to measure a small loss precisely, and 14 of them contain the word "test".
+
 ## Question types with F2LLM (#206)
 
 `vp run bench:retrieval:question-types` on 2026-12-22 with `f2llm-v2-80m`, 36 questions, artifact

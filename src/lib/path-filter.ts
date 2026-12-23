@@ -1,11 +1,15 @@
 import ignore from "ignore"
 
-/** Test paths against gitignore-style patterns. Returns nothing when there are no patterns. */
+/**
+ * Test paths against gitignore-style patterns. Returns nothing when there are no patterns. Case
+ * only counts with `caseSensitive`.
+ */
 export const pathMatcher = (
   patterns: readonly string[] = [],
+  { caseSensitive = false }: { readonly caseSensitive?: boolean } = {},
 ): ((path: string) => boolean) | undefined => {
   if (patterns.length === 0) return undefined
-  const matcher = ignore().add([...patterns])
+  const matcher = ignore({ ignoreCase: !caseSensitive }).add([...patterns])
   return (path) => matcher.ignores(path)
 }
 

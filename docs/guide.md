@@ -16,6 +16,46 @@ With `--json`, `root` names the project that the paths belong to, and `otherRang
 }
 ```
 
+### Path weights
+
+Test files repeat the words of the code they test and can rank above it. `pathWeights` in `.pix/config.json` lowers the score of files by path, and every file stays in the results. The list is empty by default. This entry covers common test folders and file names of TypeScript, JavaScript, Python, Rust, Java, and Kotlin:
+
+```json
+{
+  "pathWeights": [
+    {
+      "paths": [
+        "test/",
+        "tests/",
+        "__tests__/",
+        "**/src/*Test/",
+        "*.test.*",
+        "*.spec.[jt]s",
+        "*.spec.[jt]sx",
+        "*.spec.[cm][jt]s",
+        "test_*.py",
+        "*_test.*",
+        "conftest.py",
+        "tests.rs",
+        "*Test.*",
+        "*Tests.*",
+        "*[a-z0-9]IT.*"
+      ],
+      "weight": 0.9
+    }
+  ]
+}
+```
+
+With 0.9, the file with the answer came first for 58 instead of 51 out of 75 questions about production code, and for 8 instead of 9 out of 17 questions about tests. With 0.95 it was 55 out of 75, and still 9 out of 17. A weight of 0.8 pushed answers in tests out of the first five files ([measurement](../benchmarks/BASELINE.md#path-weights-for-test-files-205)).
+
+- `paths` takes the same patterns as `--ignore-path`, but upper and lower case differ, so `*Test.*` does not match `latest.ts`.
+- `weight` is above 0 and at most 1. To leave files out, use `--ignore-path`.
+- If several entries match a file, the last one decides. A later entry with the weight 1 exempts files, for example `src/test/resources/`. A file without a match has the weight 1.
+- Changes apply to the next query, without a new index.
+
+An enabled reranker orders its candidates by its own score. The weights only decide which files become candidates. When several projects are searched, each one uses its own weights.
+
 ## Projects
 
 Pix works from any subdirectory. It uses the closest directory with a `.pix` folder inside the Git checkout. `pix init` creates a separate project in the current directory. Pix does not index the home directory or the root of a drive unless `pix init` was run there.

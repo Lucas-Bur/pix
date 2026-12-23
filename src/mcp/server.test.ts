@@ -166,6 +166,7 @@ it.effect("the MCP server lists projects and searches several of them", () => {
               rank: 1,
               score: 0.5,
               channels: { dense: 0.5 },
+              pathWeight: 1,
               file: "a.md",
               startLine: 1,
               endLine: 1,
@@ -189,6 +190,7 @@ it.effect("the MCP server lists projects and searches several of them", () => {
     })
     expect(structuredContent).toMatchObject({ results: [{ root: "/notes", file: "a.md" }] })
     expect(JSON.stringify(structuredContent)).not.toContain("channels")
+    expect(JSON.stringify(structuredContent)).not.toContain("pathWeight")
   })
 })
 
@@ -285,6 +287,7 @@ it.effect("the MCP query tool limits the source text and says what it left out",
             rank,
             score: 1 / rank,
             channels: { dense: 1 / rank },
+            pathWeight: 1,
             file: `${rank}.md`,
             startLine: 1,
             endLine: 1,

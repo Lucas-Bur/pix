@@ -74,26 +74,27 @@ meaningful source-navigation targets.
 
 ### Question types
 
-The manifests in `benchmarks/corpus/question-types` hold 36 further questions from issue #206. They
+The manifests in `benchmarks/corpus/question-types` hold 59 further questions from issues #206 and #205. They
 cover cases the questions above miss:
 
-| Type                   | Questions | Corpora                      | What it measures                                                           |
-| ---------------------- | --------: | ---------------------------- | -------------------------------------------------------------------------- |
-| `german-question-code` |         6 | fd, Wahllokalsystem          | German question, answer in code. Wahllokalsystem has competing German docs |
-| `german-question-docs` |         5 | Wahllokalsystem              | German question, answer in German documentation                            |
-| `near-duplicate-class` |         6 | T3 Code, Wahllokalsystem     | Several classes or adapters with similar names and almost the same code    |
-| `document-version`     |         5 | OpenAPI                      | Five versions of one specification, one of them has the answer             |
-| `production-code`      |         4 | T3 Code, Wahllokalsystem     | Answer in production code, with tests for the same behavior next to it     |
-| `test-code`            |         5 | fd, T3 Code, Wahllokalsystem | Answer in a test file. Issue #205 must not make these unreachable          |
-| `outdated-document`    |         5 | Cloud Platform               | Architecture decisions, where older ones contradict the current one        |
+| Type                   | Questions | Corpora                             | What it measures                                                           |
+| ---------------------- | --------: | ----------------------------------- | -------------------------------------------------------------------------- |
+| `german-question-code` |         6 | fd, Wahllokalsystem                 | German question, answer in code. Wahllokalsystem has competing German docs |
+| `german-question-docs` |         5 | Wahllokalsystem                     | German question, answer in German documentation                            |
+| `near-duplicate-class` |         6 | T3 Code, Wahllokalsystem            | Several classes or adapters with similar names and almost the same code    |
+| `document-version`     |         5 | OpenAPI                             | Five versions of one specification, one of them has the answer             |
+| `production-code`      |        15 | T3 Code, Wahllokalsystem, beets     | Answer in production code, with tests for the same behavior next to it     |
+| `test-code`            |        17 | fd, T3 Code, Wahllokalsystem, beets | Answer in a test file. Issue #205 must not make these unreachable          |
+| `outdated-document`    |         5 | Cloud Platform                      | Architecture decisions, where older ones contradict the current one        |
 
-| Corpus          | Revision                                   | License           | Indexed scope                                                         |
-| --------------- | ------------------------------------------ | ----------------- | --------------------------------------------------------------------- |
-| Cloud Platform  | `4dadd1881d98bc4b66d097b45eb9115da78f1c8b` | MIT               | architecture decision records without `cp30/`                         |
-| fd              | `41532d114e2ba565fb5367d606c111b29b96450c` | MIT or Apache-2.0 | `src/**/*.rs` and `tests/**/*.rs`                                     |
-| OpenAPI         | `4f86429f134f7e48b6351563549b4502fc69de52` | Apache-2.0        | specification 2.0, 3.0.3, 3.0.4, 3.1.0 and 3.2.0                      |
-| T3 Code         | `badae6a5cc8325dcd5a145bea6f7b8ac692818a1` | MIT               | `apps/server/src/provider/Layers/**/*.ts` including tests             |
-| Wahllokalsystem | `18e7ed673fcc3216dd6f53bdfff05ebe4fafef13` | MIT               | German documentation, three Java services and the shared Java modules |
+| Corpus          | Revision                                   | License           | Indexed scope                                                                  |
+| --------------- | ------------------------------------------ | ----------------- | ------------------------------------------------------------------------------ |
+| beets           | `b7952299941543d4507ac7931edb223acd684b3d` | MIT               | importer, library, autotag and database code with their tests and test helpers |
+| Cloud Platform  | `4dadd1881d98bc4b66d097b45eb9115da78f1c8b` | MIT               | architecture decision records without `cp30/`                                  |
+| fd              | `41532d114e2ba565fb5367d606c111b29b96450c` | MIT or Apache-2.0 | `src/**/*.rs` and `tests/**/*.rs`                                              |
+| OpenAPI         | `4f86429f134f7e48b6351563549b4502fc69de52` | Apache-2.0        | specification 2.0, 3.0.3, 3.0.4, 3.1.0 and 3.2.0                               |
+| T3 Code         | `badae6a5cc8325dcd5a145bea6f7b8ac692818a1` | MIT               | `apps/server/src/provider/Layers/**/*.ts` including tests                      |
+| Wahllokalsystem | `18e7ed673fcc3216dd6f53bdfff05ebe4fafef13` | MIT               | German documentation, three Java services and the shared Java modules          |
 
 Each question has one query, written as a full sentence. The other three query forms exist for router
 fitting, and an exact identifier would remove the difficulty these types are about. The gold target is
@@ -302,7 +303,7 @@ channel rankings are reused for every fusion experiment:
 - a fixed five-channel `1/1/1/1/1` RRF baseline, equal-weight combinations and ablations
 - the historical RRF routing (`rrf`)
 - `production`, the fusion a product query with the selected Dense model uses, with the weights from
-  `resolveRouterConfig`. The "current Production router" of the guardrails below is a different
+  `resolveRouterConfig` and the default `pathWeights`. The "current Production router" of the guardrails below is a different
   baseline: it always uses the general `PRODUCTION_COMPATIBILITY_CONFIG`
 - `grep`, the text search baseline described above
 - a coarse relative weight grid with 1,023 raw configurations followed by bounded 0.1-step refinement

@@ -457,7 +457,9 @@ describe("retrieval benchmark fixture", () => {
     }
 
     // F2LLM weights Dense four times as high as BM25.
-    expect(fuseProduction(query, rankings, coverage, "f2llm-v2-80m")[0]?.chunkIndex).toBe(3)
+    expect(
+      fuseProduction(query, rankings, coverage, "f2llm-v2-80m", corpus.chunks)[0]?.chunkIndex,
+    ).toBe(3)
   })
 
   it("keeps equal-weight RRF separate from production routing", () => {

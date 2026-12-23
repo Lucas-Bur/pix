@@ -124,6 +124,36 @@ it.effect(
   },
 )
 
+const LOWER_TESTS = [{ paths: ["*.test.ts"], weight: 0.9 }]
+
+it.effect("QueryProject picks the reranker shortlist after path weights", () => {
+  const spec = makeChunk({ file: "src/parse.test.ts", text: "parse" })
+  const source = makeChunk({ id: "b2", idx: 1, file: "src/parse.ts", text: "parse" })
+  const fetchReranker: typeof fetch = () =>
+    Promise.resolve(Response.json({ results: [{ index: 0, relevance_score: -2 }] }))
+  return Effect.gen(function* () {
+    yield* indexFixture([spec, source], [makeEmbedding(), makeEmbedding()])
+    const { results } = yield* (yield* QueryProject).queryProject("parse", { noContent: true })
+    expect(results).toMatchObject([{ file: source.file, rerankScore: -2 }, { file: spec.file }])
+    expect(results[1]).not.toHaveProperty("rerankScore")
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfigJson({
+            pathWeights: LOWER_TESTS,
+            reranker: { url: "http://127.0.0.1:8091", candidates: 1, managed: false },
+          }),
+          [spec.file]: spec.text,
+          [source.file]: source.text,
+        },
+        embedderLayer: nonZeroEmbedder,
+      }),
+    ),
+    Effect.provideService(FetchHttpClient.Fetch, fetchReranker),
+  )
+})
+
 it.effect("QueryProject scores a single match, so it can be compared to other projects", () => {
   const chunk = makeChunk({ file: "only.ts", text: "hello" })
   return Effect.gen(function* () {
@@ -350,4 +380,30 @@ it.effect(
       ),
       Effect.scoped,
     ),
+)
+
+it.effect("QueryProject applies the path weights configured at query time", () =>
+  Effect.gen(function* () {
+    yield* indexFixture(
+      [
+        makeChunk({ id: "a1", idx: 0, file: "src/parse.test.ts", text: "parse request" }),
+        makeChunk({ id: "a2", idx: 1, file: "src/parse.ts", text: "parse request" }),
+      ],
+      [makeEmbedding(0.1), makeEmbedding(0.1)],
+    )
+    const project = yield* QueryProject
+    const store = yield* ConfigStore
+    const query = (options: SearchOptions = {}) =>
+      Effect.map(
+        project.queryProject("parse request", { noContent: true, ...options }),
+        ({ results }) => results.map(({ file }) => file),
+      )
+
+    expect(yield* query()).toEqual(["src/parse.test.ts", "src/parse.ts"])
+
+    yield* store.writeConfig({ ...DEFAULT_CONFIG, pathWeights: LOWER_TESTS })
+    expect(yield* query()).toEqual(["src/parse.ts", "src/parse.test.ts"])
+    expect(yield* query({ topK: 1 })).toEqual(["src/parse.ts"])
+    expect(yield* query({ topK: 1, onlyPaths: ["*.test.ts"] })).toEqual(["src/parse.test.ts"])
+  }).pipe(Effect.provide(hybridLayer), Effect.scoped),
 )

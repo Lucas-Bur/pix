@@ -112,6 +112,32 @@ it.effect("readConfig returns ConfigValidationError for an invalid secret patter
   ),
 )
 
+it.effect("readConfig reads path weights and fills them when missing", () =>
+  Effect.gen(function* () {
+    const read = (config: string) =>
+      Effect.gen(function* () {
+        return (yield* (yield* ConfigStore).readConfig).pathWeights
+      }).pipe(Effect.provide(makeLayer({ ".pix/config.json": config })))
+    expect(yield* read("{}")).toEqual(DEFAULT_CONFIG.pathWeights)
+    const pathWeights = [{ paths: ["docs/"], weight: 0.5 }]
+    expect(yield* read(JSON.stringify({ pathWeights }))).toEqual(pathWeights)
+  }),
+)
+
+it.effect.each([0, -1, 1.5])("readConfig rejects the path weight %d", (weight) =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip((yield* ConfigStore).readConfig)
+    expect(error._tag).toBe("ConfigValidationError")
+    expect(error.message).toContain("pathWeights")
+  }).pipe(
+    Effect.provide(
+      makeLayer({
+        ".pix/config.json": JSON.stringify({ pathWeights: [{ paths: ["docs/"], weight }] }),
+      }),
+    ),
+  ),
+)
+
 it.effect("readConfig returns ConfigValidationError for invalid enum value", () =>
   Effect.gen(function* () {
     const store = yield* ConfigStore

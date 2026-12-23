@@ -64,7 +64,7 @@ export const makeLargeIndexSeed = (count: number = 150) => ({
         makeStoredChunk({
           id: `chunk${index}`,
           idx: index,
-          file: `/src/file${index}.ts`,
+          file: `src/file${index}.ts`,
           startLine: 1,
           endLine: 1,
           text: `content ${index}`,
