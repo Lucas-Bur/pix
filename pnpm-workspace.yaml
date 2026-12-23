@@ -13,6 +13,7 @@ allowBuilds:
   fallow: true
   msgpackr-extract: true
   tree-sitter: true
+  tree-sitter-go: true
   tree-sitter-java: true
   tree-sitter-javascript: true
   tree-sitter-python: true

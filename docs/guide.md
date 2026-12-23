@@ -55,6 +55,9 @@ Pix follows `.gitignore` and leaves out:
 - files that contain a private key or an access token of AWS, GitHub, GitLab, or Slack. `pix index` names them. The patterns are in `secretPatterns`. After changing them, run `pix reset` and `pix index`.
 - symbolic links. Use `--root` to search a directory elsewhere.
 - files without an extension, unless their first line starts with `#!`
+- file types that pix does not know, for example images. `pix status` lists them.
+
+Pix splits TypeScript, JavaScript, Python, Rust, Java, Kotlin, and Go along functions and classes. It splits all other text files along lines.
 
 `pix index --ignore-path PATTERN` and `--skip-extension EXTENSION` leave out more for one run.
 

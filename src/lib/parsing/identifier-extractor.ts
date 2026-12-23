@@ -97,7 +97,11 @@ export const extractIdentifiers = (
     const nameNode = node.childForFieldName("name")
     if (nameNode === null) return []
     if (node.type === "variable_declarator") return collectBoundNames(nameNode)
-    return [nameNode.text]
+    // Go declares several names at once: `const min, max = 1, 10`.
+    return node
+      .childrenForFieldName("name")
+      .filter(({ isNamed }) => isNamed)
+      .map(({ text }) => text)
   }
 
   const walk = (node: Parser.SyntaxNode): void => {
