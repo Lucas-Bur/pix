@@ -12,6 +12,7 @@ import relativePaths from "./migrations/007-relative-paths.js"
 import sharedEmbeddingCache from "./migrations/008-shared-embedding-cache.js"
 import baseIndex from "./migrations/009-base-index.js"
 import dropDtype from "./migrations/010-drop-dtype.js"
+import contentVersion from "./migrations/011-content-version.js"
 
 const migrations = {
   "001_initial_index": initialIndex,
@@ -24,6 +25,7 @@ const migrations = {
   "008_shared_embedding_cache": sharedEmbeddingCache,
   "009_base_index": baseIndex,
   "010_drop_dtype": dropDtype,
+  "011_content_version": contentVersion,
 } as const
 
 /** Number of the last migration. Databases with another number cannot be read together. */

@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Option } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
 
@@ -13,6 +13,7 @@ import { TEST_INDEX_CONTRACT } from "../../tests/test-utils/fixtures.js"
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { GetStatus } from "../application/get-status.js"
+import { fitsContract } from "../domain/index-data.js"
 import { IndexStore } from "../domain/ports.js"
 import { SPARSE_CONTRACT } from "../domain/sparse.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
@@ -120,6 +121,22 @@ it.effect("IndexStore round-trips index diagnostics and chunking metadata", () =
       expect(snapshot.value.meta.diagnostics).toEqual(diagnostics)
       expect(snapshot.value.meta.chunkTokens).toBe(512)
     }
+  }).pipe(Effect.provide(isLayer), Effect.scoped),
+)
+
+it.effect("an index written by a pix version without content versions keeps its vectors", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const store = yield* storeFixture([makeChunk()], [makeEmbedding()])
+    const load = Effect.map(store.loadIndexSnapshot(TEST_INDEX_CONTRACT), Option.getOrThrow)
+    expect(fitsContract(yield* load, TEST_INDEX_CONTRACT)).toBe(true)
+
+    // Older versions do not name the column when they write, so it gets its default.
+    yield* sql`UPDATE index_meta SET content_version = 0`
+
+    const outdated = yield* load
+    expect(fitsContract(outdated, TEST_INDEX_CONTRACT)).toBe(false)
+    expect(outdated.entries.map(({ vector }) => vector)).toEqual([makeEmbedding().vector])
   }).pipe(Effect.provide(isLayer), Effect.scoped),
 )
 

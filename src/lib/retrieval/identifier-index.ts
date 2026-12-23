@@ -30,7 +30,7 @@ export const buildIdentifierIndex = (identifiers: readonly Identifier[]): Identi
   }
 
   for (const id of identifiers) {
-    const name = id.name.toLowerCase()
+    const name = id.name.normalize("NFC").toLowerCase()
     add(exact, name, id.chunkIndex)
 
     for (const word of splitIdentifier(id.name)) {

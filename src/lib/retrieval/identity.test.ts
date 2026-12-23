@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 
+import { buildIdentifierIndex } from "./identifier-index.js"
 import { rankIdentity } from "./identity.js"
 
 describe("rankIdentity", () => {
@@ -33,5 +34,11 @@ describe("rankIdentity", () => {
     const index = { exact: { resolveembedderconfig: [3] }, split: {} }
     expect(rankIdentity("resolveEmbedderConfig", index)).toEqual([{ chunkIndex: 3, score: 1.0 }])
     expect(rankIdentity("RESOLVEEMBEDDERCONFIG", index)).toEqual([{ chunkIndex: 3, score: 1.0 }])
+  })
+
+  it("finds an identifier with an umlaut in composed and decomposed form", () => {
+    const index = buildIdentifierIndex([{ name: "pru\u0308fen", kind: "function", chunkIndex: 1 }])
+    expect(rankIdentity("pr\u00fcfen", index)).toEqual([{ chunkIndex: 1, score: 1 }])
+    expect(rankIdentity("pru\u0308fen", index)).toEqual([{ chunkIndex: 1, score: 1 }])
   })
 })
