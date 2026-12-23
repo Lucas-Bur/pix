@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.1.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.0.2...pix-v1.1.0) (2026-12-23)
+
+### Features
+
+- `pix query` matches exact identifiers that a question mentions, in backticks or in a spelling such as `runQuery`, `HTTPException`, or `max_size`. [#253](https://github.com/Lucas-Bur/pix/pull/253)
+- Go files are split along functions and types. About 45 more file extensions are indexed, among them `.mjs`, `.cs`, `.rb`, `.php`, `.swift`, `.vue`, and `.proto`. [#252](https://github.com/Lucas-Bur/pix/pull/252)
+- Markdown files are split at their `#` headings. [#257](https://github.com/Lucas-Bur/pix/pull/257)
+- The new setting `pathWeights` ranks files lower by path without leaving them out, for example tests. It is empty by default. [#261](https://github.com/Lucas-Bur/pix/pull/261)
+
+### Bug fixes
+
+- The text search finds words with umlauts and other letters outside of a-z. [#251](https://github.com/Lucas-Bur/pix/pull/251)
+- A query with a word such as "constructor" no longer fails with `entries is not iterable`. [#255](https://github.com/Lucas-Bur/pix/pull/255)
+- Large functions and classes are split along the syntax tree. The signature stays with the first statements, and a syntax error no longer makes pix split the whole file along lines. [#254](https://github.com/Lucas-Bur/pix/pull/254)
+- The index contains function and class names that a chunk from the middle of a class did not reveal, such as `include_router` in FastAPI. [#256](https://github.com/Lucas-Bur/pix/pull/256)
+
+### Upgrade
+
+The first query rebuilds an existing index once. Chunks with changed text need new embeddings, which can take a few minutes in a large project.
+
 ## [1.0.2](https://github.com/Lucas-Bur/pix/compare/pix-v1.0.1...pix-v1.0.2) (2026-12-22)
 
 ### Bug fixes
