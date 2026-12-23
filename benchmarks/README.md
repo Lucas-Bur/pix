@@ -305,7 +305,7 @@ channel rankings are reused for every fusion experiment:
 - a fixed five-channel `1/1/1/1/1` RRF baseline, equal-weight combinations and ablations
 - the historical RRF routing (`rrf`)
 - `production`, the fusion of a product query, with the weights from `PRODUCTION_ROUTER_CONFIG` and the default
-  `pathWeights`. The "current Production router" of the guardrails below uses the same weights
+  `pathWeights`. It includes the signals for whole files, with imports from the complete repository. The "current Production router" of the guardrails below uses the same weights without these signals
 - `grep`, the text search baseline described above
 - a coarse relative weight grid with 1,023 raw configurations followed by bounded 0.1-step refinement
 - exact Shapley contribution for holdout `Recall@20`

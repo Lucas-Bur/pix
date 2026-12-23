@@ -122,7 +122,7 @@ for a `.git` directory and returns them as `excludedRepositories`. Linked worktr
 
 ### IndexStore
 
-Owns `.pix/index.db`, which contains active chunks and Float32 Dense embedding BLOBs, learned Sparse metadata/IDF/postings, file observations, BM25, identifier postings, the resolved chunk-token contract, and Effect SQL migration history. All vectors are computed before one short SQLite transaction replaces the index, so inference never holds the write lock. Dense and Sparse inference run at the same time. Editable config and aliases remain files. A changed chunk-token limit or `INDEX_CONTENT_VERSION` sends all source files through chunking again; vectors of unchanged chunks are reused. Raise the version whenever chunks, words, or identifiers are derived differently. File paths are stored and printed relative to the project root, so a copied `.pix` stays reusable in another checkout.
+Owns `.pix/index.db`, which contains active chunks and Float32 Dense embedding BLOBs, learned Sparse metadata/IDF/postings, file observations, BM25, identifier postings, the resolved chunk-token contract, and Effect SQL migration history. All vectors are computed before one short SQLite transaction replaces the index, so inference never holds the write lock. Dense and Sparse inference run at the same time. Editable config and aliases remain files. A changed chunk-token limit or `INDEX_CONTENT_VERSION` sends all source files through chunking again; vectors of unchanged chunks are reused. Raise the version whenever chunks, words, identifiers, or imports are derived differently. File paths are stored and printed relative to the project root, so a copied `.pix` stays reusable in another checkout.
 
 ### Core Scope
 
@@ -134,6 +134,14 @@ The router sets the weight of each ranking before fusion. Production uses the sa
 query and Dense model (`PRODUCTION_ROUTER_CONFIG`, ADR-0032). The router can also adjust weights by signals such
 as score geometry, term coverage, and query length. Their influence is zero in production; the benchmark's router
 search still covers them.
+
+### File Signal
+
+Ranking of whole files, listed in `FILE_SIGNAL_NAMES`. `routeAndFuse` adds its normalized value, times the weight in
+`FILE_SIGNAL_WEIGHTS`, to every chunk of the file that a channel found. `importNames` is BM25 over the names under
+which other files import a file. `extractModule` reads the imports of a file, and `buildImportNameIndex` matches them
+to files again at every refresh. Results carry the raw scores in `channels`, because `mergeProjects` needs them.
+See ADR-0033.
 
 ### Path Weights
 

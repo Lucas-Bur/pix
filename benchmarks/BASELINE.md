@@ -30,6 +30,29 @@ corpora with test files among its chunks. It is in a test file for the 17 `test-
 Even 0.95 moved one test answer down, so the default is an empty list. The 17 test questions are too
 few to measure a small loss precisely, and 14 of them contain the word "test".
 
+## Signals for whole files
+
+Measured on 2026-12-23 with the variant `production`, no reranker. 328 questions: the router corpora without Effect, and
+the question types of the same repositories. "Before" has no file signals, "names" adds the
+[import names](../docs/adr/0033-ranking-signals-for-whole-files.md) with a weight of 0.2.
+
+| Dense model | Corpus    | File R@1 before | names | R@5 before | names | NDCG@20 before | names |
+| ----------- | --------- | --------------: | ----: | ---------: | ----: | -------------: | ----: |
+| F2LLM       | Alacritty |            66.7 |  68.3 |       91.7 |  86.7 |           77.3 |  79.2 |
+| F2LLM       | beets     |            65.2 |  63.8 |       69.6 |  72.5 |           62.9 |  63.8 |
+| F2LLM       | FastAPI   |            58.3 |  58.3 |       82.5 |  78.3 |           68.6 |  67.2 |
+| F2LLM       | fd        |            75.8 |  77.3 |       78.8 |  80.3 |           69.7 |  69.3 |
+| F2LLM       | T3 Code   |            68.5 |  74.0 |       75.3 |  76.7 |           72.6 |  73.5 |
+| F2LLM       | all five  |            67.1 |  68.6 |       79.1 |  78.7 |           70.1 |  70.5 |
+| Qwen3       | Alacritty |            70.0 |  71.7 |       81.7 |  83.3 |           73.4 |  73.7 |
+| Qwen3       | beets     |            69.6 |  71.0 |       75.4 |  76.8 |           64.9 |  65.8 |
+| Qwen3       | FastAPI   |            68.3 |  70.0 |       84.2 |  80.8 |           74.3 |  72.3 |
+| Qwen3       | fd        |            72.7 |  81.8 |       81.8 |  80.3 |           70.9 |  73.3 |
+| Qwen3       | T3 Code   |            71.2 |  79.5 |       82.2 |  84.9 |           72.6 |  74.6 |
+| Qwen3       | all five  |            70.4 |  75.0 |       80.9 |  81.3 |           71.1 |  71.9 |
+
+One question is 1.4 to 1.7 points of a corpus, so single rows say little.
+
 ## Measurements of 2026-12-23
 
 One-off measurements with the production adapters and fusion, no reranker. Unless stated otherwise they use
