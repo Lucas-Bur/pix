@@ -64,8 +64,9 @@ Giving the bonus to fewer chunks is worse, measured with both signals, all quest
 | all, with half as much for each further | 74.5 |    65.3 |
 | only the best one                       | 73.5 |    64.7 |
 
-The reranker gets the best 20 chunks before they are grouped, so it can see fewer files than before. Nobody measured
-the signals with a reranker.
+The built CLI was also compared with 1.2.0 on seven whole repositories, with grouped results. File R@1 rose from 52.8 to
+60.1 %. The optional reranker replaces the order of the best 20 chunks, so little of that gain is left with it: 42.7 to
+43.4 %. The numbers are in [BASELINE.md](../../benchmarks/BASELINE.md#whole-repositories-with-the-built-cli).
 
 Alacritty without its reference tests, 983 chunks in 110 files, F2LLM on an NVIDIA GPU under WSL2. The machine was busy
 and pix ran with low priority, so the index times vary by several seconds between two runs:
