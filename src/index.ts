@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import { CliConfig } from "effect/cli"
 
 import { PixCliConfig } from "./cli-config.js"
-import { CliPresenterLive, reportUnhandled } from "./cli-errors.js"
+import { CliPresenterLive, reportDefect, reportUnhandled } from "./cli-errors.js"
 import { cli } from "./cli.js"
 import { setupTerminalCleanup } from "./display/terminalCleanup.js"
 import { ModelServerEntry } from "./domain/model-server.js"
@@ -18,6 +18,7 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
 
 const main = cli.pipe(
   Effect.catch(reportUnhandled),
+  Effect.catchDefect(reportDefect),
   Effect.provide(CliPresenterLive),
   Effect.provideService(CliConfig.CliConfig, PixCliConfig),
   Effect.provideService(ModelServerEntry, process.argv[1]),

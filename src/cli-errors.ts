@@ -56,3 +56,15 @@ export const reportUnhandled = <E>(error: E) =>
       : Console.error(`${formatted.code}: ${errorText(formatted)}`)
     return yield* Effect.fail(markReported(error))
   })
+
+/**
+ * Print a crash, which is a bug in pix. The main runner would log it to stdout, where `--json`
+ * callers expect only JSON. The stack trace goes to stderr for a bug report.
+ */
+export const reportDefect = (defect: unknown) =>
+  Effect.gen(function* () {
+    if (yield* wantsJson) yield* Console.log(JSON.stringify(formatError(defect)))
+    yield* Console.error(defect)
+    // A new error, because the mark cannot be set on a string or a frozen object.
+    return yield* Effect.die(markReported(new Error("Crash", { cause: defect })))
+  })

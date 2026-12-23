@@ -19,7 +19,8 @@
 - Give every public command and flag generated-help metadata. Use descriptions, unit-bearing
   metavariables, visible defaults, and focused examples.
 - Report command failures with `reportError`. `src/cli-errors.ts` prints everything that fails outside a handler,
-  so stdout contains only JSON with `--json` and no error appears twice or with a stack trace.
+  so stdout contains only JSON with `--json` and no error appears twice or with a stack trace. Only a
+  crash, which is a bug in pix, prints its stack trace, on stderr.
 - Error messages name the affected file or setting and the next step. MCP clients see only `message`.
 - Name boolean flags positively and let Effect generate their `--no-*` form. For example, define
   `content` with a true default so users can pass `--no-content`; do not define a boolean named

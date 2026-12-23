@@ -5,7 +5,7 @@ import * as Stdio from "effect/Stdio"
 
 import { runCommand } from "../tests/test-utils/command.js"
 import { memoryFsLayer } from "../tests/test-utils/memfs.js"
-import { CliPresenterLive, reportUnhandled } from "./cli-errors.js"
+import { CliPresenterLive, reportDefect, reportUnhandled } from "./cli-errors.js"
 import { StoreError } from "./domain/errors.js"
 
 const probe = Command.make(
@@ -16,6 +16,8 @@ const probe = Command.make(
   Command.withSubcommands([
     Command.make("find", { name: Argument.String("name") }, () => Effect.void),
     Command.make("fail", {}, () => new StoreError({ message: "disk unplugged" })),
+    Command.make("crash", {}, () => Effect.die(new TypeError("words is not iterable"))),
+    Command.make("crash-with-text", {}, () => Effect.die("no tag fits on a string")),
   ]),
 )
 
@@ -30,6 +32,8 @@ const run = (args: readonly string[]) =>
     })
     const error = yield* runCommand(probe)([...args]).pipe(
       Effect.catch(reportUnhandled),
+      Effect.catchDefect(reportDefect),
+      Effect.catchDefect(Effect.fail),
       Effect.flip,
       Effect.provide(CliPresenterLive),
       Effect.provide(memoryFsLayer({})),
@@ -70,6 +74,23 @@ it.effect("a failure that no command reported appears once and without a stack t
       error: true,
       code: "STORE_ERROR",
       message: "disk unplugged",
+    })
+  }),
+)
+
+it.effect("a crash keeps stdout free of everything but JSON and shows its origin on stderr", () =>
+  Effect.gen(function* () {
+    const json = yield* run(["crash", "--json"])
+    expect(JSON.parse(json.stdout)).toEqual({
+      error: true,
+      code: "UNKNOWN",
+      message: "words is not iterable",
+    })
+    expect(json.stderr).toBe("TypeError: words is not iterable")
+    expect(json.error).toMatchObject({ [Runtime.errorReported]: false })
+    expect(yield* run(["crash"])).toMatchObject({ stdout: "", stderr: json.stderr })
+    expect((yield* run(["crash-with-text"])).error).toMatchObject({
+      [Runtime.errorReported]: false,
     })
   }),
 )
