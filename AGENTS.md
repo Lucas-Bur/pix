@@ -89,7 +89,7 @@ yield * Stream.runCollect(stream.pipe(Effect.timeout("5 seconds")))
 ### Recommended Flags
 
 ```bash
-pix query --json --top 5 --no-content "<semantic description>"
+pix query --json --top 5 --no-content '<question> <3-8 keywords as in the code> `likelyName`'
 ```
 
 - `--json` — structured output, parseable by agents

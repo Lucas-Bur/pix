@@ -52,7 +52,7 @@ const queryParameters = Schema.Struct({
 
 const QueryTool = Tool.make("query", {
   description:
-    "Find files related to a concept in natural language, in the current repository and its default projects, or in the projects named in roots. Use this first when exploring an unfamiliar codebase, then read the returned files at startLine-endLine and otherRanges. The index in .pix is refreshed first, source files are never changed. Do not use this for exact identifier or literal-string lookup when the name is already known.",
+    "Find files related to a concept, in the current repository and its default projects, or in the projects named in roots. Use this first when exploring an unfamiliar codebase, then read the returned files at startLine-endLine and otherRanges. The index in .pix is refreshed first, source files are never changed. Do not use this for exact identifier or literal-string lookup when the name is already known.",
   parameters: queryParameters.annotate({
     messageUnexpectedKey: `Unknown argument. Accepted arguments: ${Object.keys(queryParameters.fields).join(", ")}.`,
   }),
@@ -170,7 +170,7 @@ const MCP_PROTOCOLS = [
  * session.
  */
 const INSTRUCTIONS =
-  "Use query to find code or documents by meaning when you do not know the exact names, and text search for known identifiers. query refreshes the index itself. Results name files and lines relative to root, so read those lines or pass includeText. Without roots, query searches the project the server was started in and the default projects saved for it. To search others, pass names or paths from project_list as roots. If excludedRepositories in a response names the code you need, repeat the query with those roots. The first query of a project indexes it, which can take minutes. If the call times out, repeat it: finished work is kept. To save aliases or default projects, change settings, or see the index status, run pix --help in a shell."
+  "Use query to find code or documents by meaning when you do not know the exact names, and text search for known identifiers. Write the question, keywords and a guessed name into one query. query refreshes the index itself. Results name files and lines relative to root, so read those lines or pass includeText. Without roots, query searches the project the server was started in and the default projects saved for it. To search others, pass names or paths from project_list as roots. If excludedRepositories in a response names the code you need, repeat the query with those roots. The first query of a project indexes it, which can take minutes. If the call times out, repeat it: finished work is kept. To save aliases or default projects, change settings, or see the index status, run pix --help in a shell."
 
 /** The saved aliases do not need a tool, because an agent has to know them before it searches. */
 const describeAliases = (aliases: readonly QueryAlias[]) =>

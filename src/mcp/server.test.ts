@@ -107,7 +107,7 @@ it.effect("the MCP query tool publishes guidance and parameter descriptions", ()
     expect(queryTool?.inputSchema).toMatchObject({ additionalProperties: false })
     expect(queryTool?.inputSchema).toHaveProperty(
       "properties.query.anyOf.0.description",
-      expect.stringContaining("Natural-language description"),
+      expect.stringContaining("keywords as they may appear in the code"),
     )
     expect(queryTool?.inputSchema).toHaveProperty(
       "properties.includeText.anyOf.0.description",

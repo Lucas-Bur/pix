@@ -91,7 +91,7 @@ export const QueryRequestSchema = Schema.Struct({
   query: Schema.String.pipe(
     Schema.annotate({
       description:
-        "Natural-language description of the code or documentation to locate. Use concepts when the exact file or symbol is unknown.",
+        "What to find, in one text: the question as a sentence, then 3 to 8 keywords as they may appear in the code or document, and a likely function, class, or setting name in backticks. A wrong guess does little harm. Example: Where are expired sessions removed? session cleanup expire delete store `removeExpiredSessions`",
     }),
   ),
   roots: Schema.optional(
