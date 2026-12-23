@@ -217,7 +217,7 @@ export const runRetrievalBenchmark = (
     )
 
     const artifact: BenchmarkArtifact = {
-      schemaVersion: 32,
+      schemaVersion: 33,
       benchmarkProfile: profile,
       scoutSequence,
       seedHypotheses,

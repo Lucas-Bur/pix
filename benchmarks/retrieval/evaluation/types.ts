@@ -109,6 +109,7 @@ export type RetrievalVariant =
   | "rrf-no-camelcase"
   | "rrf-no-bm25"
   | "rrf-no-dense"
+  | "production"
 
 /** One query-level metric row in a benchmark artifact. */
 export interface QueryMeasurement {
@@ -135,6 +136,14 @@ export interface QueryMeasurement {
   readonly successAt10: boolean
   readonly successAt20: boolean
   readonly reciprocalRank: number
+  /** Fraction of distinct gold files among the first K files of the grouped result list. */
+  readonly fileRecallAt5: number
+  readonly fileRecallAt10: number
+  readonly fileRecallAt20: number
+  /** Whether every distinct gold file is among the first K files of the grouped result list. */
+  readonly fileSuccessAt5: boolean
+  readonly fileSuccessAt10: boolean
+  readonly fileSuccessAt20: boolean
   readonly goldRanks: readonly (number | null)[]
   readonly contextRecall: Readonly<Record<string, number>>
   readonly queryDurationMs: number
@@ -399,7 +408,7 @@ export interface BenchmarkTimings {
 
 /** Reproducible machine-readable output of one complete benchmark run. */
 export interface BenchmarkArtifact {
-  readonly schemaVersion: 32
+  readonly schemaVersion: 33
   /** Profile controlling benchmark coverage without changing retrieval behavior. */
   readonly benchmarkProfile: BenchmarkProfile
   /** Global-scout sequence used to seed the router beam search. */

@@ -35,7 +35,9 @@ import { withSqliteBenchmarkStore } from "../execution/sqlite-index.js"
 import { foldKey } from "./folds.js"
 import {
   contextRecallAtBudget,
+  fileRecallAt,
   goldTargetRanks,
+  groupedFiles,
   normalizedDiscountedCumulativeGain,
   recallAt,
   reciprocalRank,
@@ -43,7 +45,7 @@ import {
   successAt,
 } from "./metrics.js"
 import { reportBenchmarkProgress } from "./progress.js"
-import { fuseVariant, rankLexicalChannels, RETRIEVAL_VARIANTS } from "./ranking.js"
+import { fuseProduction, fuseVariant, rankLexicalChannels, RETRIEVAL_VARIANTS } from "./ranking.js"
 import type { BenchmarkArtifact, QueryMeasurement } from "./types.js"
 import type { WeightSearchSample } from "./weight-search.js"
 
@@ -208,6 +210,11 @@ const buildModelSamples = (
       const rankings = rankingsByQuery[queryIndex]
       if (rankings === undefined)
         return yield* Effect.fail(new Error(`No cached rankings for query ${queryIndex}`))
+      const termCoverage = buildQueryTermCoverage(
+        entry.query,
+        corpus.bm25Index,
+        corpus.identifierIndex,
+      )
       const sample: WeightSearchSample = {
         repository: manifest.id,
         intentId: question.id,
@@ -217,14 +224,18 @@ const buildModelSamples = (
         rankings,
         targets,
         chunks: corpus.chunks,
-        termCoverage: buildQueryTermCoverage(entry.query, corpus.bm25Index, corpus.identifierIndex),
+        termCoverage,
       }
       modelSamples.push(sample)
       for (const variant of RETRIEVAL_VARIANTS) {
         const variantStartedAt = performance.now()
-        const ranked = fuseVariant(variant, entry.query, rankings)
+        const ranked =
+          variant === "production"
+            ? fuseProduction(entry.query, rankings, termCoverage, model)
+            : fuseVariant(variant, entry.query, rankings)
         const queryDurationMs =
           (channelDurations[queryIndex] ?? 0) + performance.now() - variantStartedAt
+        const files = groupedFiles(ranked, corpus.chunks, 20)
         modelMeasurements.push({
           repository: manifest.id,
           language: manifest.language,
@@ -249,6 +260,12 @@ const buildModelSamples = (
           successAt10: successAt(ranked, targets, 10),
           successAt20: successAt(ranked, targets, 20),
           reciprocalRank: reciprocalRank(ranked, targets),
+          fileRecallAt5: fileRecallAt(files, question.groundTruth, 5),
+          fileRecallAt10: fileRecallAt(files, question.groundTruth, 10),
+          fileRecallAt20: fileRecallAt(files, question.groundTruth, 20),
+          fileSuccessAt5: fileRecallAt(files, question.groundTruth, 5) === 1,
+          fileSuccessAt10: fileRecallAt(files, question.groundTruth, 10) === 1,
+          fileSuccessAt20: fileRecallAt(files, question.groundTruth, 20) === 1,
           goldRanks: goldTargetRanks(ranked, targets),
           contextRecall: Object.fromEntries(
             CONTEXT_BUDGETS.map((budget) => [

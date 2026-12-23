@@ -4,15 +4,18 @@ import {
   type ChannelName,
   type ChannelRankings,
   type ChannelWeights,
+  resolveRouterConfig,
 } from "../../../src/domain/retrieval.js"
 import { rankBm25 } from "../../../src/lib/retrieval/bm25.js"
 import { rankCamelCase } from "../../../src/lib/retrieval/camelcase.js"
 import {
   buildRoutingEvidence,
+  type QueryTermCoverage,
   routeWithEvidence,
 } from "../../../src/lib/retrieval/evidence-router.js"
 import { fuseRankings } from "../../../src/lib/retrieval/fusion.js"
 import { rankIdentity } from "../../../src/lib/retrieval/identity.js"
+import { routeAndFuse } from "../../../src/lib/retrieval/route-and-fuse.js"
 import type { PreparedCorpus } from "../corpus/prepare.js"
 import { HISTORICAL_RRF_BASELINE_CONFIG } from "./baseline.js"
 import type { RetrievalVariant } from "./types.js"
@@ -43,9 +46,13 @@ export const RETRIEVAL_VARIANTS: readonly RetrievalVariant[] = [
   "rrf-no-camelcase",
   "rrf-no-bm25",
   "rrf-no-dense",
+  "production",
 ]
 
-const channelsForVariant = (variant: RetrievalVariant): readonly ChannelName[] => {
+/** Variants fused with RRF by the benchmark itself, as opposed to the product query pipeline. */
+type DiagnosticVariant = Exclude<RetrievalVariant, "production">
+
+const channelsForVariant = (variant: DiagnosticVariant): readonly ChannelName[] => {
   switch (variant) {
     case "identity":
     case "camelcase":
@@ -97,9 +104,22 @@ export const rankLexicalChannels = (
   bm25: rankBm25(query, corpus.bm25Index),
 })
 
-/** Fuse precomputed channel rankings with production query-routing weights. */
+/** Fuse precomputed channel rankings the way a product query with this Dense model does. */
+export const fuseProduction = (
+  query: string,
+  rankings: ChannelRankings,
+  termCoverage: QueryTermCoverage,
+  model: string,
+): readonly RankedChunk[] =>
+  routeAndFuse(
+    rankings,
+    buildRoutingEvidence(query, rankings, termCoverage),
+    resolveRouterConfig(model),
+  )
+
+/** Fuse precomputed channel rankings with equal weights or the historical RRF routing. */
 export const fuseVariant = (
-  variant: RetrievalVariant,
+  variant: DiagnosticVariant,
   query: string,
   lists: ChannelRankings,
 ): readonly RankedChunk[] => {

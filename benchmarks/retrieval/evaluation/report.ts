@@ -321,6 +321,12 @@ const renderQualitySections = (artifact: BenchmarkArtifact): readonly string[] =
         percent(average(rows, (row) => Number(row.successAt10))),
         percent(average(rows, (row) => Number(row.successAt20))),
         average(rows, (row) => row.reciprocalRank).toFixed(3),
+        percent(average(rows, (row) => row.fileRecallAt5)),
+        percent(average(rows, (row) => row.fileRecallAt10)),
+        percent(average(rows, (row) => row.fileRecallAt20)),
+        percent(average(rows, (row) => Number(row.fileSuccessAt5))),
+        percent(average(rows, (row) => Number(row.fileSuccessAt10))),
+        percent(average(rows, (row) => Number(row.fileSuccessAt20))),
         percent(average(rows, (row) => row.contextRecall["2048"] ?? 0)),
         percent(average(rows, (row) => row.contextRecall["4096"] ?? 0)),
       ]
@@ -353,6 +359,11 @@ const renderQualitySections = (artifact: BenchmarkArtifact): readonly string[] =
     })
 
   return [
+    "",
+    "## Quality by Query Form",
+    "",
+    "`R@K`, `NDCG@K` and `S@K` count chunks. `File R@K` and `File S@K` count distinct files after the production grouping by file. `production` is the fusion a product query with this model uses.",
+    "",
     ...renderTable(
       [
         "Repository",
@@ -370,6 +381,12 @@ const renderQualitySections = (artifact: BenchmarkArtifact): readonly string[] =
         "S@10",
         "S@20",
         "MRR",
+        "File R@5",
+        "File R@10",
+        "File R@20",
+        "File S@5",
+        "File S@10",
+        "File S@20",
         "Ctx@2k",
         "Ctx@4k",
       ],
@@ -378,6 +395,12 @@ const renderQualitySections = (artifact: BenchmarkArtifact): readonly string[] =
         "---",
         "---",
         "---",
+        "---:",
+        "---:",
+        "---:",
+        "---:",
+        "---:",
+        "---:",
         "---:",
         "---:",
         "---:",

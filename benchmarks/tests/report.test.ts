@@ -5,7 +5,7 @@ import { renderMarkdownReport } from "../retrieval/evaluation/report.js"
 import { routerSearchStrategyFor, type BenchmarkArtifact } from "../retrieval/evaluation/types.js"
 
 const artifact = {
-  schemaVersion: 32,
+  schemaVersion: 33,
   benchmarkProfile: "smoke",
   scoutSequence: "halton",
   seedHypotheses: false,
@@ -64,6 +64,12 @@ const artifact = {
       successAt10: true,
       successAt20: true,
       reciprocalRank: 0.5,
+      fileRecallAt5: 0.25,
+      fileRecallAt10: 0.75,
+      fileRecallAt20: 1,
+      fileSuccessAt5: false,
+      fileSuccessAt10: false,
+      fileSuccessAt20: true,
       goldRanks: [2],
       contextRecall: { "2048": 1, "4096": 1 },
       queryDurationMs: 0,
@@ -86,6 +92,15 @@ it("renders the complete NDCG and direct-objective contract", () => {
   expect(report).toContain("Recall-first direct-ablation")
   expect(report).toContain("reranker-top20")
   expect(report).toContain("reranker-top50")
+})
+
+it("renders file-level quality next to the chunk metrics", () => {
+  const report = renderMarkdownReport(artifact)
+
+  expect(report).toContain(
+    "MRR | File R@5 | File R@10 | File R@20 | File S@5 | File S@10 | File S@20",
+  )
+  expect(report).toContain("| 0.500 | 25.0% | 75.0% | 100.0% | 0.0% | 0.0% | 100.0% |")
 })
 
 it("renders the halving funnel as two cheap waves and one full evaluation", () => {
