@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 2,
+  "id": "fd",
+  "repository": "https://github.com/sharkdp/fd.git",
+  "revision": "41532d114e2ba565fb5367d606c111b29b96450c",
+  "language": "rust",
+  "size": "small",
+  "includeRoots": ["src/", "tests/"],
+  "excludePaths": [],
+  "extensions": [".rs"],
+  "questions": [
+    {
+      "id": "fd-german-question-code-1",
+      "queries": {
+        "naturalQuestion": "Wo werden Steuerzeichen in Dateinamen unschädlich gemacht, bevor sie im Terminal ausgegeben werden?"
+      },
+      "category": "german-question-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "src/sanitize.rs",
+          "symbol": "sanitize_for_terminal"
+        }
+      ]
+    },
+    {
+      "id": "fd-german-question-code-2",
+      "queries": {
+        "naturalQuestion": "Wo wird festgelegt, wie viele Threads ohne Angabe des Benutzers verwendet werden?"
+      },
+      "category": "german-question-code",
+      "difficulty": "easy",
+      "groundTruth": [
+        {
+          "file": "src/cli.rs",
+          "symbol": "default_num_threads"
+        }
+      ]
+    },
+    {
+      "id": "fd-german-question-code-3",
+      "queries": {
+        "naturalQuestion": "Welche Funktion prüft, ob eine Datei oder ein Verzeichnis leer ist?"
+      },
+      "category": "german-question-code",
+      "difficulty": "easy",
+      "groundTruth": [
+        {
+          "file": "src/filesystem.rs",
+          "symbol": "is_empty"
+        }
+      ]
+    },
+    {
+      "id": "fd-german-question-code-4",
+      "queries": {
+        "naturalQuestion": "Wo werden die Rückgabewerte mehrerer ausgeführter Befehle zu einem einzigen zusammengefasst?"
+      },
+      "category": "german-question-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "src/exit_codes.rs",
+          "symbol": "merge_exitcodes"
+        }
+      ]
+    },
+    {
+      "id": "fd-test-code-1",
+      "queries": {
+        "naturalQuestion": "Which test helper runs fd with some arguments and compares its output with the expected text?"
+      },
+      "category": "test-code",
+      "difficulty": "easy",
+      "groundTruth": [
+        {
+          "file": "tests/testenv/mod.rs",
+          "symbol": "assert_output"
+        }
+      ]
+    },
+    {
+      "id": "fd-test-code-2",
+      "queries": {
+        "naturalQuestion": "Which test checks that a broken symlink is still listed when symlinks are followed?"
+      },
+      "category": "test-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "tests/tests.rs",
+          "symbol": "test_follow_broken_symlink"
+        }
+      ]
+    }
+  ]
+}

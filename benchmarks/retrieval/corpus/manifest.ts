@@ -4,13 +4,20 @@ import { Schema } from "effect"
 const RepositorySizeSchema = Schema.Literals(["small", "medium", "large"])
 
 /** Exact file-qualified symbol expected to be retrieved for one question. */
-export const GoldLocationSchema = Schema.Struct({
+const GoldLocationSchema = Schema.Struct({
   file: Schema.String,
   symbol: Schema.String,
 })
 
+/** Exact quote expected to be retrieved, for documents and tests that declare no symbol. */
+const GoldTextSchema = Schema.Struct({
+  file: Schema.String,
+  /** Part of one line that occurs exactly once in the indexed corpus. */
+  text: Schema.NonEmptyString,
+})
+
 /** Four representations of the same repository-navigation intent. */
-export const QueryFormsSchema = Schema.Struct({
+const QueryFormsSchema = Schema.Struct({
   identifier: Schema.String,
   searchPhrase: Schema.String,
   naturalQuestion: Schema.String,
@@ -40,11 +47,51 @@ export const CorpusManifestSchema = Schema.Struct({
   questions: Schema.Array(BenchmarkQuestionSchema),
 })
 
+/** Question types that are measured and reported, but never used to fit a router. */
+export const QUESTION_TYPES = [
+  "german-question-code",
+  "german-question-docs",
+  "near-duplicate-class",
+  "document-version",
+  "production-code",
+  "test-code",
+  "outdated-document",
+] as const
+
+/** Manifest of `benchmarks/corpus/question-types`: one query per question, grouped by type. */
+export const QuestionTypeManifestSchema = Schema.Struct({
+  ...CorpusManifestSchema.fields,
+  questions: Schema.Array(
+    Schema.Struct({
+      ...BenchmarkQuestionSchema.fields,
+      queries: Schema.Struct({ naturalQuestion: Schema.String }),
+      category: Schema.Literals(QUESTION_TYPES),
+      groundTruth: Schema.NonEmptyArray(Schema.Union([GoldLocationSchema, GoldTextSchema])),
+    }),
+  ),
+})
+
+/** Decoded question-type manifest. */
+export type QuestionTypeManifest = typeof QuestionTypeManifestSchema.Type
+
 /** Decoded benchmark corpus manifest. */
 export type CorpusManifest = typeof CorpusManifestSchema.Type
 
 /** Decoded exact ground-truth location. */
 export type GoldLocation = typeof GoldLocationSchema.Type
+
+/** Ground truth given as a symbol or as an exact quote. */
+export type GoldTarget = GoldLocation | typeof GoldTextSchema.Type
+
+/** What collecting measurements needs, satisfied by both kinds of manifest. */
+export type BenchmarkManifest = Omit<CorpusManifest, "questions"> & {
+  readonly questions: ReadonlyArray<
+    Omit<CorpusManifest["questions"][number], "queries" | "groundTruth"> & {
+      readonly queries: Partial<typeof QueryFormsSchema.Type>
+      readonly groundTruth: readonly GoldTarget[]
+    }
+  >
+}
 
 /** Query representation categories evaluated independently. */
 export type QueryKind = keyof typeof QueryFormsSchema.Type

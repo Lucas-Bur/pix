@@ -338,6 +338,10 @@ coverage guardrails; reranker objectives remain recall-first with the full Recal
 ContextRecall@4096 guardrail set. Empty authored ground truth is rejected by the manifest schema. The
 Recall-first direct ablation selects from the same archive without changing the three-scenario beam
 budget, and both proxy-promotion and successive-halving perform objective-specific archive selection.
+Schema 33 adds file-level recall and success over the grouped result list and the variants `production`
+(the fusion a product query uses for the selected Dense model) and `grep` (a text search baseline).
+`benchmarks/corpus/question-types` holds further questions that `bench:retrieval:question-types` measures
+by type. They are never part of router fitting, folds or guardrails.
 
 ### Scorer
 

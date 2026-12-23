@@ -7,7 +7,7 @@ import { DEFAULT_CONFIG } from "../../../src/domain/config.js"
 import type { ChannelRankings } from "../../../src/domain/retrieval.js"
 import { SPARSE_CONTRACT } from "../../../src/domain/sparse.js"
 import { contentHash } from "../../../src/lib/content-hash.js"
-import type { CorpusManifest, QueryKind } from "../corpus/manifest.js"
+import type { BenchmarkManifest, QueryKind } from "../corpus/manifest.js"
 
 const CACHE_ROOT = path.resolve("benchmarks/.cache/retrieval/v1")
 const CACHE_VERSION = 1
@@ -65,7 +65,7 @@ export interface BenchmarkCachePaths {
 
 /** Stable identity for one corpus/model/index configuration. */
 export const benchmarkCachePaths = (
-  manifest: CorpusManifest,
+  manifest: BenchmarkManifest,
   model: string,
   dims: number,
   chunkTokens = DEFAULT_CONFIG.chunkTokens,

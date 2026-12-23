@@ -1,10 +1,10 @@
-import type { CorpusManifest } from "../corpus/manifest.js"
+import type { BenchmarkManifest } from "../corpus/manifest.js"
 
 const GROUPED_FOLD_SEED = "pix-retrieval-grouped-folds-v1"
 const FNV_OFFSET_BASIS = 2_166_136_261
 const FNV_PRIME = 16_777_619
 
-type FoldManifest = Pick<CorpusManifest, "id" | "questions">
+type FoldManifest = Pick<BenchmarkManifest, "id" | "questions">
 type FoldQuestion = FoldManifest["questions"][number]
 
 interface FoldGroup {

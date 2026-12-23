@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest"
 
 import { SEARCH_PRIORITY_PROFILE } from "../retrieval/evaluation/optimization-profiles.js"
+import { renderQuestionTypeReport } from "../retrieval/evaluation/question-type-report.js"
 import { renderMarkdownReport } from "../retrieval/evaluation/report.js"
 import { routerSearchStrategyFor, type BenchmarkArtifact } from "../retrieval/evaluation/types.js"
 
@@ -101,6 +102,28 @@ it("renders file-level quality next to the chunk metrics", () => {
     "MRR | File R@5 | File R@10 | File R@20 | File S@5 | File S@10 | File S@20",
   )
   expect(report).toContain("| 0.500 | 25.0% | 75.0% | 100.0% | 0.0% | 0.0% | 100.0% |")
+})
+
+it("renders quality and answer ranks by question type", () => {
+  const [row] = artifact.measurements
+  const typed = { ...row, category: "test-code", queryKind: "naturalQuestion" as const }
+  const report = renderQuestionTypeReport({
+    schemaVersion: 1,
+    generatedAt: artifact.generatedAt,
+    totalDurationMs: 1_000,
+    models: artifact.models,
+    chunkConfig: artifact.chunkConfig,
+    repositories: [],
+    measurements: [
+      { ...typed, variant: "production" },
+      { ...typed, variant: "grep", recallAt5: 0, goldRanks: [null] },
+    ],
+  })
+
+  expect(report).toContain("| test-code | 1 | production | 100.0% |")
+  expect(report).toContain("| test-code | 1 | grep | 0.0% |")
+  expect(report).toContain("| fixture-1 | find target | 2 | - |")
+  expect(report).not.toContain("NaN")
 })
 
 it("renders the halving funnel as two cheap waves and one full evaluation", () => {

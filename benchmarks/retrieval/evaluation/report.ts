@@ -18,7 +18,7 @@ import type {
 const CHANNELS = CHANNEL_NAMES
 
 /** Render one Markdown table from headers, a separator spec, and one row per entry. */
-const renderTable = (
+export const renderTable = (
   headers: readonly string[],
   separators: readonly string[],
   rows: readonly (readonly string[])[],
@@ -28,10 +28,14 @@ const renderTable = (
   ...rows.map((row) => `| ${row.join(" | ")} |`),
 ]
 
-const average = (rows: readonly QueryMeasurement[], select: (row: QueryMeasurement) => number) =>
-  rows.reduce((sum, row) => sum + select(row), 0) / rows.length
+/** Mean of one value over measurement rows. */
+export const average = (
+  rows: readonly QueryMeasurement[],
+  select: (row: QueryMeasurement) => number,
+) => rows.reduce((sum, row) => sum + select(row), 0) / rows.length
 
-const percent = (value: number): string => `${(value * 100).toFixed(1)}%`
+/** Format a fraction as a percentage. */
+export const percent = (value: number): string => `${(value * 100).toFixed(1)}%`
 
 const promotionLabel = (status: PromotionStatus): string =>
   status === "eligible" ? "eligible" : "no eligible candidate"

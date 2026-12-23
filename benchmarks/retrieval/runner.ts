@@ -1,6 +1,3 @@
-import { mkdir, writeFile } from "node:fs/promises"
-import path from "node:path"
-
 import { Effect } from "effect"
 
 import { DEFAULT_CONFIG } from "../../src/domain/config.js"
@@ -24,6 +21,7 @@ import {
   type ValidationStrategy,
 } from "./evaluation/types.js"
 import { getDefaultWorkerCount, resolveWorkerCount } from "./execution/candidate-evaluation-pool.js"
+import { writeResult } from "./results.js"
 import { resolveSearchKnobs } from "./run-config.js"
 
 const CONTEXT_BUDGETS = [2_048, 4_096, 8_192, 16_384] as const
@@ -87,7 +85,8 @@ const selectManifests = (
   )
 }
 
-const selectModels = (): Effect.Effect<readonly string[], Error> => {
+/** Read the one embedding model of this run from `PIX_BENCH_MODELS`. */
+export const selectModels = (): Effect.Effect<readonly string[], Error> => {
   const selected = selectValues(process.env.PIX_BENCH_MODELS)
   if (selected && selected.size !== 1)
     return Effect.fail(new Error("PIX_BENCH_MODELS must select exactly one embedding model"))
@@ -112,14 +111,6 @@ const writeArtifact = (
   artifact: BenchmarkArtifact,
 ): Effect.Effect<{ readonly artifact: BenchmarkArtifact; readonly outputPath: string }, Error> =>
   Effect.gen(function* () {
-    const outputDirectory = path.resolve("benchmarks/results")
-    yield* Effect.tryPromise({
-      try: () => mkdir(outputDirectory, { recursive: true }),
-      catch: (cause) => new Error("Could not create benchmark results directory", { cause }),
-    })
-    const stamp = artifact.generatedAt.replaceAll(":", "-")
-    const outputPath = path.join(outputDirectory, `retrieval-${stamp}.json`)
-    const reportPath = path.join(outputDirectory, `retrieval-${stamp}.md`)
     const serializationStartedAt = performance.now()
     JSON.stringify(artifact, null, 2)
     const artifactWithSerializationTiming: BenchmarkArtifact = {
@@ -129,20 +120,11 @@ const writeArtifact = (
         artifactSerializationDurationMs: performance.now() - serializationStartedAt,
       },
     }
-    yield* Effect.tryPromise({
-      try: () =>
-        writeFile(
-          outputPath,
-          `${JSON.stringify(artifactWithSerializationTiming, null, 2)}\n`,
-          "utf8",
-        ),
-      catch: (cause) => new Error(`Could not write benchmark artifact ${outputPath}`, { cause }),
-    })
-    yield* Effect.tryPromise({
-      try: () =>
-        writeFile(reportPath, renderMarkdownReport(artifactWithSerializationTiming), "utf8"),
-      catch: (cause) => new Error(`Could not write benchmark report ${reportPath}`, { cause }),
-    })
+    const outputPath = yield* writeResult(
+      "retrieval",
+      artifactWithSerializationTiming,
+      renderMarkdownReport(artifactWithSerializationTiming),
+    )
     return { artifact: artifactWithSerializationTiming, outputPath }
   })
 

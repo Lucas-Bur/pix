@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "id": "cloud-platform",
+  "repository": "https://github.com/ministryofjustice/cloud-platform.git",
+  "revision": "4dadd1881d98bc4b66d097b45eb9115da78f1c8b",
+  "language": "markdown",
+  "size": "small",
+  "includeRoots": ["architecture-decision-record/"],
+  "excludePaths": ["architecture-decision-record/cp30/"],
+  "extensions": [".md"],
+  "questions": [
+    {
+      "id": "cloud-platform-outdated-document-1",
+      "queries": {
+        "naturalQuestion": "Which CI system runs the deployment pipelines?"
+      },
+      "category": "outdated-document",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "architecture-decision-record/040-use-github-actions.md",
+          "text": "We will switch to using GitHub Actions for our deployment pipelines."
+        }
+      ]
+    },
+    {
+      "id": "cloud-platform-outdated-document-2",
+      "queries": {
+        "naturalQuestion": "Do we operate the Kubernetes control plane ourselves or use a managed one?"
+      },
+      "category": "outdated-document",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "architecture-decision-record/022-EKS.md",
+          "text": "This replaces usage of kOps."
+        }
+      ]
+    },
+    {
+      "id": "cloud-platform-outdated-document-3",
+      "queries": {
+        "naturalQuestion": "Does every team namespace get its own ingress controller?"
+      },
+      "category": "outdated-document",
+      "difficulty": "hard",
+      "groundTruth": [
+        {
+          "file": "architecture-decision-record/019-Shared-Ingress-Controllers.md",
+          "text": "we removed all dedicated ingress controllers and migrated ingresses to the default controller"
+        }
+      ]
+    },
+    {
+      "id": "cloud-platform-outdated-document-4",
+      "queries": {
+        "naturalQuestion": "By what criterion did we first split workloads across several clusters?"
+      },
+      "category": "outdated-document",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "architecture-decision-record/036-multi-cluster.md",
+          "text": "splitting out workloads by _environment type_"
+        }
+      ]
+    },
+    {
+      "id": "cloud-platform-outdated-document-5",
+      "queries": {
+        "naturalQuestion": "How many clusters does each business unit get?"
+      },
+      "category": "outdated-document",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "architecture-decision-record/048-per-business-unit-clusters.md",
+          "text": "We will give a non-live and a live cluster for each business unit."
+        }
+      ]
+    }
+  ]
+}

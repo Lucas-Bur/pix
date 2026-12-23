@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "id": "t3code",
+  "repository": "https://github.com/pingdotgg/t3code.git",
+  "revision": "badae6a5cc8325dcd5a145bea6f7b8ac692818a1",
+  "language": "typescript",
+  "size": "medium",
+  "includeRoots": ["apps/server/src/provider/Layers/"],
+  "excludePaths": [],
+  "extensions": [".ts"],
+  "questions": [
+    {
+      "id": "t3code-near-duplicate-class-1",
+      "queries": {
+        "naturalQuestion": "How does the Grok adapter read the session id from a stored resume cursor?"
+      },
+      "category": "near-duplicate-class",
+      "difficulty": "easy",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/GrokAdapter.ts",
+          "symbol": "parseGrokResume"
+        }
+      ]
+    },
+    {
+      "id": "t3code-near-duplicate-class-2",
+      "queries": {
+        "naturalQuestion": "How does the Cursor adapter pick the permission option when a request is approved automatically?"
+      },
+      "category": "near-duplicate-class",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/CursorAdapter.ts",
+          "symbol": "selectAutoApprovedPermissionOption"
+        }
+      ]
+    },
+    {
+      "id": "t3code-near-duplicate-class-3",
+      "queries": {
+        "naturalQuestion": "How does the OpenCode adapter translate a permission into a request type?"
+      },
+      "category": "near-duplicate-class",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/OpenCodeAdapter.ts",
+          "symbol": "mapPermissionToRequestType"
+        }
+      ]
+    },
+    {
+      "id": "t3code-production-code-1",
+      "queries": {
+        "naturalQuestion": "Where are provider sessions stopped after they have been idle for too long?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/ProviderSessionReaper.ts",
+          "text": "const reaped = yield* providerService.stopSession({ threadId: binding.threadId }).pipe("
+        }
+      ]
+    },
+    {
+      "id": "t3code-test-code-1",
+      "queries": {
+        "naturalQuestion": "Which test checks that an idle provider session survives while background work is running?"
+      },
+      "category": "test-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "apps/server/src/provider/Layers/ProviderSessionReaper.test.ts",
+          "text": "skips stale sessions while background work is still live"
+        }
+      ]
+    }
+  ]
+}

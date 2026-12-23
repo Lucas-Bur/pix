@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 2,
+  "id": "wahllokalsystem",
+  "repository": "https://github.com/it-at-m/Wahllokalsystem.git",
+  "revision": "18e7ed673fcc3216dd6f53bdfff05ebe4fafef13",
+  "language": "java",
+  "size": "medium",
+  "includeRoots": [
+    "docs/src/",
+    "wls-broadcast-service/src/",
+    "wls-briefwahl-service/src/",
+    "wls-common/",
+    "wls-wahlvorbereitung-service/src/"
+  ],
+  "excludePaths": [],
+  "extensions": [".java", ".md"],
+  "questions": [
+    {
+      "id": "wahllokalsystem-german-question-code-1",
+      "queries": {
+        "naturalQuestion": "Wo wird das Token des angemeldeten Benutzers an ausgehende Anfragen an andere Services angehängt?"
+      },
+      "category": "german-question-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-common/security/src/main/java/de/muenchen/oss/wahllokalsystem/wls/common/security/OAuth2TokenInterceptor.java",
+          "symbol": "OAuth2TokenInterceptor"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-german-question-code-2",
+      "queries": {
+        "naturalQuestion": "Wo wird die Fehlerantwort eines anderen Services wieder in eine passende Ausnahme umgewandelt?"
+      },
+      "category": "german-question-code",
+      "difficulty": "hard",
+      "groundTruth": [
+        {
+          "file": "wls-common/exception/src/main/java/de/muenchen/oss/wahllokalsystem/wls/common/exception/errorhandler/WlsResponseErrorHandler.java",
+          "symbol": "createException"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-german-question-docs-1",
+      "queries": {
+        "naturalQuestion": "Nach wie vielen falschen Anmeldungen wird ein Benutzerkonto gesperrt?"
+      },
+      "category": "german-question-docs",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "docs/src/services/backend-services/auth-service/index.md",
+          "text": "Maximale Anzahl an Fehlversuchen bis der Account gesperrt wird."
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-german-question-docs-2",
+      "queries": {
+        "naturalQuestion": "Warum zählt eine gestörte Datenbankverbindung nicht mehr zum Gesundheitszustand eines Services?"
+      },
+      "category": "german-question-docs",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "docs/src/technik/adr/adr-health-checks-ohne-db-ldap.md",
+          "text": "sollen DB- und LDAP-Konnektivität nicht länger den allgemeinen Health-Status bestimmen"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-german-question-docs-3",
+      "queries": {
+        "naturalQuestion": "In welchem Abstand holt der Client neue Nachrichten für das Wahllokal ab?"
+      },
+      "category": "german-question-docs",
+      "difficulty": "easy",
+      "groundTruth": [
+        {
+          "file": "docs/src/technik/systemspecification/frontend/intervalle-und-timeouts.md",
+          "text": "Lädt die älteste Nachricht für das jeweilige Wahllokal"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-german-question-docs-4",
+      "queries": {
+        "naturalQuestion": "Wie zeigt die Oberfläche eine volle Stunde wie neun Uhr an?"
+      },
+      "category": "german-question-docs",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "docs/src/technik/adr/adr-time-format.md",
+          "text": "volle Stunden werden ohne Minuten und Sekunden angezeigt"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-german-question-docs-5",
+      "queries": {
+        "naturalQuestion": "Warum verzichtet die Verschlüsselung der lokal gespeicherten Daten auf einen zufälligen Salt?"
+      },
+      "category": "german-question-docs",
+      "difficulty": "hard",
+      "groundTruth": [
+        {
+          "file": "docs/src/technik/systemspecification/frontend/offlinefaehigkeit-konzept.md",
+          "text": "bereits verschlüsselte Offline-Daten mit dem neuen Key nicht mehr entschlüsselt werden können"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-near-duplicate-class-1",
+      "queries": {
+        "naturalQuestion": "Welcher Service speichert, wann die Wahl nach einer Unterbrechung fortgesetzt wurde?"
+      },
+      "category": "near-duplicate-class",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-wahlvorbereitung-service/src/main/java/de/muenchen/oss/wahllokalsystem/wahlvorbereitungservice/service/fortsetzungsuhrzeit/FortsetzungsUhrzeitService.java",
+          "symbol": "setFortsetzungsUhrzeit"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-near-duplicate-class-2",
+      "queries": {
+        "naturalQuestion": "Wo wird vor dem Speichern geprüft, ob die Angaben zur Unterbrechung der Wahl vollständig sind?"
+      },
+      "category": "near-duplicate-class",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-wahlvorbereitung-service/src/main/java/de/muenchen/oss/wahllokalsystem/wahlvorbereitungservice/service/unterbrechungsuhrzeit/UnterbrechungsUhrzeitValidator.java",
+          "symbol": "validModelToSetOrThrow"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-near-duplicate-class-3",
+      "queries": {
+        "naturalQuestion": "Wo wird vor dem Speichern geprüft, ob die Urnen für die Briefwahl angegeben sind?"
+      },
+      "category": "near-duplicate-class",
+      "difficulty": "hard",
+      "groundTruth": [
+        {
+          "file": "wls-wahlvorbereitung-service/src/main/java/de/muenchen/oss/wahllokalsystem/wahlvorbereitungservice/service/briefwahlvorbereitung/BriefwahlvorbereitungValidator.java",
+          "symbol": "validModelToSetOrThrow"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-production-code-1",
+      "queries": {
+        "naturalQuestion": "Which code rejects deleting a broadcast message that belongs to another polling district?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-broadcast-service/src/main/java/de/muenchen/oss/wahllokalsystem/broadcastservice/service/BroadcastService.java",
+          "symbol": "throwSecurityExceptionWhenCurrentUserIsNotOwnerOfMessage"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-production-code-2",
+      "queries": {
+        "naturalQuestion": "Where is the name of the current user put into the logging context of a request?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-common/security/src/main/java/de/muenchen/oss/wahllokalsystem/wls/common/security/filter/UserMdcFilter.java",
+          "symbol": "doFilterInternal"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-production-code-3",
+      "queries": {
+        "naturalQuestion": "Where is the user name read from the claims of a JWT?"
+      },
+      "category": "production-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-common/security/src/main/java/de/muenchen/oss/wahllokalsystem/wls/common/security/filter/UsernameResolver.java",
+          "symbol": "extractFromJwt"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-test-code-1",
+      "queries": {
+        "naturalQuestion": "Which test checks that a user cannot delete a broadcast message of someone else?"
+      },
+      "category": "test-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-broadcast-service/src/test/java/de/muenchen/oss/wahllokalsystem/broadcastservice/service/BroadcastServiceTest.java",
+          "symbol": "should_throwSecurityException_when_userNotOwnerOfMessageToDelete"
+        }
+      ]
+    },
+    {
+      "id": "wahllokalsystem-test-code-2",
+      "queries": {
+        "naturalQuestion": "Which test makes sure that the logging context is cleared when the filter chain throws?"
+      },
+      "category": "test-code",
+      "difficulty": "medium",
+      "groundTruth": [
+        {
+          "file": "wls-common/security/src/test/java/de/muenchen/oss/wahllokalsystem/wls/common/security/filter/UserMdcFilterTest.java",
+          "symbol": "should_stillClearMdc_when_filterChainThrowsException"
+        }
+      ]
+    }
+  ]
+}

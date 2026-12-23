@@ -21,7 +21,7 @@ import { buildQueryTermCoverage } from "../../../src/lib/retrieval/evidence-rout
 import { createTokenAwareChunking } from "../../../src/lib/token-count.js"
 import { llamaEmbedderLayer } from "../../../src/services/llama-embedder.js"
 import { startManagedLlama } from "../../../src/services/managed-llama.js"
-import type { CorpusManifest, QueryKind } from "../corpus/manifest.js"
+import type { BenchmarkManifest, QueryKind } from "../corpus/manifest.js"
 import { prepareCorpus, type PreparedCorpus } from "../corpus/prepare.js"
 import { prepareRepository } from "../corpus/repository.js"
 import {
@@ -33,8 +33,10 @@ import {
 } from "../execution/benchmark-cache.js"
 import { withSqliteBenchmarkStore } from "../execution/sqlite-index.js"
 import { foldKey } from "./folds.js"
+import { rankGrep } from "./grep.js"
 import {
   contextRecallAtBudget,
+  describeGoldTarget,
   fileRecallAt,
   goldTargetRanks,
   groupedFiles,
@@ -185,7 +187,7 @@ interface BuiltModelSamples {
 }
 
 const buildModelSamples = (
-  manifest: CorpusManifest,
+  manifest: BenchmarkManifest,
   corpus: PreparedCorpus,
   queries: readonly BenchmarkQuery[],
   targetsByQuestion: readonly (readonly ReadonlySet<number>[])[],
@@ -232,7 +234,9 @@ const buildModelSamples = (
         const ranked =
           variant === "production"
             ? fuseProduction(entry.query, rankings, termCoverage, model)
-            : fuseVariant(variant, entry.query, rankings)
+            : variant === "grep"
+              ? rankGrep(entry.query, corpus.chunks)
+              : fuseVariant(variant, entry.query, rankings)
         const queryDurationMs =
           (channelDurations[queryIndex] ?? 0) + performance.now() - variantStartedAt
         const files = groupedFiles(ranked, corpus.chunks, 20)
@@ -282,7 +286,7 @@ const buildModelSamples = (
   })
 
 const collectModelSamples = (
-  manifest: CorpusManifest,
+  manifest: BenchmarkManifest,
   corpus: PreparedCorpus,
   queries: readonly BenchmarkQuery[],
   targetsByQuestion: readonly (readonly ReadonlySet<number>[])[],
@@ -327,7 +331,7 @@ const collectModelSamples = (
   })
 
 const collectModelMeasurements = (
-  manifest: CorpusManifest,
+  manifest: BenchmarkManifest,
   corpus: PreparedCorpus,
   queries: readonly BenchmarkQuery[],
   targetsByQuestion: readonly (readonly ReadonlySet<number>[])[],
@@ -493,7 +497,7 @@ export const resolveModelContext = (
   })
 
 const collectRepositoryMeasurements = (
-  manifest: CorpusManifest,
+  manifest: BenchmarkManifest,
   models: readonly string[],
   groupedFoldAssignments: ReadonlyMap<string, number>,
 ): Effect.Effect<RepositoryMeasurements, Error> =>
@@ -531,18 +535,17 @@ const collectRepositoryMeasurements = (
       if (unresolved.length > 0)
         return yield* Effect.fail(
           new Error(
-            `${question.id} has unresolved gold targets: ${unresolved.map((target) => `${target.file}::${target.symbol}`).join(", ")}`,
+            `${question.id} has unresolved gold targets: ${unresolved.map(describeGoldTarget).join(", ")}`,
           ),
         )
       targetsByQuestion.push(targets)
     }
 
     const queries = manifest.questions.flatMap((question, questionIndex) =>
-      QUERY_KINDS.map((queryKind) => ({
-        questionIndex,
-        queryKind,
-        query: question.queries[queryKind],
-      })),
+      QUERY_KINDS.flatMap((queryKind) => {
+        const query = question.queries[queryKind]
+        return query === undefined ? [] : [{ questionIndex, queryKind, query }]
+      }),
     )
     const embeddingRuns: BenchmarkArtifact["embeddingRuns"][number][] = []
     const sparseEmbeddingRuns: BenchmarkArtifact["sparseEmbeddingRuns"][number][] = []
@@ -626,7 +629,7 @@ const collectRepositoryMeasurements = (
 
 /** Prepare every selected corpus and collect the physical rankings once. */
 export const collectBenchmarkData = (
-  manifests: readonly CorpusManifest[],
+  manifests: readonly BenchmarkManifest[],
   models: readonly string[],
   groupedFoldAssignments: ReadonlyMap<string, number>,
 ): Effect.Effect<CollectedBenchmarkData, Error> =>

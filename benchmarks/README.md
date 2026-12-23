@@ -72,6 +72,54 @@ Effect's vendored Scalar and Swagger browser bundles are excluded explicitly. Th
 JavaScript stored in giant TypeScript string literals, exceed Tree-sitter's input limit, and are not
 meaningful source-navigation targets.
 
+### Question types
+
+The manifests in `benchmarks/corpus/question-types` hold 36 further questions from issue #206. They
+cover cases the questions above miss:
+
+| Type                   | Questions | Corpora                      | What it measures                                                           |
+| ---------------------- | --------: | ---------------------------- | -------------------------------------------------------------------------- |
+| `german-question-code` |         6 | fd, Wahllokalsystem          | German question, answer in code. Wahllokalsystem has competing German docs |
+| `german-question-docs` |         5 | Wahllokalsystem              | German question, answer in German documentation                            |
+| `near-duplicate-class` |         6 | T3 Code, Wahllokalsystem     | Several classes or adapters with similar names and almost the same code    |
+| `document-version`     |         5 | OpenAPI                      | Five versions of one specification, one of them has the answer             |
+| `production-code`      |         4 | T3 Code, Wahllokalsystem     | Answer in production code, with tests for the same behavior next to it     |
+| `test-code`            |         5 | fd, T3 Code, Wahllokalsystem | Answer in a test file. Issue #205 must not make these unreachable          |
+| `outdated-document`    |         5 | Cloud Platform               | Architecture decisions, where older ones contradict the current one        |
+
+| Corpus          | Revision                                   | License           | Indexed scope                                                         |
+| --------------- | ------------------------------------------ | ----------------- | --------------------------------------------------------------------- |
+| Cloud Platform  | `4dadd1881d98bc4b66d097b45eb9115da78f1c8b` | MIT               | architecture decision records without `cp30/`                         |
+| fd              | `41532d114e2ba565fb5367d606c111b29b96450c` | MIT or Apache-2.0 | `src/**/*.rs` and `tests/**/*.rs`                                     |
+| OpenAPI         | `4f86429f134f7e48b6351563549b4502fc69de52` | Apache-2.0        | specification 2.0, 3.0.3, 3.0.4, 3.1.0 and 3.2.0                      |
+| T3 Code         | `badae6a5cc8325dcd5a145bea6f7b8ac692818a1` | MIT               | `apps/server/src/provider/Layers/**/*.ts` including tests             |
+| Wahllokalsystem | `18e7ed673fcc3216dd6f53bdfff05ebe4fafef13` | MIT               | German documentation, three Java services and the shared Java modules |
+
+Each question has one query, written as a full sentence. The other three query forms exist for router
+fitting, and an exact identifier would remove the difficulty these types are about. The gold target is
+`file + symbol` as above, or `file + text` for documents and for tests that are named by a string. The
+text is part of one line and must occur exactly once in the indexed corpus, which
+`bench:retrieval:corpus` checks. A symbol names the method with the answer instead of its class,
+because a long class is split and the chunk with its declaration does not contain the answer.
+
+These questions never reach the router. `loadCorpusManifests` reads only the 90 questions in
+`benchmarks/corpus`, so folds, fitting, objectives, guardrails and promotion work on the same
+questions as before.
+
+#### Grep baseline
+
+The variant `grep` answers "would a text search have found it?" with the same chunks and metrics. It
+is implemented in `benchmarks/retrieval/evaluation/grep.ts` and calls no external tool:
+
+1. The question is split into lower case words. Words with fewer than three characters and a fixed
+   list of English and German function words are dropped.
+2. A line matches when it contains any of the words as a substring, like `grep -i -F -e word1 -e word2`.
+3. Grep does not rank. The baseline puts chunks with more distinct words first, then chunks with more
+   matching lines, then the order of the files.
+
+The ranking makes the baseline stronger than plain grep output. It is weaker than an agent that
+translates the question, guesses identifiers or searches again after reading the first hits.
+
 ## Commands
 
 Run the deterministic authored fixture:
@@ -85,6 +133,16 @@ Validate all pinned checkouts and gold locations without loading embedding model
 ```bash
 vp run bench:retrieval:corpus
 ```
+
+Measure the question types with pix and grep. This needs an embedding model but runs no router search:
+
+```bash
+vp run bench:retrieval:question-types
+```
+
+The first run took about four minutes on a laptop GPU, later runs about one minute because the index
+is cached. It writes `benchmarks/results/question-types-*.json` and a Markdown report with the quality
+by type and the rank of the answer for each question. `PIX_BENCH_MODELS` selects the model.
 
 Use the smallest profile that provides the evidence needed for the current change:
 
@@ -245,6 +303,7 @@ channel rankings are reused for every fusion experiment:
 - `production`, the fusion a product query with the selected Dense model uses, with the weights from
   `resolveRouterConfig`. The "current Production router" of the guardrails below is a different
   baseline: it always uses the general `PRODUCTION_COMPATIBILITY_CONFIG`
+- `grep`, the text search baseline described above
 - a coarse relative weight grid with 1,023 raw configurations followed by bounded 0.1-step refinement
 - exact Shapley contribution for holdout `Recall@20`
 - static Weighted RRF, relative-score, and distribution-based score fusion with independently tuned

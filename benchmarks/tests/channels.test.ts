@@ -10,6 +10,7 @@ import {
 import { fuseRankings } from "../../src/lib/retrieval/fusion.js"
 import { buildIdentifierIndex } from "../../src/lib/retrieval/identifier-index.js"
 import type { PreparedCorpus } from "../retrieval/corpus/prepare.js"
+import { grepTerms, rankGrep } from "../retrieval/evaluation/grep.js"
 import {
   contextRecallAtBudget,
   fileRecallAt,
@@ -138,7 +139,7 @@ const withoutSearchTimings = <
 
 describe("retrieval benchmark fixture", () => {
   it("covers the benchmark's five-channel retrieval variants", () => {
-    expect(new Set(RETRIEVAL_VARIANTS).size).toBe(22)
+    expect(new Set(RETRIEVAL_VARIANTS).size).toBe(23)
   })
 
   it("isolates the exact identity channel without prefix false positives", () => {
@@ -382,6 +383,42 @@ describe("retrieval benchmark fixture", () => {
     )
     expect(normalizedDiscountedCumulativeGain(ranked, [], 5)).toBe(0)
     expect(normalizedDiscountedCumulativeGain(ranked, [new Set()], 5)).toBe(0)
+  })
+
+  it("resolves a quote to the chunk that contains it in the named file", () => {
+    const gold = [{ file: "src/chunk-2.ts", text: "retries failed payment" }]
+
+    expect(resolveGoldTargets(gold, chunks, corpus.identifiersByChunk)).toEqual([new Set([2])])
+    expect(
+      resolveGoldTargets(
+        [{ ...gold[0], file: "src/chunk-3.ts" }],
+        chunks,
+        corpus.identifiersByChunk,
+      ),
+    ).toEqual([new Set()])
+  })
+
+  it("searches the words of a question as text and ranks by distinct matches", () => {
+    expect(grepTerms("Wo prüft Version 3.0.2 die Größe der Version?")).toEqual([
+      "prüft",
+      "version",
+      "3.0.2",
+      "größe",
+    ])
+
+    const texts = [
+      "payment\npayment\npayment",
+      "nothing relevant",
+      "Failed PAYMENT",
+      "payment",
+      "failed\npayment",
+    ]
+    const ranked = rankGrep(
+      "Which failed payment is retried?",
+      texts.map((text, idx) => ({ ...chunks[0], idx, text })),
+    )
+    // Both terms beat many lines with one term; more matching lines break the tie.
+    expect(ranked.map(({ chunkIndex }) => chunkIndex)).toEqual([4, 2, 0, 3])
   })
 
   it("counts distinct files in the grouped list and distinct gold files", () => {

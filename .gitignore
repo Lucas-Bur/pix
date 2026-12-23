@@ -9,4 +9,4 @@ coverage
 .repos
 benchmarks/.cache
 benchmarks/results/*.json
-benchmarks/results/retrieval-*.md
+benchmarks/results/*.md
