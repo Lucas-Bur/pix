@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.1](https://github.com/Lucas-Bur/pix/compare/pix-v1.4.0...pix-v1.4.1) (2026-12-23)
+
+### Bug fixes
+
+- The MCP server asks agents to write the question, keywords, and a likely name into one query. In a test with guessed keywords and names, the right file was among the first five results for 97 instead of 86 % of 58 questions. [#275](https://github.com/Lucas-Bur/pix/pull/275)
+
 ## [1.4.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.3.0...pix-v1.4.0) (2026-12-23)
 
 ### Features
