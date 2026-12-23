@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import type { RankedChunk } from "./ports.js"
+import type { RankedChunk, RankedFile } from "./ports.js"
 
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0))
 const NonNegativeNumber = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
@@ -18,13 +18,14 @@ export type ChannelRankings = Readonly<Record<ChannelName, readonly RankedChunk[
 
 const ChannelScore = Schema.optionalKey(Schema.Finite)
 
-/** Raw score of each channel that found a chunk. */
+/** Raw score of each channel that found a chunk, and of each signal that found its file. */
 export const ChannelScoresSchema = Schema.Struct({
   identity: ChannelScore,
   camelcase: ChannelScore,
   bm25: ChannelScore,
   dense: ChannelScore,
   sparse: ChannelScore,
+  importNames: ChannelScore,
 })
 
 /** Supported score or rank fusion algorithms. */
@@ -124,3 +125,20 @@ export const PRODUCTION_ROUTER_CONFIG: EvidenceRouterConfig = decodeEvidenceRout
   identifierInfluence: ZERO_CHANNEL_COEFFICIENTS,
   queryLengthInfluence: ZERO_CHANNEL_COEFFICIENTS,
 })
+
+/** Signals that rank whole files instead of chunks. */
+export const FILE_SIGNAL_NAMES = ["importNames"] as const
+
+/** Name of one signal that ranks whole files. */
+export type FileSignalName = (typeof FILE_SIGNAL_NAMES)[number]
+
+/**
+ * Weights of the signals that rank whole files, on the scale of the channel weights above. Each
+ * chunk of a file gets the weighted value of the file on top of its own. See ADR-0033.
+ *
+ * - `importNames`: BM25 over the names under which other files import this one.
+ */
+export const FILE_SIGNAL_WEIGHTS: Readonly<Record<FileSignalName, number>> = { importNames: 0.2 }
+
+/** One ranked list of files for every file signal. */
+export type FileRankings = Readonly<Record<FileSignalName, readonly RankedFile[]>>

@@ -29,6 +29,7 @@ import {
   type Bm25Index,
 } from "../../src/domain/ports.js"
 import { SPARSE_CONTRACT } from "../../src/domain/sparse.js"
+import { buildImportNameIndex } from "../../src/lib/retrieval/import-names.js"
 import { ChunkerBase } from "../../src/services/chunker.js"
 import { ConfigStoreLive } from "../../src/services/config-store.js"
 import { ContentExtractorLive } from "../../src/services/content-extractor.js"
@@ -200,6 +201,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
                   ([chunk, embedding]) => [chunk, embedding, { terms: [] }] as const,
                 ),
                 identifierIndex: indexSeed.identifierIndex ?? { exact: {}, split: {} },
+                importNames: buildImportNameIndex([]),
                 bm25Index: indexSeed.bm25Index,
                 files: indexSeed.files ?? [],
                 ...TEST_INDEX_CONTRACT,

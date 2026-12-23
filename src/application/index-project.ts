@@ -57,6 +57,7 @@ import {
   joinFileIdentifiers,
   rebuildIdentifierIndex,
 } from "../lib/retrieval/identifier-index.js"
+import { buildImportNameIndex } from "../lib/retrieval/import-names.js"
 import { createTokenAwareChunking } from "../lib/token-count.js"
 import { ensureConfig } from "./ensure-config.js"
 import type { StatusResult } from "./get-status.js"
@@ -232,6 +233,7 @@ const prepareFile = ({
       mtimeMs: file.mtimeMs,
       size: file.size,
       contentHash: fileHash,
+      module: { imports: [] },
     }
     const forgetFile = (entries: readonly IndexDiagnostic[]) =>
       entries.filter((entry) => entry.file !== file.path)
@@ -254,7 +256,10 @@ const prepareFile = ({
     yield* Ref.update(diagnostics, forgetFile)
     const chunks = yield* chunkFile(result.value, file.path, fileHash)
     return {
-      manifest,
+      manifest: {
+        ...manifest,
+        module: yield* identifierExtractor.extractModule(file.path, result.value),
+      },
       reused: false,
       identifiers: yield* identifierExtractor.extractIdentifiers(file.path, result.value, chunks),
       chunks: chunks.map((chunk) => ({ stored: storedChunk(chunk), text: chunk.text })),
@@ -632,6 +637,7 @@ const make = Effect.gen(function* () {
             }),
             identifierIndex,
             bm25Index,
+            importNames: buildImportNameIndex(files),
             files,
             sparseIdf,
             diagnostics,

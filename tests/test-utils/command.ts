@@ -17,6 +17,7 @@ import { DEFAULT_CONFIG } from "../../src/domain/config.js"
 import { ConfigError, ModelLoadError, StoreError } from "../../src/domain/errors.js"
 import type { DisplaySeverity } from "../../src/domain/ports.js"
 import { ConfigStore, Embedder, IndexStore } from "../../src/domain/ports.js"
+import { buildImportNameIndex } from "../../src/lib/retrieval/import-names.js"
 import { makeEmbedding, makeStoredChunk, TEST_CONFIG_JSON } from "./fixtures.js"
 import type { TestIndexSeed } from "./testLayer.js"
 
@@ -166,6 +167,7 @@ export const makeFailingIndexStore = (
             entries: [],
             bm25Index: { avgChunkLength: 0, chunkLengths: [], docFreqs: {}, chunkTfs: {} },
             identifierIndex: { exact: {}, split: {} },
+            importNames: buildImportNameIndex([]),
             malformedLines: 0,
           }),
     searchDense: () => Effect.succeed([]),

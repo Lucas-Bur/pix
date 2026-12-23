@@ -163,6 +163,7 @@ const buildSubSampleSamples = (
             chunks: subSample.chunks,
             identifierIndex: subSample.identifierIndex,
             bm25Index: subSample.bm25Index,
+            importNames: context.corpus.importNames,
           },
           chunkVectors,
           sparseVectors,

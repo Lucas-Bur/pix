@@ -889,3 +889,60 @@ it.effect("IndexProject.index skips files in skipExtensions", () =>
     Effect.scoped,
   ),
 )
+
+it.effect("a changed import moves the files it names, although they did not change", () =>
+  Effect.gen(function* () {
+    const index = yield* IndexProject
+    const fs = yield* FileSystem
+    const query = yield* QueryProject
+    /** Scores for a query that finds the imported name only in the importing file. */
+    const scores = Effect.gen(function* () {
+      const { results } = yield* query.queryProject("shared value or fetchInvoice", {
+        onlyPaths: ["src/a.ts", "src/b.ts", "src/new.ts"],
+      })
+      return new Map(results.map(({ file, score, channels }) => [file, { score, channels }]))
+    })
+    const expectImported = (imported: string, other: string) =>
+      Effect.map(scores, (found) => {
+        expect(found.get(imported)!.score).toBeGreaterThan(found.get(other)!.score)
+        expect(found.get(imported)!.channels.importNames).toBeGreaterThan(0)
+        expect(found.get(other)!.channels).not.toHaveProperty("importNames")
+      })
+
+    yield* index.index()
+    yield* expectImported("src/a.ts", "src/b.ts")
+
+    yield* fs.writeFileString("src/main.ts", 'import { fetchInvoice } from "./b.js"\n')
+    expect(yield* index.index()).toMatchObject({ processedFiles: 1, reusedFiles: 2 })
+    yield* expectImported("src/b.ts", "src/a.ts")
+
+    // The file with the import is not part of this refresh.
+    yield* fs.writeFileString("src/a.ts", "export const other = 1 // another shared value\n")
+    yield* index.index({ onlyPaths: ["src/a.ts"] })
+    yield* expectImported("src/b.ts", "src/a.ts")
+
+    yield* fs.writeFileString("src/main.ts", 'import { fetchInvoice } from "./new.js"\n')
+    yield* index.index()
+    expect([...(yield* scores).values()].some(({ channels }) => channels.importNames)).toBe(false)
+    yield* fs.writeFileString("src/new.ts", "export const added = 1 // a new shared value\n")
+    yield* index.index()
+    yield* expectImported("src/new.ts", "src/b.ts")
+
+    yield* fs.remove("src/main.ts")
+    yield* index.index()
+    expect([...(yield* scores).values()].some(({ channels }) => channels.importNames)).toBe(false)
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfigJson(),
+          "src/a.ts": "export const first = 1 // the shared value\n",
+          "src/b.ts": "export const second = 1 // the shared value\n",
+          "src/main.ts": 'import { fetchInvoice } from "./a.js"\n',
+        },
+        scannerLayer: ScannerLive,
+      }),
+    ),
+    Effect.scoped,
+  ),
+)

@@ -38,7 +38,13 @@ import {
   successAt,
 } from "./metrics.js"
 import { reportBenchmarkProgress } from "./progress.js"
-import { fuseProduction, fuseVariant, rankLexicalChannels, RETRIEVAL_VARIANTS } from "./ranking.js"
+import {
+  fuseProduction,
+  fuseVariant,
+  rankFiles,
+  rankLexicalChannels,
+  RETRIEVAL_VARIANTS,
+} from "./ranking.js"
 import type { BenchmarkArtifact, QueryMeasurement } from "./types.js"
 import type { WeightSearchSample } from "./weight-search.js"
 
@@ -142,7 +148,7 @@ const toStoredChunk = (chunk: PreparedCorpus["chunks"][number]): StoredChunk => 
 
 export const persistBenchmarkCorpus = (
   store: typeof IndexStore.Service,
-  corpus: Pick<PreparedCorpus, "chunks" | "identifierIndex" | "bm25Index">,
+  corpus: Pick<PreparedCorpus, "chunks" | "identifierIndex" | "bm25Index" | "importNames">,
   vectors: readonly Float32Array[],
   sparseVectors: readonly SparseVector[],
   model: string,
@@ -163,6 +169,7 @@ export const persistBenchmarkCorpus = (
       ),
       identifierIndex: corpus.identifierIndex,
       bm25Index: corpus.bm25Index,
+      importNames: corpus.importNames,
       files: [],
       dims,
       chunkTokens,
@@ -223,7 +230,13 @@ const buildModelSamples = (
         const variantStartedAt = performance.now()
         const ranked =
           variant === "production"
-            ? fuseProduction(entry.query, rankings, termCoverage, corpus.chunks)
+            ? fuseProduction(
+                entry.query,
+                rankings,
+                rankFiles(entry.query, corpus),
+                termCoverage,
+                corpus.chunks,
+              )
             : variant === "grep"
               ? rankGrep(entry.query, corpus.chunks)
               : fuseVariant(variant, entry.query, rankings)

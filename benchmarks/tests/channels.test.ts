@@ -9,6 +9,7 @@ import {
 } from "../../src/lib/retrieval/evidence-router.js"
 import { fuseRankings } from "../../src/lib/retrieval/fusion.js"
 import { buildIdentifierIndex } from "../../src/lib/retrieval/identifier-index.js"
+import { buildImportNameIndex } from "../../src/lib/retrieval/import-names.js"
 import type { PreparedCorpus } from "../retrieval/corpus/prepare.js"
 import { grepTerms, rankGrep } from "../retrieval/evaluation/grep.js"
 import {
@@ -24,6 +25,7 @@ import { prepareFusion } from "../retrieval/evaluation/prepared-fusion.js"
 import {
   fuseProduction,
   fuseVariant,
+  rankFiles,
   rankLexicalChannels,
   RETRIEVAL_VARIANTS,
 } from "../retrieval/evaluation/ranking.js"
@@ -63,6 +65,7 @@ const corpus: PreparedCorpus = {
   chunks,
   bm25Index: buildBm25Index(chunks.map((chunk, index) => ({ index, text: chunk.text }))),
   identifierIndex: buildIdentifierIndex(identifiers),
+  importNames: buildImportNameIndex([]),
   identifiersByChunk: new Map([
     [0, new Set(["loadprojectconfiguration"])],
     [1, new Set(["loadprojectcache"])],
@@ -457,7 +460,10 @@ describe("retrieval benchmark fixture", () => {
     }
 
     // Production weights Dense four times as high as BM25.
-    expect(fuseProduction(query, rankings, coverage, corpus.chunks)[0]?.chunkIndex).toBe(3)
+    expect(
+      fuseProduction(query, rankings, rankFiles(query, corpus), coverage, corpus.chunks)[0]
+        ?.chunkIndex,
+    ).toBe(3)
   })
 
   it("keeps equal-weight RRF separate from production routing", () => {

@@ -4,6 +4,7 @@ import { IdentifierExtractor } from "../domain/ports.js"
 import { getExtension } from "../lib/config/extension.js"
 import { enclosingDeclarations } from "../lib/parsing/enclosing-declaration.js"
 import { extractIdentifiers } from "../lib/parsing/identifier-extractor.js"
+import { extractImports, packageModule } from "../lib/parsing/imports.js"
 import { parseTreeSitterSource } from "../lib/parsing/tree-sitter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 
@@ -20,6 +21,15 @@ export const IdentifierExtractorLive = Layer.succeed(IdentifierExtractor, {
     // The chunker parses the same text and reports a parser that fails.
     return Effect.try(() => extractIdentifiers(parser, mapKind, text, chunks)).pipe(
       Effect.orElseSucceed(() => []),
+    )
+  },
+  extractModule: (file, text) => {
+    if (/(?:^|\/)package\.json$/u.test(file)) return Effect.succeed(packageModule(text))
+    const extension = getExtension(file)
+    const { parser } = registry[extension] ?? {}
+    if (!parser) return Effect.succeed({ imports: [] })
+    return Effect.try(() => ({ imports: extractImports(parser, extension, text) })).pipe(
+      Effect.orElseSucceed(() => ({ imports: [] })),
     )
   },
   enclosingDeclarations: (file, text, ranges) => {

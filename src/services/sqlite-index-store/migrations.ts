@@ -13,6 +13,7 @@ import sharedEmbeddingCache from "./migrations/008-shared-embedding-cache.js"
 import baseIndex from "./migrations/009-base-index.js"
 import dropDtype from "./migrations/010-drop-dtype.js"
 import contentVersion from "./migrations/011-content-version.js"
+import importNames from "./migrations/012-import-names.js"
 
 const migrations = {
   "001_initial_index": initialIndex,
@@ -26,6 +27,7 @@ const migrations = {
   "009_base_index": baseIndex,
   "010_drop_dtype": dropDtype,
   "011_content_version": contentVersion,
+  "012_import_names": importNames,
 } as const
 
 /** Number of the last migration. Databases with another number cannot be read together. */

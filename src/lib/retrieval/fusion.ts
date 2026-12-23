@@ -25,7 +25,10 @@ const relativeScores = (ranking: readonly RankedChunk[]): readonly number[] => {
   return ranking.map((entry) => clamp((entry.score - min) / (max - min)))
 }
 
-const distributionScores = (ranking: readonly RankedChunk[]): readonly number[] => {
+/** Map scores to 0 to 1 by their distance from the mean, in standard deviations (DBSF). */
+export const distributionScores = (
+  ranking: readonly Pick<RankedChunk, "score">[],
+): readonly number[] => {
   if (ranking.length <= 1) return ranking.map(() => NEUTRAL_NORMALIZED_SCORE)
   const mean = ranking.reduce((sum, entry) => sum + entry.score, 0) / ranking.length
   const variance =

@@ -225,17 +225,17 @@ const make = (directory: string | null) =>
 
     const insertFile = SqlSchema.void({
       Request: FileManifestRow.insert,
-      execute: ({ file, mtimeMs, size, contentHash }) => sql`
-      INSERT INTO files (file, mtime_ms, size, content_hash)
-      VALUES (${file}, ${mtimeMs}, ${size}, ${contentHash})
+      execute: ({ file, mtimeMs, size, contentHash, module }) => sql`
+      INSERT INTO files (file, mtime_ms, size, content_hash, module_json)
+      VALUES (${file}, ${mtimeMs}, ${size}, ${contentHash}, ${module})
     `,
     })
 
     const insertRetrievalIndexes = SqlSchema.void({
       Request: RetrievalIndexesRow.insert,
-      execute: ({ id, bm25Index, identifierIndex }) => sql`
-      INSERT INTO retrieval_indexes (id, bm25_json, identifier_json)
-      VALUES (${id}, ${bm25Index}, ${identifierIndex})
+      execute: ({ id, bm25Index, identifierIndex, importNames }) => sql`
+      INSERT INTO retrieval_indexes (id, bm25_json, identifier_json, import_names_json)
+      VALUES (${id}, ${bm25Index}, ${identifierIndex}, ${importNames})
     `,
     })
 
@@ -508,6 +508,7 @@ const make = (directory: string | null) =>
             id: 1,
             bm25Index: input.bm25Index,
             identifierIndex: input.identifierIndex,
+            importNames: input.importNames,
           })
           yield* insertSparseMeta({ id: 1, ...input.sparseContract })
           if (base) {
@@ -565,6 +566,7 @@ const make = (directory: string | null) =>
           entries,
           bm25Index: indexes.bm25Index,
           identifierIndex: indexes.identifierIndex,
+          importNames: indexes.importNames,
           malformedLines: 0,
         }
       })
@@ -666,7 +668,7 @@ const make = (directory: string | null) =>
       const overlay = yield* Effect.option(readOverlay(meta.value))
       if (Option.isNone(overlay)) return Option.none()
       const files = yield* local
-        .selectFiles(undefined)
+        .selectFileObservations(undefined)
         .pipe(Effect.mapError(asStoreError("read file manifest")))
       const { id: _id, ...sparseContract } = sparseMeta.value
       return Option.some({
@@ -725,9 +727,11 @@ const make = (directory: string | null) =>
           const indexes = yield* readRetrievalIndexes()
           return Option.some({
             ...own,
+            files: yield* local.selectFiles(undefined),
             entries: yield* toEntries(rows, own.meta.dims, sparseRows),
             bm25Index: indexes.bm25Index,
             identifierIndex: indexes.identifierIndex,
+            importNames: indexes.importNames,
             malformedLines: 0,
             sparseIdf: yield* (overlay?.base.reader ?? local).selectSparseIdf(undefined),
           })
@@ -755,10 +759,11 @@ const make = (directory: string | null) =>
           meta: toIndexMeta(meta),
           sparseContract,
           // Times belong to another checkout. An impossible one makes the refresh compare content.
-          files: files.map(({ file, size, contentHash: hash }) => ({
+          files: files.map(({ file, size, contentHash: hash, module }) => ({
             file,
             size,
             contentHash: hash,
+            module,
             mtimeMs: -1,
           })),
           entries: yield* toEntries(
@@ -768,6 +773,7 @@ const make = (directory: string | null) =>
           ),
           bm25Index: indexes.bm25Index,
           identifierIndex: indexes.identifierIndex,
+          importNames: indexes.importNames,
           malformedLines: 0,
           sparseIdf: yield* reader.selectSparseIdf(undefined),
         })

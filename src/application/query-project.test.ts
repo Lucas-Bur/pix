@@ -17,6 +17,7 @@ import type { SearchOptions } from "../domain/ports.js"
 import { SPARSE_CONTRACT } from "../domain/sparse.js"
 import type { SparseVector } from "../domain/sparse.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
+import { buildImportNameIndex } from "../lib/retrieval/import-names.js"
 import { QueryProject } from "./query-project.js"
 
 const nonZeroEmbedder = Layer.succeed(Embedder, {
@@ -65,6 +66,7 @@ const indexFixture = (
         (chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, sparseVectors[i]!] as const,
       ),
       identifierIndex: { exact: {}, split: {} },
+      importNames: buildImportNameIndex([]),
       bm25Index: buildBm25Index(chunks.map((chunk, index) => ({ index, text: chunk.text }))),
       files: [],
       ...TEST_INDEX_CONTRACT,

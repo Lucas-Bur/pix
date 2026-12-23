@@ -3,6 +3,7 @@ import { Model } from "effect/schema"
 
 import { IndexDevicesSchema } from "../../domain/device.js"
 import { IndexDiagnosticSchema } from "../../domain/diagnostics.js"
+import { FileModuleSchema } from "../../domain/import-names.js"
 
 const invalidVector = (value: unknown, message: string): SchemaIssue.InvalidValue =>
   new SchemaIssue.InvalidValue({ message }, value, { reportInput: true })
@@ -42,6 +43,11 @@ const Bm25IndexSchema = Schema.Struct({
 const IdentifierIndexSchema = Schema.Struct({
   exact: Schema.Record(Schema.String, Schema.Array(Schema.Finite)),
   split: Schema.Record(Schema.String, Schema.Array(Schema.Finite)),
+})
+
+const ImportNameIndexSchema = Schema.Struct({
+  files: Schema.Array(Schema.String),
+  names: Bm25IndexSchema,
 })
 
 /** Persisted singleton describing the active index snapshot. */
@@ -123,12 +129,18 @@ export const SparseMatchRow = Schema.Struct({
   score: Schema.Finite,
 })
 
-/** Persisted source-file observation used by incremental indexing. */
-export class FileManifestRow extends Model.Class<FileManifestRow>("FileManifestRow")({
+/** The part of a file row that tells whether the file changed. */
+export class FileObservationRow extends Model.Class<FileObservationRow>("FileObservationRow")({
   file: Schema.String,
   mtimeMs: Schema.Finite,
   size: Schema.Finite,
   contentHash: Schema.String,
+}) {}
+
+/** Persisted source-file observation used by incremental indexing. */
+export class FileManifestRow extends Model.Class<FileManifestRow>("FileManifestRow")({
+  ...FileObservationRow.fields,
+  module: Schema.fromJsonString(FileModuleSchema),
 }) {}
 
 /** Schema-transformed retrieval indexes stored as JSON text in SQLite. */
@@ -136,6 +148,7 @@ export class RetrievalIndexesRow extends Model.Class<RetrievalIndexesRow>("Retri
   id: Schema.Finite,
   bm25Index: Schema.fromJsonString(Bm25IndexSchema),
   identifierIndex: Schema.fromJsonString(IdentifierIndexSchema),
+  importNames: Schema.fromJsonString(ImportNameIndexSchema),
 }) {}
 
 /** Persisted singleton naming the base index and the totals of base and own chunks together. */

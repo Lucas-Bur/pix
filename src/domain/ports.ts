@@ -25,7 +25,14 @@ import type {
 } from "./errors.js"
 import type { IdentifierIndexMaps } from "./identifier-index.js"
 import type { Identifier } from "./identifier.js"
-import type { FileManifestEntry, IndexContract, IndexMeta, StoredChunk } from "./index-data.js"
+import type { FileModule, ImportNameIndex } from "./import-names.js"
+import type {
+  FileManifestEntry,
+  FileObservation,
+  IndexContract,
+  IndexMeta,
+  StoredChunk,
+} from "./index-data.js"
 import type { ModelServerStatus } from "./model-server.js"
 import type { RegisteredProject } from "./project.js"
 import type { QueryAlias } from "./query-alias.js"
@@ -154,7 +161,7 @@ export class Chunker extends Context.Service<
 
 // === IdentifierExtractor Port ===
 
-/** Port for the declarations in source files. */
+/** Port for the declarations and imports in source files. */
 export class IdentifierExtractor extends Context.Service<
   IdentifierExtractor,
   {
@@ -170,6 +177,12 @@ export class IdentifierExtractor extends Context.Service<
       text: string,
       chunks: readonly Chunk[],
     ) => Effect.Effect<readonly Identifier[]>
+    /**
+     * List the imports of a TypeScript, JavaScript, Python, or Rust file, and the package name of a
+     * `package.json`. Other files have neither. Which files the imports mean depends on the
+     * project, so that is not decided here.
+     */
+    readonly extractModule: (file: string, text: string) => Effect.Effect<FileModule>
     /**
      * Find the smallest named declaration around each line range of a file. A declaration that has
      * no lines besides the range is not one, and files without a grammar have none. `text` is the
@@ -283,6 +296,12 @@ export interface RankedChunk {
   readonly score: number
 }
 
+/** A file scored as a whole. Its score counts for every chunk of the file. */
+export interface RankedFile {
+  readonly file: string
+  readonly score: number
+}
+
 /** Chunk metadata shared by retrieval channels and result hydration. */
 export interface ChunkMetadata {
   readonly index: number
@@ -311,6 +330,8 @@ export interface SearchData {
    * missing.
    */
   readonly identifierIndex: IdentifierIndexMaps
+  /** Names under which the files of the project import each other. */
+  readonly importNames: ImportNameIndex
   readonly malformedLines: number
 }
 
@@ -372,6 +393,8 @@ export interface PersistIndexInput extends IndexContract {
   readonly identifierIndex: IdentifierIndexMaps
   /** Complete BM25 index for retained and newly processed chunks. */
   readonly bm25Index: Bm25Index
+  /** Names under which `files` import each other. */
+  readonly importNames: ImportNameIndex
   /** Source observations committed atomically with this index snapshot. */
   readonly files: readonly FileManifestEntry[]
   /** Static query-IDF table paired with the sparse contract. */
@@ -385,12 +408,13 @@ export interface PersistIndexInput extends IndexContract {
 /** Contracts and file observations from a single committed index. */
 export interface IndexManifest {
   readonly meta: IndexMeta
-  readonly files: readonly FileManifestEntry[]
+  readonly files: readonly FileObservation[]
   readonly sparseContract: SparseContract
 }
 
 /** Committed index data used to plan an incremental refresh. */
 export interface IndexSnapshot extends SearchData, IndexManifest {
+  readonly files: readonly FileManifestEntry[]
   readonly entries: readonly ChunkEntry[]
   readonly sparseIdf: readonly SparseTerm[]
 }

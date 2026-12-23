@@ -98,16 +98,22 @@ export const prepareRepository = (manifest: BenchmarkManifest): Effect.Effect<st
     return destination
   })
 
+/** List all files of a pinned Git checkout. */
+export const listRepositoryFiles = (
+  repositoryPath: string,
+): Effect.Effect<readonly string[], Error> =>
+  runGit(["-C", repositoryPath, "ls-files", "-z"]).pipe(
+    Effect.map((output) => output.split("\0").filter((file) => file !== "")),
+  )
+
 /** List source files selected by a corpus manifest from the pinned Git checkout. */
 export const listCorpusFiles = (
   repositoryPath: string,
   manifest: BenchmarkManifest,
 ): Effect.Effect<readonly string[], Error> =>
-  runGit(["-C", repositoryPath, "ls-files", "-z"]).pipe(
-    Effect.map((output) =>
-      output
-        .split("\0")
-        .filter((file) => file !== "")
+  listRepositoryFiles(repositoryPath).pipe(
+    Effect.map((files) =>
+      files
         .filter((file) => manifest.includeRoots.some((root) => file.startsWith(root)))
         .filter((file) => !manifest.excludePaths.some((excluded) => file.startsWith(excluded)))
         .filter((file) => manifest.extensions.some((extension) => file.endsWith(extension)))

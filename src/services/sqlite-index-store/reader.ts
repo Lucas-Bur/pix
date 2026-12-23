@@ -9,6 +9,7 @@ import {
   DenseMatchRow,
   DenseSearchRequest,
   FileManifestRow,
+  FileObservationRow,
   IndexMetaRow,
   RetrievalIndexesRow,
   SparseIdfRow,
@@ -95,17 +96,27 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     `,
   })
 
+  /** Leaves out the imports, because every query reads this and parsing them takes longer. */
+  const selectFileObservations = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: FileObservationRow,
+    execute: () => sql`SELECT file, mtime_ms, size, content_hash FROM files ORDER BY file`,
+  })
+
   const selectFiles = SqlSchema.findAll({
     Request: Schema.Void,
     Result: FileManifestRow,
-    execute: () => sql`SELECT file, mtime_ms, size, content_hash FROM files ORDER BY file`,
+    execute: () => sql`
+      SELECT file, mtime_ms, size, content_hash, module_json AS module FROM files ORDER BY file
+    `,
   })
 
   const selectRetrievalIndexes = SqlSchema.findOneOption({
     Request: Schema.Void,
     Result: RetrievalIndexesRow,
     execute: () => sql`
-      SELECT id, bm25_json AS bm25_index, identifier_json AS identifier_index
+      SELECT id, bm25_json AS bm25_index, identifier_json AS identifier_index,
+             import_names_json AS import_names
       FROM retrieval_indexes
       WHERE id = 1
     `,
@@ -160,6 +171,7 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     exactDenseSearch,
     quantizedDenseSearch,
     sparseSearch,
+    selectFileObservations,
     selectFiles,
     selectRetrievalIndexes,
   } as const
