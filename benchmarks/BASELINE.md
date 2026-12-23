@@ -56,6 +56,27 @@ on FastAPI is the largest one: 10.8 points with F2LLM and 4.2 with Qwen3. The pr
 Only `--no-group` shows this loss, because several chunks of one file fill the first five places. The
 [ADR](../docs/adr/0033-ranking-signals-for-whole-files.md#evidence) has the numbers for grouped results.
 
+### Whole repositories with the built CLI
+
+Measured on 2026-12-23 with F2LLM. `pix index` read the whole repository including tests and documentation, except the
+translations of FastAPI, and `pix mcp` answered 286 questions with the default grouping by file. "Before" is 1.2.0.
+R@1 and R@5 count the right files among the first one and five results.
+
+| Repository            | Questions | R@1 before | after | R@5 before | after |
+| --------------------- | --------: | ---------: | ----: | ---------: | ----: |
+| fd                    |        66 |       66.7 |  77.3 |       89.4 |  90.9 |
+| Alacritty             |        60 |       68.3 |  70.0 |       95.0 |  95.0 |
+| beets                 |        69 |       50.7 |  58.0 |       76.8 |  84.1 |
+| FastAPI               |        60 |       33.3 |  46.7 |       66.7 |  66.7 |
+| Wahllokalsystem       |        21 |       38.1 |  38.1 |       57.1 |  52.4 |
+| cloud-platform        |         5 |       20.0 |  20.0 |       80.0 | 100.0 |
+| OpenAPI specification |         5 |       40.0 |  40.0 |       60.0 |  60.0 |
+| all                   |       286 |       52.8 |  60.1 |       79.7 |  81.8 |
+| all, with reranker    |       286 |       42.7 |  43.4 |       79.7 |  81.5 |
+
+The 95 % interval of the gain in R@1 is 2.7 to 12.8 points without the reranker. The gain in R@5 could be chance (-1.4 to
+5.2). The managed reranker with 20 candidates puts the right file first less often than pix without it, in both versions.
+
 ## Measurements of 2026-12-23
 
 One-off measurements with the production adapters and fusion, no reranker. Unless stated otherwise they use

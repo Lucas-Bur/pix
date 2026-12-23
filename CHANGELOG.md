@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.3.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.2.0...pix-v1.3.0) (2026-12-23)
+
+### Features
+
+- The right file comes first more often. The names under which other files import a file now count in the ranking, for TypeScript, JavaScript, Python, and Rust. [#269](https://github.com/Lucas-Bur/pix/pull/269)
+- Each file has a vector for its path and its start, which also counts in the ranking. With both signals, the right file came first for 60 instead of 53 % of 286 questions in seven repositories. [#270](https://github.com/Lucas-Bur/pix/pull/270)
+
+### Bug fixes
+
+- `pix index` no longer fails when it has to cut a long text in the middle of an emoji. [#269](https://github.com/Lucas-Bur/pix/pull/269)
+
+### Upgrade
+
+- pix reads existing indexes again once, at the next query. The vectors of the chunks are kept.
+
 ## [1.2.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.1.0...pix-v1.2.0) (2026-12-23)
 
 ### Features
