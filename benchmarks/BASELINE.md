@@ -187,6 +187,44 @@ Budget 4k against the shared weights.
 The shared weights were chosen on these queries, so compare the two fitted rows: the router is not better than constant
 weights for any model. Separate weights for each query form, with the form known, did not help reliably either.
 
+### Joint search of weights, file signals, and router signals
+
+419 queries per model. CMA-ES searched 7 constant weights, the 42 parameters of the router with file signals, or 88
+parameters with interactions between channels. The value is the mean of File R@1, File R@5, R@5, NDCG@20, and Budget 4k,
+in points against the production weights. Each cell is the best of three to five strengths of L2 regularization towards
+these weights, so the values are optimistic. "Training" is the range over models for the fit to all queries.
+
+| Dense model             | Constant weights |     Router | With interactions |
+| ----------------------- | ---------------: | ---------: | ----------------: |
+| F2LLM, held out         |             -0.5 |       -0.7 |              -1.1 |
+| Qwen3, held out         |              0.3 |       -0.2 |               0.9 |
+| Bekko, held out         |              0.4 |        0.1 |               0.5 |
+| Jina v2, held out       |             -0.6 |       -0.8 |              -0.2 |
+| all, one configuration  |             -0.5 |       -0.7 |              -0.2 |
+| training, single models |       1.0 to 1.5 | 1.3 to 2.1 |        1.6 to 4.3 |
+
+No 95% interval of a held-out gain excludes zero. The search finds better values for known queries, and they do not carry over to
+other repositories. The production weights stay.
+
+### Wording of the query
+
+149 intents from nine repositories. An LLM saw only the natural question and wrote keywords and a likely name without
+access to the code. It guessed the exact name for 91 intents, partly because it knows these projects, so the table has the
+other 58. "Value" is the mean of the five metrics above.
+
+| F2LLM                                        | File R@1 | File R@5 | Value against the question |
+| -------------------------------------------- | -------: | -------: | -------------------------: |
+| question                                     |     50.0 |     86.2 |                            |
+| keywords                                     |     48.3 |     96.6 |         4.4 (-3.3 to 12.4) |
+| question and keywords in one text            |     56.9 |     93.1 |          7.6 (1.9 to 14.1) |
+| with the name as well                        |     55.2 |     98.3 |         10.1 (3.5 to 17.1) |
+| with the name in backticks                   |     56.9 |     96.6 |         11.9 (4.5 to 18.9) |
+| three separate searches with averaged scores |     56.9 |    100.0 |         11.3 (3.4 to 18.8) |
+
+Three averaged searches with Qwen3 gained 8.2 points (0.0 to 16.4). One text was not measured with it. Backticks only matter for names
+that look like prose, such as `sanitize`: 8.9 points (4.7 to 13.1) for 38 of all 149 intents, and none for the other 111. The description
+of the MCP tool therefore asks for all three in one query.
+
 ### File level and import graph
 
 Three models with 419 queries each, added to the shared weights. "File R@1" is the share of queries whose best result is the
