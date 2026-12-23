@@ -51,7 +51,21 @@ Both signals together reached 69.1 % (2.4 to 8.0) with R@5 at 75.5 and NDCG@20 a
 chosen without the scored repository, File R@1 was 68.2 %.
 
 [BASELINE.md](../../benchmarks/BASELINE.md#signals-for-whole-files) has the measurement of this implementation for
-five repositories and two models. FastAPI loses R@5 with both.
+five repositories and two models. FastAPI loses R@5 with both, because every chunk of a file gets the bonus. Several
+chunks of one file, for example `dependencies/models.py`, then fill the first five places. Results grouped by file, the
+default output, do not lose: R@5 over the best chunk of the first five files stays at 73.1 % on FastAPI and rises from
+62.3 to 63.2 % over all questions. Only `--no-group` shows the loss.
+
+Giving the bonus to fewer chunks is worse, measured with both signals, all questions, and all three models:
+
+| Chunks of a file that get the bonus     |  R@5 | NDCG@20 |
+| --------------------------------------- | ---: | ------: |
+| all                                     | 75.5 |    66.4 |
+| all, with half as much for each further | 74.5 |    65.3 |
+| only the best one                       | 73.5 |    64.7 |
+
+The reranker gets the best 20 chunks before they are grouped, so it can see fewer files than before. Nobody measured
+the signals with a reranker.
 
 Alacritty without its reference tests, 983 chunks in 110 files, F2LLM on an NVIDIA GPU under WSL2. The machine was busy
 and pix ran with low priority, so the index times vary by several seconds between two runs:

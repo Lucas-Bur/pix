@@ -53,6 +53,8 @@ the question types of the same repositories. "Before" has no file signals, "name
 
 One question is 1.4 to 1.7 points of a corpus, so single rows say little. The loss of R@5
 on FastAPI is the largest one: 10.8 points with F2LLM and 4.2 with Qwen3. The prototype lost the same.
+Only `--no-group` shows this loss, because several chunks of one file fill the first five places. The
+[ADR](../docs/adr/0033-ranking-signals-for-whole-files.md#evidence) has the numbers for grouped results.
 
 ## Measurements of 2026-12-23
 
