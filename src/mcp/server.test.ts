@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -23,13 +23,14 @@ import * as McpServer from "effect/ai/McpServer"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Stdio from "effect/Stdio"
+import { vi } from "vitest"
 
 import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { IndexProject } from "../application/index-project.js"
 import { QueryProject } from "../application/query-project.js"
 import { ConfigValidationError } from "../domain/errors.js"
-import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
+import { ProjectRegistry, ProjectSearch, QueryAliasStore, QueryLog } from "../domain/ports.js"
 import McpLayer from "../layers/mcp-layer.js"
 import { pixMcpTools, pixMcpStdioLayer } from "./server.js"
 
@@ -45,7 +46,7 @@ const defaultApplicationLayer = testLayer({
 
 const makeTestClient = <E>(
   applicationLayer: Layer.Layer<
-    IndexProject | QueryProject | QueryAliasStore | ProjectRegistry | ProjectSearch,
+    IndexProject | QueryProject | QueryAliasStore | ProjectRegistry | ProjectSearch | QueryLog,
     E
   >,
   searchLayer: Layer.Layer<IndexProject | QueryProject | ProjectSearch, unknown> = applicationLayer,
@@ -263,6 +264,44 @@ it.effect("the MCP query tool returns the message of a failure as plain text", (
   }),
 )
 
+it.effect("the MCP server logs what an agent asked and got, without source text", () => {
+  const entries: object[] = []
+  const applicationLayer = testLayer({
+    contents: indexFixtures,
+    indexSeed,
+    queryLogLayer: Layer.succeed(QueryLog, {
+      append: (entry) => Effect.sync(() => void entries.push(entry)),
+    }),
+  })
+  return Effect.gen(function* () {
+    const client = yield* makeTestClient(applicationLayer)
+    const search = (args: Record<string, unknown>) =>
+      client.callTool({ name: "query", arguments: args })
+    yield* search({ query: "test", top: 1, includeText: true })
+    yield* search({ query: "test", alias: "unknown" })
+
+    expect(entries).toEqual([
+      expect.objectContaining({
+        project: process.cwd(),
+        request: { query: "test", top: 1, includeText: true },
+        durationMs: expect.any(Number),
+        results: [
+          expect.objectContaining({
+            rank: 1,
+            score: expect.any(Number),
+            channels: expect.any(Object),
+          }),
+        ],
+      }),
+      expect.objectContaining({
+        request: { query: "test", alias: "unknown" },
+        error: expect.stringContaining('Alias "unknown" not found'),
+      }),
+    ])
+    expect(entries[0]).not.toHaveProperty("results.0.text")
+  })
+})
+
 it.effect("the MCP query tool limits the source text and says what it left out", () => {
   const applicationLayer = testLayer({
     contents: {
@@ -460,12 +499,14 @@ it.effect("the production server starts with an unreadable config and names it i
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         process.chdir(previous)
+        vi.unstubAllEnvs()
         rmSync(directory, { recursive: true, force: true })
       }),
     )
     mkdirSync(join(directory, ".pix"))
     writeFileSync(join(directory, ".pix", "config.json"), "{ broken")
     process.chdir(directory)
+    vi.stubEnv("PIX_QUERY_LOG", join(directory, "log"))
 
     const { send, receive } = yield* startStdioServer(McpLayer)
     yield* send({
@@ -490,6 +531,12 @@ it.effect("the production server starts with an unreadable config and names it i
         isError: true,
         content: [{ text: expect.stringContaining(".pix/config.json") }],
       },
+    })
+    const [day] = readdirSync(join(directory, "log"))
+    expect(JSON.parse(readFileSync(join(directory, "log", day!), "utf8"))).toMatchObject({
+      project: process.cwd(),
+      request: { query: "test" },
+      error: expect.stringContaining(".pix/config.json"),
     })
   }).pipe(Effect.scoped),
 )
@@ -542,6 +589,7 @@ it.live("the MCP server serializes overlapping query executions", () =>
         Layer.mock(QueryAliasStore, { list: Effect.succeed([]) }),
         Layer.mock(ProjectRegistry, {}),
         Layer.mock(ProjectSearch, {}),
+        Layer.mock(QueryLog, { append: () => Effect.void }),
       ),
     )
 
