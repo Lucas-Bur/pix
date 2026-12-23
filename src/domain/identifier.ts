@@ -10,15 +10,17 @@
 export type IdentifierKind = "function" | "type" | "value"
 
 /**
- * A code identifier extracted from a single source-code chunk at index time. The `chunkIndex` ties
- * the identifier back to the chunk that produced it; the index builder aggregates by name/word to
- * produce the lookup maps.
+ * A name declared in source code, found at index time. The `chunkIndex` names the chunk that
+ * contains it; the index builder aggregates by name/word to produce the lookup maps.
  */
 export interface Identifier {
   /** Exact name as it appears in source: "resolveEmbedderConfig", "parse_args", "Vec" */
   readonly name: string
   /** Language-agnostic category. */
   readonly kind: IdentifierKind
-  /** Which chunk this identifier was extracted from. */
+  /**
+   * Chunk that contains the name. The extractor counts within one file, the identifier index over
+   * all chunks of the project.
+   */
   readonly chunkIndex: number
 }

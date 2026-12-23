@@ -12,16 +12,17 @@ Issue #130 (exact-name identity channel) and #131 (camelCase split channel) clos
 
 ## Decision
 
-Extend the RRF fusion from two channels to four by adding two identifier-based scorers, with hardcoded weights exposed as named constants:
+Add two identifier-based scorers next to BM25 and Dense. Learned Sparse followed as the fifth channel in
+[ADR-0020](0020-learned-sparse-retrieval.md).
 
-| Channel                 | Scorer               | Weight                   | Routing              |
-| ----------------------- | -------------------- | ------------------------ | -------------------- |
-| Identity (exact name)   | `rankIdentity`       | `WEIGHT_IDENTITY = 3.0`  | constant             |
-| CamelCase (split match) | `rankCamelCase`      | `WEIGHT_CAMELCASE = 1.5` | constant             |
-| BM25 (lexical)          | `rankBm25`           | `0.5` – `1.5`            | by query token count |
-| Dense (semantic)        | SQLite vector search | `0.5` – `1.5`            | by query token count |
+| Channel                 | Scorer          | Signal                                            |
+| ----------------------- | --------------- | ------------------------------------------------- |
+| Identity (exact name)   | `rankIdentity`  | the query names an identifier                     |
+| CamelCase (split match) | `rankCamelCase` | the words of the query appear in identifier names |
 
-`WEIGHT_IDENTITY` and `WEIGHT_CAMELCASE` are constant regardless of query length because they capture _content_ signals (does the query name match an identifier; do the query's constituent words appear in identifier names) rather than _length_ signals. The BM25/Dense rebalance on query length is preserved from ADR-0009.
+The evidence router sets the weight of every channel per query, see
+[ADR-0019](0019-evidence-based-fusion-and-optimization-profiles.md). The constant weights of the first
+version no longer exist.
 
 Both identifier channels consume a pre-built two-map index persisted in `.pix/index.db`:
 
@@ -34,7 +35,7 @@ A query names an identifier if it consists of nothing else, or if it contains th
 prose does not use: `runQuery`, `HTTPException`, or `max_size`. Every word in backticks counts too, so
 `` `tokenize()` `` names `tokenize`. Plain words of a question do not count.
 
-`chunkIndex` here is **global** — the chunk's persisted SQLite `ordinal` (and equivalently its position in `phase1.chunks` at index time), NOT the per-file `idx` field the chunker assigns. The query-time scorers resolve `chunkIndex` against `entryMap`, which is keyed by the same ordinal. Mixing the two scopes silently biases identity/camelcase matches toward whichever file was indexed first, since two different files' chunks (both at per-file `idx 0`) would otherwise collide on global index 0.
+`chunkIndex` here is **global** — the chunk's persisted SQLite `ordinal` (and equivalently its position among all prepared chunks at index time), NOT the per-file `idx` field the chunker assigns. The query-time scorers resolve `chunkIndex` against `entryMap`, which is keyed by the same ordinal. Mixing the two scopes silently biases identity/camelcase matches toward whichever file was indexed first, since two different files' chunks (both at per-file `idx 0`) would otherwise collide on global index 0.
 
 `IdentifierKind` is a language-agnostic three-category vocabulary: `"function" | "type" | "value"`. Each tree-sitter grammar's specific node types (e.g. `function_declaration`, `class_declaration`, `variable_declarator`) are mapped onto this vocabulary at extraction time via a per-language `mapKind` table.
 
@@ -59,7 +60,9 @@ visible and independently adjustable.
 
 **Why separate persisted payloads**: The BM25 index is built from chunk text via `buildBm25Index`. The identifier index is built from parsed ASTs. Their schemas remain independent even though SQLite commits both payloads atomically.
 
-**Why per-chunk re-parsing, not parse-once-and-distribute**: The chunker uses `overlapLines` so adjacent chunks share content. Naively parsing the whole file once and distributing identifiers to chunks by line number is more efficient but couples the extractor to chunker line geometry. For MVP, re-parsing per chunk is simpler, correctly handles overlap (the same identifier legitimately appears in multiple chunks), and the redundant work is bounded by `overlapLines × chunk count` — negligible for typical codebases.
+**Why the whole file is parsed instead of each chunk**: A part of a class or interface is not valid code on its own, so a parser that sees only the chunk misses most declarations in it. A TypeScript class with 120 methods had 18 of them in the index, a Go interface 33. `extractIdentifiers` therefore parses a changed file once and gives each name to the chunk that contains the offset of the name. If a declaration starts in one chunk and its name is in the next, the name counts for the next one. Overlapping chunks each get the name. Offsets are UTF-16 indexes into the source text, the same as chunk offsets, so the extractor needs no knowledge of how the chunker cuts. Names that only a fragment suggests, such as cut-off parameters or code examples in half a comment, are no longer indexed.
+
+**What happens without a usable tree**: If the parser finds no structure in a file, the root of the tree is an `ERROR` node and declarations after the error can be missing. In this case the chunks are parsed as well and the names of both passes count. This is the case in 12 of 425 benchmark files of Effect.
 
 ## Consequences
 

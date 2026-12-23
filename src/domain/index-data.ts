@@ -31,8 +31,9 @@ export type FileManifestEntry = typeof FileManifestEntrySchema.Type
  *
  * - 1: Words keep letters outside of a-z.
  * - 2: Chunks follow the syntax tree also inside of large functions and classes.
+ * - 3: Identifiers come from the whole file instead of single chunks.
  */
-export const INDEX_CONTENT_VERSION = 2
+export const INDEX_CONTENT_VERSION = 3
 
 /** Runtime schema for index metadata persisted in `.pix/index.db`. */
 const IndexMetaSchema = Schema.Struct({

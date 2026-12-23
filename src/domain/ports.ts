@@ -148,22 +148,22 @@ export class Chunker extends Context.Service<
 
 // === IdentifierExtractor Port ===
 
-/** Port for extracting code identifiers from source text. */
+/** Port for extracting code identifiers from source files. */
 export class IdentifierExtractor extends Context.Service<
   IdentifierExtractor,
   {
     /**
-     * Extract named identifiers (functions, types, values) from a chunk via the language's
-     * tree-sitter grammar. The `file` argument drives parser dispatch (TS for `.ts`/`.js`, TSX for
-     * `.tsx`/`.jsx`; non-code extensions return []). Returns the identifier name, language-agnostic
-     * kind, and the chunk's index. Tree-sitter always produces a (possibly partial) parse tree, so
-     * this never fails -- malformed input is silently allowed.
+     * Extract the names that a file declares (functions, types, values) via the language's
+     * tree-sitter grammar. `file` selects the grammar; files without one return []. `text` is the
+     * complete file and `chunks` are its chunks, because a chunk alone may not be valid code. The
+     * `chunkIndex` of a result is the position in `chunks`. Tree-sitter also returns a tree for
+     * malformed input, so this never fails.
      */
     readonly extractIdentifiers: (
       file: string,
       text: string,
-      chunkIndex: number,
-    ) => Effect.Effect<readonly Identifier[], never>
+      chunks: readonly Chunk[],
+    ) => Effect.Effect<readonly Identifier[]>
   }
 >()("IdentifierExtractor") {}
 

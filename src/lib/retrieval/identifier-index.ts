@@ -16,8 +16,8 @@ import { splitIdentifier } from "../parsing/split-identifier.js"
  *   don't collide with inherited Object.prototype members (which would return the `Object`
  *   constructor or `Object.prototype.toString` and crash the lookup).
  * - Uses `Set<number>` per name to deduplicate chunk indices. The same identifier can appear in
- *   multiple identifiers in the same chunk (or be re-extracted from overlapping chunks), and the
- *   scorers expect a flat set of unique chunks per name.
+ *   multiple identifiers in the same chunk, and the scorers expect a flat set of unique chunks per
+ *   name.
  */
 export const buildIdentifierIndex = (identifiers: readonly Identifier[]): IdentifierIndexMaps => {
   const exact = Object.create(null) as Record<string, Set<number>>
@@ -44,6 +44,27 @@ export const buildIdentifierIndex = (identifiers: readonly Identifier[]): Identi
   }
 
   return { exact: toRecord(exact), split: toRecord(split) }
+}
+
+/**
+ * Join the identifiers of consecutive files. Their chunk positions count within one file, while the
+ * scorers need positions among the chunks of all files.
+ */
+export const joinFileIdentifiers = (
+  files: readonly {
+    readonly chunks: readonly unknown[]
+    readonly identifiers: readonly Identifier[]
+  }[],
+): readonly Identifier[] => {
+  let nextChunk = 0
+  return files.flatMap(({ chunks, identifiers }) => {
+    const firstChunk = nextChunk
+    nextChunk += chunks.length
+    return identifiers.map((identifier) => ({
+      ...identifier,
+      chunkIndex: firstChunk + identifier.chunkIndex,
+    }))
+  })
 }
 
 /** Remap retained identifier postings and merge indexes extracted for new chunks. */

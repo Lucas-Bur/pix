@@ -52,7 +52,11 @@ import { formatBytes } from "../lib/formatting/search-output.js"
 import { pathMatcher } from "../lib/path-filter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
-import { buildIdentifierIndex, rebuildIdentifierIndex } from "../lib/retrieval/identifier-index.js"
+import {
+  buildIdentifierIndex,
+  joinFileIdentifiers,
+  rebuildIdentifierIndex,
+} from "../lib/retrieval/identifier-index.js"
 import { createTokenAwareChunking } from "../lib/token-count.js"
 import { ensureConfig } from "./ensure-config.js"
 import type { StatusResult } from "./get-status.js"
@@ -111,6 +115,8 @@ type PreparedChunk = ChangedChunk | { readonly stored: StoredChunk; readonly ent
 
 interface PreparedFiles {
   readonly chunks: readonly PreparedChunk[]
+  /** Names declared in changed files, with positions in `chunks`. */
+  readonly identifiers: readonly Identifier[]
   readonly files: readonly FileManifestEntry[]
   readonly reusedFiles: number
 }
@@ -144,6 +150,8 @@ const sortDiagnostics = (diagnostics: readonly IndexDiagnostic[]): readonly Inde
 /** Result of classifying and optionally processing one scanned source file. */
 interface PreparedFileResult {
   readonly chunks: readonly PreparedChunk[]
+  /** Names declared in a changed file, with positions in `chunks`. A reused file has none here. */
+  readonly identifiers: readonly Identifier[]
   readonly manifest: FileManifestEntry | null
   readonly reused: boolean
 }
@@ -154,6 +162,7 @@ interface PrepareFileInput {
   readonly previous: FileManifestEntry | undefined
   readonly previousEntries: readonly ChunkEntry[]
   readonly extractor: typeof ContentExtractor.Service
+  readonly identifierExtractor: typeof IdentifierExtractor.Service
   readonly chunkFile: ChunkFile
   readonly diagnostics: Ref.Ref<readonly IndexDiagnostic[]>
   readonly secretPatterns: readonly RegExp[]
@@ -173,6 +182,7 @@ const retainedFile = (
 ): PreparedFileResult => ({
   manifest: { ...previous, mtimeMs: file.mtimeMs, size: file.size },
   reused: true,
+  identifiers: [],
   chunks: entries.map((entry) => {
     const { index: _index, vector: _vector, sparseVector: _sparseVector, ...stored } = entry
     return { stored, entry }
@@ -193,6 +203,7 @@ const prepareFile = ({
   previous,
   previousEntries,
   extractor,
+  identifierExtractor,
   chunkFile,
   diagnostics,
   secretPatterns,
@@ -214,7 +225,7 @@ const prepareFile = ({
         ]).pipe(Effect.as(Option.none<string>())),
       ),
     )
-    if (Option.isNone(result)) return { chunks: [], manifest: null, reused: false }
+    if (Option.isNone(result)) return { chunks: [], identifiers: [], manifest: null, reused: false }
     const fileHash = contentHash(result.value)
     const manifest = {
       file: file.path,
@@ -237,7 +248,7 @@ const prepareFile = ({
         },
       ])
       // The manifest keeps the file known, so later runs do not read it again until it changes.
-      return { manifest, reused: false, chunks: [] }
+      return { manifest, reused: false, chunks: [], identifiers: [] }
     }
     if (previous?.contentHash === fileHash) return retainedFile(file, previous, previousEntries)
     yield* Ref.update(diagnostics, forgetFile)
@@ -245,6 +256,7 @@ const prepareFile = ({
     return {
       manifest,
       reused: false,
+      identifiers: yield* identifierExtractor.extractIdentifiers(file.path, result.value, chunks),
       chunks: chunks.map((chunk) => ({ stored: storedChunk(chunk), text: chunk.text })),
     }
   })
@@ -446,7 +458,8 @@ const make = Effect.gen(function* () {
 
   const scanAndChunkFiles = (ctx: IndexContext): Effect.Effect<PreparedFiles, IndexError> =>
     Effect.gen(function* () {
-      if (ctx.knownFiles.length === 0) return { chunks: [], files: [], reusedFiles: 0 }
+      if (ctx.knownFiles.length === 0)
+        return { chunks: [], identifiers: [], files: [], reusedFiles: 0 }
 
       yield* d.updateInteractive(`Checking and chunking ${ctx.knownFiles.length} files...`)
       const reusable =
@@ -470,6 +483,7 @@ const make = Effect.gen(function* () {
             previous: previousFiles.get(file.path),
             previousEntries: previousEntries.get(file.path) ?? [],
             extractor,
+            identifierExtractor,
             chunkFile,
             diagnostics: ctx.diagnostics,
             secretPatterns,
@@ -482,40 +496,10 @@ const make = Effect.gen(function* () {
       }
       return {
         chunks: prepared.flatMap(({ chunks }) => chunks),
+        identifiers: joinFileIdentifiers(prepared),
         files: prepared.flatMap(({ manifest }) => manifest ?? []),
         reusedFiles: prepared.filter(({ reused }) => reused).length,
       }
-    })
-
-  /**
-   * Walk all chunks and extract code identifiers via the IdentifierExtractor. Re-parses each chunk
-   * independently (the chunker's overlap means the same identifier can appear in multiple chunks --
-   * the build step aggregates those occurrences into the maps). The chunk's file path drives parser
-   * dispatch inside the service.
-   *
-   * The `globalIndex` passed to the extractor is the chunk's position in the prepared chunks, NOT
-   * `chunk.idx` (which is the per-file chunk position). The identifier scorers look up entries by
-   * their global index in the loaded search data; using `chunk.idx` here would cause per-file
-   * collisions where two different files' chunks (both at per-file `idx 0`) would map to the same
-   * global entry, biasing results toward whichever file was indexed first.
-   */
-  const extractIdentifiersForChunks = (
-    chunks: readonly PreparedChunk[],
-    snapshot: Option.Option<IndexSnapshot>,
-    retainedIndexes: ReadonlyMap<number, number>,
-  ): Effect.Effect<IdentifierIndexMaps, never> =>
-    Effect.gen(function* () {
-      const all: Identifier[] = []
-      for (const [i, chunk] of chunks.entries()) {
-        if (!("text" in chunk)) continue
-        const ids = yield* identifierExtractor.extractIdentifiers(chunk.stored.file, chunk.text, i)
-        for (const id of ids) all.push(id)
-      }
-      return rebuildIdentifierIndex(
-        Option.match(snapshot, { onNone: () => null, onSome: (value) => value.identifierIndex }),
-        retainedIndexes,
-        buildIdentifierIndex(all),
-      )
     })
 
   /** Find out which changed chunks need inference. Vectors of the shared cache become known. */
@@ -716,11 +700,13 @@ const make = Effect.gen(function* () {
               "entry" in chunk ? [[chunk.entry.index, index] as const] : [],
             ),
           )
-          yield* d.updateInteractive("Extracting code identifiers...")
-          const identifierIndex = yield* extractIdentifiersForChunks(
-            prepared.chunks,
-            ctx.snapshot,
+          const identifierIndex = rebuildIdentifierIndex(
+            Option.match(ctx.snapshot, {
+              onNone: () => null,
+              onSome: (value) => value.identifierIndex,
+            }),
             retainedIndexes,
+            buildIdentifierIndex(prepared.identifiers),
           )
           return { ctx, prepared, backendSetupMs, identifierIndex, retainedIndexes }
         }),

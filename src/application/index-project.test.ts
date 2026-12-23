@@ -715,6 +715,58 @@ it.effect("IndexProject.index assigns global chunk indices to identifiers across
   ),
 )
 
+it.effect("IndexProject.index finds every method of a class that spans several chunks", () => {
+  const names = Array.from({ length: 12 }, (_, index) => `method${index}`)
+  const classFile = (comment: string) =>
+    `${comment}\nclass Large {\n${names.map((name) => `  ${name}() { return "\u00fc" }`).join("\n")}\n}\n`
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem
+    const project = yield* IndexProject
+    const store = yield* IndexStore
+    const expectEveryMethod = Effect.gen(function* () {
+      const { identifierIndex, entries } = yield* store.loadSearchData
+      const text = yield* fs.readFileString("src/large.ts")
+      expect(entries.filter(({ file }) => file === "src/large.ts").length).toBeGreaterThan(2)
+      for (const name of names) {
+        const indexes = identifierIndex.exact[name]
+        expect(indexes).toHaveLength(1)
+        const { file, startOffset, endOffset } = entries[indexes[0]!]!
+        expect(file).toBe("src/large.ts")
+        expect(text.slice(startOffset, endOffset)).toContain(`${name}()`)
+      }
+    })
+
+    yield* project.index()
+    yield* expectEveryMethod
+    // The changed file and the reused one are merged, and the new file moves all positions.
+    yield* fs.writeFileString("src/a.ts", "export const first = 1")
+    yield* project.index()
+    yield* expectEveryMethod
+    yield* fs.writeFileString("src/large.ts", classFile("// A longer comment \u20ac"))
+    yield* project.index()
+    yield* expectEveryMethod
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfig({ chunkTokens: 100 }),
+          "src/large.ts": classFile("// \u00e4"),
+          "src/z.ts": "export const last = 1",
+        },
+        scannerLayer: ScannerLive,
+        embedderLayer: Layer.effect(
+          Embedder,
+          Effect.map(Embedder, (base) => ({
+            ...base,
+            countTokens: (text: string) => Effect.succeed(text.length),
+          })),
+        ).pipe(Layer.provide(defaultEmbedderLayer)),
+      }),
+    ),
+    Effect.scoped,
+  )
+})
+
 it.effect("IndexProject.index respects chunkConcurrency values", () =>
   Effect.gen(function* () {
     for (const { label, chunkConcurrency } of [

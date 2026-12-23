@@ -1,5 +1,6 @@
-import Parser from "tree-sitter"
+import type Parser from "tree-sitter"
 
+import type { Chunk } from "../../domain/chunk.js"
 import type { Identifier, IdentifierKind } from "../../domain/identifier.js"
 import { parseTreeSitterSource } from "./tree-sitter.js"
 
@@ -18,105 +19,105 @@ const BINDING_CONTAINER_NODE_TYPES = new Set([
 ])
 
 /**
- * Walk a tree-sitter syntax tree and extract named identifiers from nodes whose type is in
- * `mapKind`.
+ * Collect the nodes of all names that a TypeScript, Python, or Kotlin pattern binds. Mutation
+ * targets such as Python attributes and subscripts return an empty array because they introduce no
+ * name.
+ */
+const collectBoundNames = (node: Parser.SyntaxNode | null): readonly Parser.SyntaxNode[] => {
+  if (node === null) return []
+  if (BINDING_NAME_NODE_TYPES.has(node.type)) return [node]
+  if (BINDING_CONTAINER_NODE_TYPES.has(node.type))
+    return node.namedChildren.flatMap(collectBoundNames)
+
+  switch (node.type) {
+    case "pair_pattern":
+    case "pair":
+      return collectBoundNames(node.childForFieldName("value"))
+    case "assignment_pattern":
+      return collectBoundNames(node.childForFieldName("left"))
+    case "variable_declaration":
+      return collectBoundNames(node.namedChild(0))
+    default:
+      return []
+  }
+}
+
+/**
+ * Find the name nodes of a declaration. Most declarations use `name`; TypeScript variable
+ * declarators may destructure through `name`, Python assignments bind through `left`, the Python
+ * grammar exposes a type alias name as its first named child, and Kotlin's `property_declaration` /
+ * `enum_entry` carry no `name` field at all -- the bound name sits in their first named child
+ * (`variable_declaration`, possibly a `multi_variable_declaration` destructuring pattern, or a
+ * plain `identifier`).
+ */
+const nameNodes = (node: Parser.SyntaxNode): readonly Parser.SyntaxNode[] => {
+  switch (node.type) {
+    case "assignment":
+      return collectBoundNames(node.childForFieldName("left"))
+    case "variable_declarator":
+      return collectBoundNames(node.childForFieldName("name"))
+    case "property_declaration":
+    case "enum_entry":
+      return collectBoundNames(node.namedChild(0))
+    case "type_alias_statement":
+      return node.namedChildren.slice(0, 1)
+    default:
+      // Go declares several names at once: `const min, max = 1, 10`.
+      return node.childrenForFieldName("name").filter(({ isNamed }) => isNamed)
+  }
+}
+
+/** A declared name and the offset where the name itself starts. */
+interface DeclaredName {
+  readonly name: string
+  readonly kind: IdentifierKind
+  readonly offset: number
+}
+
+/** List the names declared below `root`, including nested declarations. */
+const declaredNames = (
+  root: Parser.SyntaxNode,
+  mapKind: Record<string, IdentifierKind>,
+  text: string,
+): readonly DeclaredName[] =>
+  // The native search has no recursion limit, unlike a walk in JavaScript over a deeply nested file.
+  root.descendantsOfType(Object.keys(mapKind)).flatMap((node) =>
+    nameNodes(node).map(({ startIndex, endIndex }) => ({
+      name: text.slice(startIndex, endIndex),
+      kind: mapKind[node.type]!,
+      offset: startIndex,
+    })),
+  )
+
+/**
+ * Parse a whole file and list the names it declares, including nested ones.
  *
- * For matched nodes the function reads the `name` field via `node.childForFieldName("name")` -- the
- * conventional field name across tree-sitter grammars for declaration nodes (function_declaration,
- * class_declaration, variable_declarator, ...). The walker recurses into children so nested
- * declarations (e.g. functions inside functions, methods inside classes) are all captured.
+ * `mapKind` selects the declaration nodes of the grammar. `chunks` are the chunks of this file, and
+ * `chunkIndex` in the result is a position in that array. A name belongs to the chunk that contains
+ * the name itself, even if the declaration starts in an earlier chunk. Overlapping chunks each get
+ * the name, and a name outside all chunks is left out.
  *
- * For `variable_declarator` the "name" field can be a destructuring pattern (`object_pattern` or
- * `array_pattern`). In that case the pattern's text would index `{ foo }` / `[bar]` as the
- * identifier name -- which is wrong. The walker instead descends into the pattern and emits one
- * identifier per bound name.
- *
- * Pure: no I/O, no Effect. Caller provides the already-configured parser (set up once with the
- * language grammar) and a chunkIndex to attach to every identifier extracted from this text.
+ * The chunks are not parsed on their own, because a part of a class body is not valid code and the
+ * parser would miss most of its declarations. The exception is a file in which the parser finds no
+ * structure at all: its chunks still reveal names there, so they are parsed as well. The same name
+ * can then appear twice for a chunk.
  */
 export const extractIdentifiers = (
   parser: Parser,
   mapKind: Record<string, IdentifierKind>,
   text: string,
-  chunkIndex: number,
+  chunks: readonly Pick<Chunk, "startOffset" | "endOffset">[],
 ): readonly Identifier[] => {
-  const tree = parseTreeSitterSource(parser, text)
-  const identifiers: Identifier[] = []
+  const root = parseTreeSitterSource(parser, text).rootNode
+  const names = declaredNames(root, mapKind, text)
 
-  /**
-   * Recursively collect names bound by TypeScript or Python destructuring patterns. Mutation
-   * targets such as Python attributes and subscripts return an empty array because they introduce
-   * no name.
-   */
-  const collectBoundNames = (node: Parser.SyntaxNode): readonly string[] => {
-    if (BINDING_NAME_NODE_TYPES.has(node.type)) return [node.text]
-    if (BINDING_CONTAINER_NODE_TYPES.has(node.type)) {
-      return node.namedChildren.flatMap((child) => (child === null ? [] : collectBoundNames(child)))
+  return chunks.flatMap(({ startOffset, endOffset }, chunkIndex) => {
+    const inChunk = names.filter(({ offset }) => startOffset <= offset && offset < endOffset)
+    if (root.type === "ERROR") {
+      const chunkText = text.slice(startOffset, endOffset)
+      const chunkRoot = parseTreeSitterSource(parser, chunkText).rootNode
+      inChunk.push(...declaredNames(chunkRoot, mapKind, chunkText))
     }
-
-    switch (node.type) {
-      case "pair_pattern":
-      case "pair": {
-        const value = node.childForFieldName("value")
-        return value === null ? [] : collectBoundNames(value)
-      }
-      case "assignment_pattern": {
-        const left = node.childForFieldName("left")
-        return left === null ? [] : collectBoundNames(left)
-      }
-      case "variable_declaration": {
-        const first = node.namedChild(0)
-        return first === null ? [] : collectBoundNames(first)
-      }
-      default:
-        return []
-    }
-  }
-
-  /**
-   * Extract the bound names for a matched node. Most declarations use `name`; TypeScript variable
-   * declarators may destructure through `name`, Python assignments bind through `left`, the Python
-   * grammar exposes a type alias name as its first named child, and Kotlin's `property_declaration`
-   * / `enum_entry` carry no `name` field at all -- the bound name sits in their first named child
-   * (`variable_declaration`, possibly a `multi_variable_declaration` destructuring pattern, or a
-   * plain `identifier`).
-   */
-  const extractNames = (node: Parser.SyntaxNode): readonly string[] => {
-    if (node.type === "assignment") {
-      const leftNode = node.childForFieldName("left")
-      return leftNode === null ? [] : collectBoundNames(leftNode)
-    }
-    if (node.type === "type_alias_statement") {
-      const aliasNode = node.namedChild(0)
-      return aliasNode === null ? [] : [aliasNode.text]
-    }
-    if (node.type === "property_declaration" || node.type === "enum_entry") {
-      const first = node.namedChild(0)
-      return first === null ? [] : collectBoundNames(first)
-    }
-    const nameNode = node.childForFieldName("name")
-    if (nameNode === null) return []
-    if (node.type === "variable_declarator") return collectBoundNames(nameNode)
-    // Go declares several names at once: `const min, max = 1, 10`.
-    return node
-      .childrenForFieldName("name")
-      .filter(({ isNamed }) => isNamed)
-      .map(({ text }) => text)
-  }
-
-  const walk = (node: Parser.SyntaxNode): void => {
-    const kind = mapKind[node.type]
-    if (kind !== undefined) {
-      for (const name of extractNames(node)) {
-        identifiers.push({ name, kind, chunkIndex })
-      }
-    }
-    for (let i = 0; i < node.namedChildCount; i++) {
-      const child = node.namedChild(i)
-      if (child !== null) walk(child)
-    }
-  }
-
-  walk(tree.rootNode)
-  return identifiers
+    return inChunk.map(({ name, kind }) => ({ name, kind, chunkIndex }))
+  })
 }

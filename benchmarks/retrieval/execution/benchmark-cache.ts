@@ -11,8 +11,8 @@ import type { CorpusManifest, QueryKind } from "../corpus/manifest.js"
 
 const CACHE_ROOT = path.resolve("benchmarks/.cache/retrieval/v1")
 const CACHE_VERSION = 1
-// Corpus preparation now uses the production Dense/Sparse token counter.
-const RANKING_IMPLEMENTATION_VERSION = 2
+// Raise this when chunks, identifiers, or scorers change, because cached rankings are wrong then.
+const RANKING_IMPLEMENTATION_VERSION = 3
 const CACHE_BATCH_SIZE = 100
 
 const RankedChunkSchema = Schema.Struct({
