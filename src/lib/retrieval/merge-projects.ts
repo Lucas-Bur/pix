@@ -4,7 +4,11 @@ import {
   type QueryRequest,
   type QueryResponse,
 } from "../../domain/query.js"
-import { PRODUCTION_ROUTER_CONFIG, type ChannelName } from "../../domain/retrieval.js"
+import {
+  PRODUCTION_ROUTER_CONFIG,
+  type ChannelName,
+  type FileSignalName,
+} from "../../domain/retrieval.js"
 import { buildRoutingEvidence } from "./evidence-router.js"
 import { routeAndFuse } from "./route-and-fuse.js"
 
@@ -58,10 +62,26 @@ export const mergeProjects = (
     dense: ranking("dense"),
     sparse: ranking("sparse"),
   }
+  // A file without a value was not found by the signal, as in the search of its project.
+  const fileRanking = (signal: FileSignalName) => {
+    const scores = new Map(
+      candidates.flatMap((candidate) => {
+        const score = candidate.channels[signal]
+        return score === undefined ? [] : [[path(candidate), score] as const]
+      }),
+    )
+    return Array.from(scores, ([file, score]) => ({ file, score })).sort(
+      (left, right) => right.score - left.score,
+    )
+  }
   const merged = routeAndFuse(
     rankings,
     buildRoutingEvidence(query, rankings),
     PRODUCTION_ROUTER_CONFIG,
+    {
+      rankings: { importNames: fileRanking("importNames") },
+      fileOf: (chunkIndex) => path(candidates[chunkIndex]!),
+    },
   )
     .map(({ chunkIndex, score }) => {
       const candidate = candidates[chunkIndex]!

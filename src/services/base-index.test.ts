@@ -27,6 +27,7 @@ import type { IndexContract } from "../domain/index-data.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
 import { SPARSE_CONTRACT } from "../domain/sparse.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
+import { buildImportNameIndex } from "../lib/retrieval/import-names.js"
 import { sqliteIndexStoreLayer } from "./sqlite-index-store.js"
 import { sqliteIndexDatabaseLayer } from "./sqlite-index-store/client.js"
 
@@ -104,12 +105,14 @@ const indexFiles = (
             return [makeStoredChunk(chunk), embedding, { terms }] as const
           }),
           identifierIndex: { exact: {}, split: {} },
+          importNames: buildImportNameIndex([]),
           bm25Index: buildBm25Index(chunks.map(({ text }, index) => ({ index, text }))),
           files: chunks.map((chunk) => ({
             file: chunk.file,
             mtimeMs: 5,
             size: chunk.text.length,
             contentHash: makeStoredChunk(chunk).contentHash,
+            module: { imports: [{ from: "./other", names: [chunk.file] }] },
           })),
           sparseIdf: Array.from({ length: 50 }, (_, tokenId) => ({ tokenId, weight: 1.5 })),
           diagnostics,

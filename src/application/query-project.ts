@@ -22,10 +22,11 @@ import type { ChunkMetadata, SearchOptions, SearchResponse } from "../domain/por
 import type { EnclosingDeclaration, ProjectSearchResult } from "../domain/query.js"
 import {
   CHANNEL_NAMES,
-  type ChannelName,
+  FILE_SIGNAL_NAMES,
   type EvidenceRouterConfig,
   PRODUCTION_ROUTER_CONFIG,
   type ChannelRankings,
+  type FileRankings,
 } from "../domain/retrieval.js"
 import { buildChunkValidationErrors } from "../lib/config/validation.js"
 import { contentHash } from "../lib/content-hash.js"
@@ -40,6 +41,7 @@ import {
 } from "../lib/retrieval/evidence-router.js"
 import { groupByFile } from "../lib/retrieval/group-by-file.js"
 import { rankIdentity } from "../lib/retrieval/identity.js"
+import { rankImportNames } from "../lib/retrieval/import-names.js"
 import { applyPathWeights } from "../lib/retrieval/path-weights.js"
 import { routeAndFuse } from "../lib/retrieval/route-and-fuse.js"
 
@@ -68,21 +70,32 @@ const fuseResults = (
   rankings: ChannelRankings,
   evidence: RoutingEvidence,
   config: EvidenceRouterConfig,
+  fileRankings: FileRankings,
   entryMap: Map<number, ChunkMetadata>,
 ): RankedResult[] => {
-  const channels = new Map<number, Partial<Record<ChannelName, number>>>()
+  const channels = new Map<number, RankedResult["channels"]>()
   for (const channel of CHANNEL_NAMES) {
     for (const { chunkIndex, score } of rankings[channel].slice(0, config.candidateDepth)) {
       channels.set(chunkIndex, { ...channels.get(chunkIndex), [channel]: score })
     }
   }
+  const fileScores = new Map<string, RankedResult["channels"]>()
+  for (const signal of FILE_SIGNAL_NAMES) {
+    for (const { file, score } of fileRankings[signal]) {
+      fileScores.set(file, { ...fileScores.get(file), [signal]: score })
+    }
+  }
   const results: RankedResult[] = []
-  for (const { chunkIndex, score } of routeAndFuse(rankings, evidence, config)) {
+  const fused = routeAndFuse(rankings, evidence, config, {
+    rankings: fileRankings,
+    fileOf: (chunkIndex) => entryMap.get(chunkIndex)?.file,
+  })
+  for (const { chunkIndex, score } of fused) {
     const entry = entryMap.get(chunkIndex)
     if (!entry) continue
     results.push({
       score,
-      channels: channels.get(chunkIndex) ?? {},
+      channels: { ...channels.get(chunkIndex), ...fileScores.get(entry.file) },
       file: entry.file,
       startLine: entry.startLine,
       endLine: entry.endLine,
@@ -207,7 +220,8 @@ const make = Effect.gen(function* () {
         })
       }
       const dense = { model: config.embedder.model, identity: denseModel }
-      const { entries, bm25Index, identifierIndex, malformedLines } = yield* store.loadSearchData
+      const { entries, bm25Index, identifierIndex, importNames, malformedLines } =
+        yield* store.loadSearchData
       if (entries.length === 0) {
         return {
           dense,
@@ -245,7 +259,13 @@ const make = Effect.gen(function* () {
         buildQueryTermCoverage(queryText, bm25Index, identifierIndex),
       )
       const results = Object.values(rankings).some((list) => list.length > 0)
-        ? fuseResults(rankings, evidence, PRODUCTION_ROUTER_CONFIG, entryMap)
+        ? fuseResults(
+            rankings,
+            evidence,
+            PRODUCTION_ROUTER_CONFIG,
+            { importNames: rankImportNames(queryText, importNames) },
+            entryMap,
+          )
         : []
       const weighted = applyPathWeights(filterResults(results, options), config.pathWeights)
 

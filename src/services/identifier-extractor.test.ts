@@ -389,3 +389,77 @@ function outer() {
     }),
   )
 })
+
+describe("IdentifierExtractor.extractModule", () => {
+  const importsOf = (file: string, text: string) =>
+    Effect.map(
+      withExtractor((svc) => svc.extractModule(file, text)),
+      ({ imports }) => imports,
+    )
+
+  it.effect("lists the names of TypeScript imports and exports with their module", () =>
+    Effect.gen(function* () {
+      const source = [
+        'import Default, { runQuery as run, type Plan } from "./run-query.js"',
+        "import * as Tools from '@scope/tools/text'",
+        'export { mergeProjects } from "~/merge"',
+        'export * from "./all"',
+        'import "./side-effect"',
+        "const from = 1",
+      ].join("\n")
+      expect(yield* importsOf("src/a.tsx", source)).toEqual([
+        { from: "./run-query.js", names: ["Default", "runQuery", "run", "Plan"] },
+        { from: "@scope/tools/text", names: ["Tools"] },
+        { from: "~/merge", names: ["mergeProjects"] },
+      ])
+    }),
+  )
+
+  it.effect("lists the names of Python from-imports", () =>
+    Effect.gen(function* () {
+      const source = [
+        "import os",
+        "from . import config, logging as log",
+        "from ..library.models import (Album,  # comment",
+        "    Item)",
+        "from beets.util import *",
+      ].join("\n")
+      expect(yield* importsOf("beets/ui/a.py", source)).toEqual([
+        { from: ".", names: ["config", "logging"], aliases: ["log"] },
+        { from: "..library.models", names: ["Album", "Item"] },
+      ])
+    }),
+  )
+
+  it.effect("lists Rust paths into the own crate, in use trees and in place", () =>
+    Effect.gen(function* () {
+      const source = [
+        "use std::io::Read;",
+        "use crate::display::{self, color::Rgb, window::{Window as Win, *}};",
+        "use super::cell::*;",
+        "fn draw(size: crate::term::Size) { crate::display::Display::new(size) }",
+      ].join("\n")
+      expect(yield* importsOf("src/a.rs", source)).toEqual([
+        { from: "crate::display", names: ["display"] },
+        { from: "crate::display::color::Rgb", names: ["Rgb"] },
+        { from: "crate::display::window::Window", names: ["Window", "Win"] },
+        { from: "crate::term::Size", names: ["Size"] },
+        { from: "crate::display::Display::new", names: ["new"] },
+      ])
+    }),
+  )
+
+  it.effect("reads the package name and nothing from other files", () =>
+    Effect.gen(function* () {
+      const extract = (file: string, text: string) =>
+        withExtractor((svc) => svc.extractModule(file, text))
+      expect(yield* extract("web/package.json", '{ "name": "@scope/web" }')).toEqual({
+        packageName: "@scope/web",
+        imports: [],
+      })
+      expect(yield* extract("package.json", "{ broken")).toEqual({ imports: [] })
+      expect(yield* extract("Main.java", "import a.b.C;")).toEqual({ imports: [] })
+      expect(yield* extract("notes.md", 'import { a } from "./b"')).toEqual({ imports: [] })
+    }),
+  )
+})

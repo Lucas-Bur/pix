@@ -59,9 +59,14 @@ export const llamaEmbedderLayer = (
         })
       }
 
+      // Cutting text can split an emoji in two. llama-server rejects a request with half of one.
       const lookup = (text: string) =>
         HttpClientRequest.post(`${baseUrl}/tokenize`).pipe(
-          HttpClientRequest.bodyJson({ content: text, add_special: true, parse_special: true }),
+          HttpClientRequest.bodyJson({
+            content: text.toWellFormed(),
+            add_special: true,
+            parse_special: true,
+          }),
           Effect.flatMap(http.execute),
           Effect.flatMap(HttpClientResponse.schemaBodyJson(TokensSchema)),
           Effect.map(({ tokens }) => tokens.length),
@@ -92,13 +97,15 @@ export const llamaEmbedderLayer = (
         Effect.gen(function* () {
           if (texts.length === 0) return []
           yield* Effect.forEach(texts, checkInput, { concurrency: 8, discard: true })
-          const { embeddings } = yield* provider.embedMany(texts).pipe(
-            noRedirect,
-            Effect.timeout(timeout),
-            Effect.mapError(
-              (cause) => new InferenceError({ message: "llama-server embedding failed", cause }),
-            ),
-          )
+          const { embeddings } = yield* provider
+            .embedMany(texts.map((text) => text.toWellFormed()))
+            .pipe(
+              noRedirect,
+              Effect.timeout(timeout),
+              Effect.mapError(
+                (cause) => new InferenceError({ message: "llama-server embedding failed", cause }),
+              ),
+            )
           if (embeddings.length !== texts.length) {
             return yield* new InferenceError({
               message: `llama-server returned ${embeddings.length} vectors for ${texts.length} inputs to "${model}"`,

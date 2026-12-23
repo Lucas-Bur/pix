@@ -126,3 +126,31 @@ it.effect("llama.cpp preflight rejects a server using the alias with incompatibl
     }),
   )
 })
+
+it.effect("llama.cpp gets valid text when a cut has split an emoji", () => {
+  const sent: string[] = []
+  const fetchServer: typeof fetch = async (input, init) => {
+    const request = new Request(input, init)
+    const { pathname } = new URL(request.url)
+    if (pathname === "/v1/models") return Response.json({ data: [{ id: "test-model" }] })
+    sent.push(await request.text())
+    return pathname === "/tokenize"
+      ? Response.json({ tokens: [1] })
+      : Response.json({
+          object: "list",
+          model: "test-model",
+          usage: { prompt_tokens: 1, total_tokens: 1 },
+          data: [{ object: "embedding", embedding: [1, 0], index: 0 }],
+        })
+  }
+  return Effect.gen(function* () {
+    const embedder = yield* Embedder
+    yield* embedder.batch(["a🎉".slice(0, 2)])
+    expect(sent).toHaveLength(2)
+    // JSON writes half of an emoji as an escape like \ud83c.
+    for (const body of sent) expect(body).toContain('"a\uFFFD"')
+  }).pipe(
+    Effect.provide(llamaEmbedderLayer(config, config.llamaServer)),
+    Effect.provideService(FetchHttpClient.Fetch, fetchServer),
+  )
+})

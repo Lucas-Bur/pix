@@ -13,7 +13,7 @@ import { findLinkedWorktree, findMainCheckout, type RepositoryLocation } from ".
 import { readonlyIndexDatabaseLayer } from "./client.js"
 import { INDEX_SCHEMA_VERSION } from "./migrations.js"
 import { makeIndexReader, type IndexReader } from "./reader.js"
-import type { FileManifestRow, IndexMetaRow } from "./schema.js"
+import type { FileObservationRow, IndexMetaRow } from "./schema.js"
 
 /** Share of files that may differ from the main checkout before new worktrees get a new base. */
 const MAX_CHANGED_FILES = 0.1
@@ -84,8 +84,8 @@ const openBase = (filename: string) =>
   })
 
 const changedShare = (
-  main: readonly FileManifestRow[],
-  base: readonly FileManifestRow[],
+  main: readonly FileObservationRow[],
+  base: readonly FileObservationRow[],
 ): number => {
   const known = new Map(base.map((file) => [file.file, file.contentHash]))
   const changed = main.filter((file) => known.get(file.file) !== file.contentHash).length
@@ -161,11 +161,11 @@ export const makeBaseIndexes = (directory: string) =>
       Effect.gen(function* () {
         const main = yield* openDatabase(path.join(mainProject, ".pix", "index.db"))
         if (!fitsContract(main, contract)) return
-        const mainFiles = yield* main.reader.selectFiles(undefined)
+        const mainFiles = yield* main.reader.selectFileObservations(undefined)
         if (mainFiles.length === 0) return
         const isCurrent = yield* Effect.gen(function* () {
           const base = yield* openBase(sharedBase)
-          const baseFiles = yield* base.reader.selectFiles(undefined)
+          const baseFiles = yield* base.reader.selectFileObservations(undefined)
           return (
             fitsContract(base, contract) && changedShare(mainFiles, baseFiles) <= MAX_CHANGED_FILES
           )

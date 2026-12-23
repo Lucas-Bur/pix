@@ -85,18 +85,20 @@ search method:
 ```mermaid
 flowchart LR
   files["New and changed files"] --> chunks["Chunks"]
+  files --> imports["Imports<br/>from the syntax tree"]
   chunks --> ids["Identifiers<br/>from the syntax tree"]
   chunks --> terms["Word counts"]
   chunks --> dense["Dense vectors<br/>llama.cpp"]
   chunks --> sparse["Sparse term weights<br/>llama.cpp"]
   ids --> db[(".pix/index.db")]
+  imports --> db
   terms --> db
   dense --> db
   sparse --> db
 ```
 
 Five rankings then run on the same chunks. Each one finds something else, so pix weights their scores and
-adds them up:
+adds them up. The names under which other files import a file add to the score of all its chunks:
 
 ```mermaid
 flowchart LR
@@ -112,6 +114,8 @@ flowchart LR
   dense --> fusion
   sparse --> fusion
   fusion["Fusion (DBSF)<br/>normalize the scores of each ranking,<br/>multiply by its weight, add up"]
+  query --> names["Import names<br/>how other files call a file"]
+  names -->|"for all chunks of the file"| fusion
   fusion --> filter["Path filters<br/>and path weights"]
   filter --> rerank["Reranker, optional<br/>reorders the best 20"]
   rerank --> group["Best chunk per file,<br/>first 5 files"]
@@ -119,7 +123,8 @@ flowchart LR
 ```
 
 The weights are the same for every query. Identity and Dense count most
-([ADR 0032](./docs/adr/0032-one-set-of-router-weights.md)). When a query covers several projects,
+([ADR 0032](./docs/adr/0032-one-set-of-router-weights.md),
+[ADR 0033](./docs/adr/0033-ranking-signals-for-whole-files.md)). When a query covers several projects,
 each project runs these steps on its own. Pix then fuses the scores of all results once more, so that
 they are comparable.
 

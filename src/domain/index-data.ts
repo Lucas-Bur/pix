@@ -3,6 +3,7 @@ import { Schema } from "effect"
 import { ChunkLocationSchema } from "./chunk.js"
 import { IndexDevicesSchema } from "./device.js"
 import { IndexDiagnosticSchema } from "./diagnostics.js"
+import { FileModuleSchema } from "./import-names.js"
 import { sparseContractsEqual, type SparseContract } from "./sparse.js"
 
 /** Runtime schema for chunk metadata persisted without source text. */
@@ -20,21 +21,28 @@ const FileManifestEntrySchema = Schema.Struct({
   mtimeMs: Schema.Finite,
   size: Schema.Finite,
   contentHash: Schema.String,
+  /** Imports of the file. Matching them to files needs the paths of all files. */
+  module: FileModuleSchema,
 })
 
 /** Persisted source-file observation inferred from FileManifestEntrySchema. */
 export type FileManifestEntry = typeof FileManifestEntrySchema.Type
 
+/** What tells whether a file changed. Every query reads this for all files. */
+export type FileObservation = Omit<FileManifestEntry, "module">
+
 /**
- * Counts changes to how files are split into chunks, words, and identifiers. Raise it with such a
- * change. Pix then builds existing indexes again and reuses the vectors of unchanged chunks.
+ * Counts changes to what pix reads from files: chunks, words, identifiers, and imports. Raise it
+ * with such a change. Pix then builds existing indexes again and reuses the vectors of unchanged
+ * chunks.
  *
  * - 1: Words keep letters outside of a-z.
  * - 2: Chunks follow the syntax tree also inside of large functions and classes.
  * - 3: Identifiers come from the whole file instead of single chunks.
  * - 4: Markdown is split at its headings.
+ * - 5: Files are found by the names under which others import them.
  */
-export const INDEX_CONTENT_VERSION = 4
+export const INDEX_CONTENT_VERSION = 5
 
 /** Runtime schema for index metadata persisted in `.pix/index.db`. */
 const IndexMetaSchema = Schema.Struct({

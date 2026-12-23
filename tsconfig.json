@@ -2,7 +2,7 @@
   "$schema": "./node_modules/@effect/tsgo/schema.json",
   "compilerOptions": {
     "target": "esnext",
-    "lib": ["es2023"],
+    "lib": ["es2023", "es2024.string"],
     "moduleDetection": "force",
     "module": "nodenext",
     "moduleResolution": "nodenext",

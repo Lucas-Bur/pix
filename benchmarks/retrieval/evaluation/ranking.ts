@@ -5,6 +5,7 @@ import {
   type ChannelName,
   type ChannelRankings,
   type ChannelWeights,
+  type FileRankings,
   PRODUCTION_ROUTER_CONFIG,
 } from "../../../src/domain/retrieval.js"
 import { rankBm25 } from "../../../src/lib/retrieval/bm25.js"
@@ -16,6 +17,7 @@ import {
 } from "../../../src/lib/retrieval/evidence-router.js"
 import { fuseRankings } from "../../../src/lib/retrieval/fusion.js"
 import { rankIdentity } from "../../../src/lib/retrieval/identity.js"
+import { rankImportNames } from "../../../src/lib/retrieval/import-names.js"
 import { applyPathWeights } from "../../../src/lib/retrieval/path-weights.js"
 import { routeAndFuse } from "../../../src/lib/retrieval/route-and-fuse.js"
 import type { PreparedCorpus } from "../corpus/prepare.js"
@@ -107,13 +109,17 @@ export const rankLexicalChannels = (
   bm25: rankBm25(query, corpus.bm25Index),
 })
 
-/**
- * Fuse precomputed channel rankings and apply the default path weights the way a product query
- * does.
- */
+/** Rank the files of a corpus once for a query. */
+export const rankFiles = (
+  query: string,
+  corpus: Pick<PreparedCorpus, "importNames">,
+): FileRankings => ({ importNames: rankImportNames(query, corpus.importNames) })
+
+/** Fuse precomputed rankings and apply the default path weights the way a product query does. */
 export const fuseProduction = (
   query: string,
   rankings: ChannelRankings,
+  fileRankings: FileRankings,
   termCoverage: QueryTermCoverage,
   chunks: PreparedCorpus["chunks"],
 ): readonly RankedChunk[] =>
@@ -122,6 +128,7 @@ export const fuseProduction = (
       rankings,
       buildRoutingEvidence(query, rankings, termCoverage),
       PRODUCTION_ROUTER_CONFIG,
+      { rankings: fileRankings, fileOf: (chunkIndex) => chunks[chunkIndex]?.file },
     ).map((ranked) => ({ ...ranked, file: chunks[ranked.chunkIndex]!.file })),
     DEFAULT_CONFIG.pathWeights,
   )

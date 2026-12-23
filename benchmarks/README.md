@@ -305,7 +305,7 @@ channel rankings are reused for every fusion experiment:
 - a fixed five-channel `1/1/1/1/1` RRF baseline, equal-weight combinations and ablations
 - the historical RRF routing (`rrf`)
 - `production`, the fusion of a product query, with the weights from `PRODUCTION_ROUTER_CONFIG` and the default
-  `pathWeights`. The "current Production router" of the guardrails below uses the same weights
+  `pathWeights`. It includes the signals for whole files, with imports from the complete repository. The "current Production router" of the guardrails below uses the same weights without these signals
 - `grep`, the text search baseline described above
 - a coarse relative weight grid with 1,023 raw configurations followed by bounded 0.1-step refinement
 - exact Shapley contribution for holdout `Recall@20`
@@ -511,7 +511,7 @@ time, and peak RSS. Compare staged racing with the same scoring core and holdout
 
 - `Recall@5/10/20/50`: fraction of authored gold targets represented by at least one returned chunk.
 - `Success@10/20`: whether all authored targets for the question are represented.
-- `File R@5/10/20`: fraction of distinct gold files among the first K files. The ranked chunks pass
+- `File R@1/5/10/20`: fraction of distinct gold files among the first K files. The ranked chunks pass
   through `groupByFile`, the same function that groups product results, so the first K entries are K
   distinct files.
 - `File S@5/10/20`: whether every distinct gold file is among the first K files.

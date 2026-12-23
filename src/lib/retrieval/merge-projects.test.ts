@@ -110,3 +110,16 @@ test("path weights apply once to the scores of the merged results", () => {
   expect(weighted[1]?.score).toBeCloseTo(best!.score * 0.8)
   expect(weighted[1]).not.toHaveProperty("pathWeight")
 })
+
+test("the names under which files are imported count in the merged ranking", () => {
+  const merge = (channels: Partial<Result["channels"]>) =>
+    locations([
+      response("/a", [result("a.ts", 0.9, 0.8), result("b.ts", 0.8, 0.79)]),
+      response("/b", [
+        result("c.ts", 0.9, 0.78, { channels: { dense: 0.78, ...channels } }),
+        result("d.ts", 0.1, 0.1),
+      ]),
+    ])[0]
+  expect(merge({})).toEqual([1, "/a", "a.ts"])
+  expect(merge({ importNames: 4 })).toEqual([1, "/b", "c.ts"])
+})

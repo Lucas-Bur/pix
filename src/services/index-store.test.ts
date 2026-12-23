@@ -17,6 +17,7 @@ import { fitsContract } from "../domain/index-data.js"
 import { IndexStore } from "../domain/ports.js"
 import { SPARSE_CONTRACT } from "../domain/sparse.js"
 import { buildBm25Index } from "../lib/retrieval/bm25.js"
+import { buildImportNameIndex } from "../lib/retrieval/import-names.js"
 import { rrfFuse } from "../lib/retrieval/rrf.js"
 import { ConfigStoreLive } from "./config-store.js"
 import { SqliteIndexStoreBase } from "./sqlite-index-store.js"
@@ -62,6 +63,7 @@ const storeFixture = (
         (chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, { terms: [] }] as const,
       ),
       identifierIndex: { exact: {}, split: {} },
+      importNames: buildImportNameIndex([]),
       bm25Index: buildBm25Index(chunks.map((chunk, index) => ({ index, text: chunk.text }))),
       files: [],
       ...TEST_INDEX_CONTRACT,
@@ -312,6 +314,7 @@ it.effect("IndexStore.searchSparse executes exact IDF-weighted inner product in 
         ],
       ],
       identifierIndex: { exact: {}, split: {} },
+      importNames: buildImportNameIndex([]),
       bm25Index: { avgChunkLength: 0, chunkLengths: [], docFreqs: {}, chunkTfs: {} },
       files: [],
       ...TEST_INDEX_CONTRACT,
@@ -336,6 +339,7 @@ it.effect("IndexStore.persistIndex replaces sparse postings without stale terms"
       store.persistIndex({
         chunks: [[makeStoredChunk(), makeEmbedding(), { terms: [{ tokenId, weight: 1 }] }]],
         identifierIndex: { exact: {}, split: {} },
+        importNames: buildImportNameIndex([]),
         bm25Index: { avgChunkLength: 0, chunkLengths: [], docFreqs: {}, chunkTfs: {} },
         files: [],
         ...TEST_INDEX_CONTRACT,
@@ -486,6 +490,7 @@ it.effect("IndexStore.persistIndex rolls back when a chunk is invalid", () =>
           ],
         ],
         identifierIndex: { exact: {}, split: {} },
+        importNames: buildImportNameIndex([]),
         bm25Index: { avgChunkLength: 0, chunkLengths: [], docFreqs: {}, chunkTfs: {} },
         files: [],
         ...TEST_INDEX_CONTRACT,
