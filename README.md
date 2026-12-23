@@ -89,16 +89,18 @@ flowchart LR
   chunks --> ids["Identifiers<br/>from the syntax tree"]
   chunks --> terms["Word counts"]
   chunks --> dense["Dense vectors<br/>llama.cpp"]
+  chunks --> start["Dense vector<br/>of the path and start of the file"]
   chunks --> sparse["Sparse term weights<br/>llama.cpp"]
   ids --> db[(".pix/index.db")]
   imports --> db
   terms --> db
   dense --> db
+  start --> db
   sparse --> db
 ```
 
 Five rankings then run on the same chunks. Each one finds something else, so pix weights their scores and
-adds them up. The names under which other files import a file add to the score of all its chunks:
+adds them up. Two more rankings compare whole files and add to the score of all their chunks:
 
 ```mermaid
 flowchart LR
@@ -115,7 +117,9 @@ flowchart LR
   sparse --> fusion
   fusion["Fusion (DBSF)<br/>normalize the scores of each ranking,<br/>multiply by its weight, add up"]
   query --> names["Import names<br/>how other files call a file"]
+  query --> start["Start of the file<br/>meaning"]
   names -->|"for all chunks of the file"| fusion
+  start -->|"for all chunks of the file"| fusion
   fusion --> filter["Path filters<br/>and path weights"]
   filter --> rerank["Reranker, optional<br/>reorders the best 20"]
   rerank --> group["Best chunk per file,<br/>first 5 files"]

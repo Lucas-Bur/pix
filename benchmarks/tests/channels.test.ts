@@ -25,7 +25,6 @@ import { prepareFusion } from "../retrieval/evaluation/prepared-fusion.js"
 import {
   fuseProduction,
   fuseVariant,
-  rankFiles,
   rankLexicalChannels,
   RETRIEVAL_VARIANTS,
 } from "../retrieval/evaluation/ranking.js"
@@ -461,8 +460,13 @@ describe("retrieval benchmark fixture", () => {
 
     // Production weights Dense four times as high as BM25.
     expect(
-      fuseProduction(query, rankings, rankFiles(query, corpus), coverage, corpus.chunks)[0]
-        ?.chunkIndex,
+      fuseProduction(
+        query,
+        rankings,
+        { importNames: [], fileStart: [] },
+        coverage,
+        corpus.chunks,
+      )[0]?.chunkIndex,
     ).toBe(3)
   })
 

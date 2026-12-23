@@ -18,6 +18,7 @@ import { ConfigStore, IndexStore } from "../domain/ports.js"
 import type {
   ChunkEntry,
   ChunkMetadata,
+  FileVector,
   IndexSnapshot,
   IndexStats,
   IndexStatus,
@@ -40,6 +41,7 @@ import {
   type ChunkMetadataRow,
   ChunkRow,
   FileManifestRow,
+  FileVectorRow,
   IndexMetaRow,
   RetrievalIndexesRow,
   SparseIndexMetaRow,
@@ -231,6 +233,14 @@ const make = (directory: string | null) =>
     `,
     })
 
+    const insertFileVector = SqlSchema.void({
+      Request: FileVectorRow.insert,
+      execute: ({ file, contentHash, embedding }) => sql`
+      INSERT INTO file_vectors (file, content_hash, embedding)
+      VALUES (${file}, ${contentHash}, vector_as_f32(${embedding}, ${embedding.byteLength / Float32Array.BYTES_PER_ELEMENT}))
+    `,
+    })
+
     const insertRetrievalIndexes = SqlSchema.void({
       Request: RetrievalIndexesRow.insert,
       execute: ({ id, bm25Index, identifierIndex, importNames }) => sql`
@@ -268,6 +278,7 @@ const make = (directory: string | null) =>
         COUNT(DISTINCT file) AS files,
         COALESCE(SUM(end_line - start_line + 1), 0) AS total_lines,
         COALESCE(SUM(length(embedding)), 0) +
+          (SELECT COALESCE(SUM(length(embedding)), 0) FROM file_vectors) +
           (SELECT COUNT(*) * 12 FROM sparse_terms) +
           (SELECT COUNT(*) * 12 FROM sparse_idf) AS byte_size
       FROM chunks
@@ -410,6 +421,13 @@ const make = (directory: string | null) =>
         )
       })
 
+    const toFileVectors = (rows: readonly FileVectorRow[]): readonly FileVector[] =>
+      rows.map(({ file, contentHash: hash, embedding }) => ({
+        file,
+        contentHash: hash,
+        vector: embedding,
+      }))
+
     const toMetadata = (rows: readonly ChunkMetadataRow[]): readonly ChunkMetadata[] =>
       rows.map((row) => ({
         index: row.ordinal,
@@ -444,6 +462,7 @@ const make = (directory: string | null) =>
       yield* sql`DELETE FROM index_meta`
       yield* sql`DELETE FROM retrieval_indexes`
       yield* sql`DELETE FROM files`
+      yield* sql`DELETE FROM file_vectors`
       yield* sql`DELETE FROM chunks`
       yield* sql`DELETE FROM base_ref`
       yield* sql`DELETE FROM base_chunks`
@@ -477,6 +496,18 @@ const make = (directory: string | null) =>
         return { chunks: ordinal, files: seenFiles.size, totalLines, byteSize }
       })
 
+    /** Store the file vectors and return their size. A base does not provide them. */
+    const insertFileVectors = ({ fileVectors, dims }: PersistIndexInput) =>
+      Effect.gen(function* () {
+        let bytes = 0
+        for (const { file, contentHash: hash, vector } of fileVectors) {
+          yield* validateVector(vector, vector.length, dims)
+          yield* insertFileVector({ file, contentHash: hash, embedding: copyVector(vector) })
+          bytes += vector.byteLength
+        }
+        return bytes
+      })
+
     const persistIndex = (input: PersistIndexInput): Effect.Effect<IndexStats, StoreError> =>
       Effect.gen(function* () {
         const config = yield* configStore.readConfig.pipe(
@@ -502,7 +533,9 @@ const make = (directory: string | null) =>
         )
         const transaction = Effect.gen(function* () {
           yield* deleteRows
-          const stats = yield* insertChunks(input, baseChunks)
+          const chunkStats = yield* insertChunks(input, baseChunks)
+          const fileBytes = yield* insertFileVectors(input)
+          const stats = { ...chunkStats, byteSize: chunkStats.byteSize + fileBytes }
           yield* Effect.forEach(input.files, insertFile)
           yield* insertRetrievalIndexes({
             id: 1,
@@ -571,9 +604,8 @@ const make = (directory: string | null) =>
         }
       })
 
-    const searchDense = (
-      embedding: Embedding,
-    ): Effect.Effect<readonly RankedChunk[], StoreError | NoIndexError | VectorDecodeError> =>
+    /** Metadata of the index, if it can be searched with this query vector. */
+    const requireMetaFor = (embedding: Embedding) =>
       Effect.gen(function* () {
         const meta = yield* requireMeta()
         if (embedding.dims !== meta.dims || embedding.vector.length !== meta.dims) {
@@ -581,6 +613,26 @@ const make = (directory: string | null) =>
             message: `Query vector dimensions do not match index: expected ${meta.dims}, got ${embedding.vector.length}`,
           })
         }
+        return meta
+      })
+
+    const searchFiles: IndexStore["Service"]["searchFiles"] = (embedding, limit) =>
+      Effect.gen(function* () {
+        const { dims } = yield* requireMetaFor(embedding)
+        const matches = yield* local
+          .initializeVectors(dims, "file_vectors")
+          .pipe(
+            Effect.andThen(local.fileSearch(limit)({ embedding: copyVector(embedding.vector) })),
+            Effect.mapError(asStoreError("search file vectors")),
+          )
+        return matches.map(({ file, distance }) => ({ file, score: 1 - distance }))
+      })
+
+    const searchDense = (
+      embedding: Embedding,
+    ): Effect.Effect<readonly RankedChunk[], StoreError | NoIndexError | VectorDecodeError> =>
+      Effect.gen(function* () {
+        const meta = yield* requireMetaFor(embedding)
         const config = yield* configStore.readConfig.pipe(
           Effect.mapError(asStoreError("read vector search config")),
         )
@@ -729,6 +781,7 @@ const make = (directory: string | null) =>
             ...own,
             files: yield* local.selectFiles(undefined),
             entries: yield* toEntries(rows, own.meta.dims, sparseRows),
+            fileVectors: toFileVectors(yield* local.selectFileVectors(undefined)),
             bm25Index: indexes.bm25Index,
             identifierIndex: indexes.identifierIndex,
             importNames: indexes.importNames,
@@ -771,6 +824,7 @@ const make = (directory: string | null) =>
             meta.dims,
             yield* reader.selectSparseTerms(undefined),
           ),
+          fileVectors: toFileVectors(yield* reader.selectFileVectors(undefined)),
           bm25Index: indexes.bm25Index,
           identifierIndex: indexes.identifierIndex,
           importNames: indexes.importNames,
@@ -843,6 +897,7 @@ const make = (directory: string | null) =>
       persistIndex,
       loadSearchData,
       searchDense,
+      searchFiles,
       searchSparse,
       loadSource,
       getFreshStatus,

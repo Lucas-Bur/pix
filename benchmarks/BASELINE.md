@@ -34,24 +34,27 @@ few to measure a small loss precisely, and 14 of them contain the word "test".
 
 Measured on 2026-12-23 with the variant `production`, no reranker. 328 questions: the router corpora without Effect, and
 the question types of the same repositories. "Before" has no file signals, "names" adds the
-[import names](../docs/adr/0033-ranking-signals-for-whole-files.md) with a weight of 0.2.
+[import names](../docs/adr/0033-ranking-signals-for-whole-files.md) with a weight of 0.2, and "both" also the vector for the start of each file.
 
-| Dense model | Corpus    | File R@1 before | names | R@5 before | names | NDCG@20 before | names |
-| ----------- | --------- | --------------: | ----: | ---------: | ----: | -------------: | ----: |
-| F2LLM       | Alacritty |            66.7 |  68.3 |       91.7 |  86.7 |           77.3 |  79.2 |
-| F2LLM       | beets     |            65.2 |  63.8 |       69.6 |  72.5 |           62.9 |  63.8 |
-| F2LLM       | FastAPI   |            58.3 |  58.3 |       82.5 |  78.3 |           68.6 |  67.2 |
-| F2LLM       | fd        |            75.8 |  77.3 |       78.8 |  80.3 |           69.7 |  69.3 |
-| F2LLM       | T3 Code   |            68.5 |  74.0 |       75.3 |  76.7 |           72.6 |  73.5 |
-| F2LLM       | all five  |            67.1 |  68.6 |       79.1 |  78.7 |           70.1 |  70.5 |
-| Qwen3       | Alacritty |            70.0 |  71.7 |       81.7 |  83.3 |           73.4 |  73.7 |
-| Qwen3       | beets     |            69.6 |  71.0 |       75.4 |  76.8 |           64.9 |  65.8 |
-| Qwen3       | FastAPI   |            68.3 |  70.0 |       84.2 |  80.8 |           74.3 |  72.3 |
-| Qwen3       | fd        |            72.7 |  81.8 |       81.8 |  80.3 |           70.9 |  73.3 |
-| Qwen3       | T3 Code   |            71.2 |  79.5 |       82.2 |  84.9 |           72.6 |  74.6 |
-| Qwen3       | all five  |            70.4 |  75.0 |       80.9 |  81.3 |           71.1 |  71.9 |
+| Dense model | Corpus    | File R@1 before | names | both | R@5 before | names | both | NDCG@20 before | names | both |
+| ----------- | --------- | --------------: | ----: | ---: | ---------: | ----: | ---: | -------------: | ----: | ---: |
+| F2LLM       | Alacritty |            66.7 |  68.3 | 71.7 |       91.7 |  86.7 | 90.0 |           77.3 |  79.2 | 80.6 |
+| F2LLM       | beets     |            65.2 |  63.8 | 68.1 |       69.6 |  72.5 | 73.9 |           62.9 |  63.8 | 64.8 |
+| F2LLM       | FastAPI   |            58.3 |  58.3 | 60.0 |       82.5 |  78.3 | 71.7 |           68.6 |  67.2 | 67.3 |
+| F2LLM       | fd        |            75.8 |  77.3 | 80.3 |       78.8 |  80.3 | 78.8 |           69.7 |  69.3 | 69.8 |
+| F2LLM       | T3 Code   |            68.5 |  74.0 | 74.0 |       75.3 |  76.7 | 79.5 |           72.6 |  73.5 | 74.5 |
+| F2LLM       | all five  |            67.1 |  68.6 | 71.0 |       79.1 |  78.7 | 78.7 |           70.1 |  70.5 | 71.3 |
+| Qwen3       | Alacritty |            70.0 |  71.7 | 73.3 |       81.7 |  83.3 | 83.3 |           73.4 |  73.7 | 74.9 |
+| Qwen3       | beets     |            69.6 |  71.0 | 68.1 |       75.4 |  76.8 | 76.8 |           64.9 |  65.8 | 66.3 |
+| Qwen3       | FastAPI   |            68.3 |  70.0 | 75.0 |       84.2 |  80.8 | 80.0 |           74.3 |  72.3 | 74.0 |
+| Qwen3       | fd        |            72.7 |  81.8 | 80.3 |       81.8 |  80.3 | 80.3 |           70.9 |  73.3 | 72.2 |
+| Qwen3       | T3 Code   |            71.2 |  79.5 | 80.8 |       82.2 |  84.9 | 83.6 |           72.6 |  74.6 | 75.0 |
+| Qwen3       | all five  |            70.4 |  75.0 | 75.6 |       80.9 |  81.3 | 80.8 |           71.1 |  71.9 | 72.4 |
 
-One question is 1.4 to 1.7 points of a corpus, so single rows say little.
+One question is 1.4 to 1.7 points of a corpus, so single rows say little. The loss of R@5
+on FastAPI is the largest one: 10.8 points with F2LLM and 4.2 with Qwen3. The prototype lost the same.
+Only `--no-group` shows this loss, because several chunks of one file fill the first five places. The
+[ADR](../docs/adr/0033-ranking-signals-for-whole-files.md#evidence) has the numbers for grouped results.
 
 ## Measurements of 2026-12-23
 

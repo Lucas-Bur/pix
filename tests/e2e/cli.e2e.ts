@@ -70,7 +70,8 @@ it("indexes a project, finds an edited file, and rebuilds after a reset", async 
     refresh: "full",
     files: 3,
     chunks: 3,
-    cacheHits: 3,
+    // A chunk and the start of each file.
+    cacheHits: 6,
     cacheMisses: 0,
   })
 })

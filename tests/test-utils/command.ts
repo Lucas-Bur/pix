@@ -171,6 +171,7 @@ export const makeFailingIndexStore = (
             malformedLines: 0,
           }),
     searchDense: () => Effect.succeed([]),
+    searchFiles: () => Effect.succeed([]),
     searchSparse: () => Effect.succeed([]),
     loadSource: () => Effect.succeed({ text: "", contextBefore: null, contextAfter: null }),
     getFreshStatus: () => Effect.succeed(Option.none()),

@@ -1,11 +1,15 @@
-import { Context, Effect, Layer, type Scope } from "effect"
+import { Array, Context, Effect, Layer, type Scope } from "effect"
 
 import type { Embedding } from "../../../src/domain/chunk.js"
 import { DEFAULT_CONFIG, llamaEmbedder } from "../../../src/domain/config.js"
 import type { StoredChunk } from "../../../src/domain/index-data.js"
 import { LLAMA_EMBEDDING_PRESETS } from "../../../src/domain/llama-models.js"
-import { Embedder, IndexStore, SparseEmbedder } from "../../../src/domain/ports.js"
-import type { ChannelRankings } from "../../../src/domain/retrieval.js"
+import { Embedder, IndexStore, SparseEmbedder, type FileVector } from "../../../src/domain/ports.js"
+import {
+  PRODUCTION_ROUTER_CONFIG,
+  type ChannelRankings,
+  type FileRankings,
+} from "../../../src/domain/retrieval.js"
 import {
   SPARSE_MAX_INPUT_TOKENS,
   type SparseContract,
@@ -14,7 +18,9 @@ import {
   type SparseVector,
 } from "../../../src/domain/sparse.js"
 import { contentHash } from "../../../src/lib/content-hash.js"
+import { embedWithinLimit, fileStartText } from "../../../src/lib/file-start.js"
 import { buildQueryTermCoverage } from "../../../src/lib/retrieval/evidence-router.js"
+import { rankImportNames } from "../../../src/lib/retrieval/import-names.js"
 import { createTokenAwareChunking } from "../../../src/lib/token-count.js"
 import { llamaEmbedderLayer } from "../../../src/services/llama-embedder.js"
 import { startManagedLlama } from "../../../src/services/managed-llama.js"
@@ -38,13 +44,7 @@ import {
   successAt,
 } from "./metrics.js"
 import { reportBenchmarkProgress } from "./progress.js"
-import {
-  fuseProduction,
-  fuseVariant,
-  rankFiles,
-  rankLexicalChannels,
-  RETRIEVAL_VARIANTS,
-} from "./ranking.js"
+import { fuseProduction, fuseVariant, rankLexicalChannels, RETRIEVAL_VARIANTS } from "./ranking.js"
 import type { BenchmarkArtifact, QueryMeasurement } from "./types.js"
 import type { WeightSearchSample } from "./weight-search.js"
 
@@ -141,6 +141,26 @@ export const embedSparseTexts = (
     return vectors
   }).pipe(Effect.mapError((cause) => new Error("Sparse document embedding failed", { cause })))
 
+/** Embed the start of every file with chunks, the same text that `pix index` uses. */
+const embedFiles = (
+  chunks: PreparedCorpus["chunks"],
+  model: string,
+  embedder: typeof Embedder.Service,
+): Effect.Effect<readonly FileVector[], Error> =>
+  Effect.gen(function* () {
+    const files = Object.entries(Array.groupBy(chunks, ({ file }) => file))
+    const texts = files.map(([file, own]) => fileStartText(file, own))
+    const vectors = yield* embedTexts(texts, model, {
+      ...embedder,
+      batch: (batch) => embedWithinLimit(embedder, batch),
+    })
+    return files.map(([file], index) => ({
+      file,
+      contentHash: contentHash(texts[index]!),
+      vector: vectors[index]!,
+    }))
+  })
+
 const toStoredChunk = (chunk: PreparedCorpus["chunks"][number]): StoredChunk => {
   const { text, ...location } = chunk
   return { ...location, contentHash: contentHash(text) }
@@ -150,6 +170,7 @@ export const persistBenchmarkCorpus = (
   store: typeof IndexStore.Service,
   corpus: Pick<PreparedCorpus, "chunks" | "identifierIndex" | "bm25Index" | "importNames">,
   vectors: readonly Float32Array[],
+  fileVectors: readonly FileVector[],
   sparseVectors: readonly SparseVector[],
   model: string,
   dims: number,
@@ -167,6 +188,7 @@ export const persistBenchmarkCorpus = (
       chunks: pairs.map(
         ([chunk, embedding], index) => [chunk, embedding, sparseVectors[index]!] as const,
       ),
+      fileVectors,
       identifierIndex: corpus.identifierIndex,
       bm25Index: corpus.bm25Index,
       importNames: corpus.importNames,
@@ -191,6 +213,7 @@ const buildModelSamples = (
   groupedFoldAssignments: ReadonlyMap<string, number>,
   model: string,
   rankingsByQuery: readonly ChannelRankings[],
+  fileRankingsByQuery: readonly FileRankings[],
   channelDurations: readonly number[],
 ): Effect.Effect<BuiltModelSamples, Error> =>
   Effect.gen(function* () {
@@ -233,7 +256,7 @@ const buildModelSamples = (
             ? fuseProduction(
                 entry.query,
                 rankings,
-                rankFiles(entry.query, corpus),
+                fileRankingsByQuery[queryIndex]!,
                 termCoverage,
                 corpus.chunks,
               )
@@ -303,6 +326,7 @@ const collectModelSamples = (
 ): Effect.Effect<BuiltModelSamples, Error> =>
   Effect.gen(function* () {
     const rankings: ChannelRankings[] = []
+    const fileRankings: FileRankings[] = []
     const channelDurations: number[] = []
     for (let queryIndex = 0; queryIndex < queries.length; queryIndex++) {
       const entry = queries[queryIndex]
@@ -310,12 +334,14 @@ const collectModelSamples = (
         return yield* Effect.fail(new Error(`Missing benchmark query ${queryIndex}`))
       const channelStartedAt = performance.now()
       const lexicalRankings = rankLexicalChannels(entry.query, corpus)
-      const dense = yield* store.searchDense({
-        vector: queryVectors[queryIndex]!,
-        dims,
-      })
+      const embedding = { vector: queryVectors[queryIndex]!, dims }
+      const dense = yield* store.searchDense(embedding)
       const sparse = yield* store.searchSparse(sparseQueries[queryIndex]!)
       rankings.push({ ...lexicalRankings, dense, sparse })
+      fileRankings.push({
+        importNames: rankImportNames(entry.query, corpus.importNames),
+        fileStart: yield* store.searchFiles(embedding, PRODUCTION_ROUTER_CONFIG.candidateDepth),
+      })
       channelDurations.push(performance.now() - channelStartedAt)
     }
     return yield* buildModelSamples(
@@ -326,6 +352,7 @@ const collectModelSamples = (
       groupedFoldAssignments,
       model,
       rankings,
+      fileRankings,
       channelDurations,
     )
   })
@@ -340,6 +367,7 @@ const collectModelMeasurements = (
   dims: number,
   chunkTokens: number,
   chunkVectors: readonly Float32Array[],
+  fileVectors: readonly FileVector[],
   queryVectors: readonly Float32Array[],
   databasePath: string,
   hasPersistedIndex: boolean,
@@ -362,6 +390,7 @@ const collectModelMeasurements = (
             store,
             corpus,
             chunkVectors,
+            fileVectors,
             sparseVectors,
             model,
             dims,
@@ -511,6 +540,9 @@ const collectRepositoryMeasurements = (
           model,
           bound.embedder,
         )
+    const fileVectors = hasPersistedIndex
+      ? []
+      : yield* embedFiles(corpus.chunks, model, bound.embedder)
     const queryEmbeddingStartedAt = performance.now()
     const chunkEmbeddingDurationMs = queryEmbeddingStartedAt - embeddingStartedAt
     const queryVectors = yield* embedQueries(
@@ -529,6 +561,7 @@ const collectRepositoryMeasurements = (
       dims,
       maxTokens,
       chunkVectors,
+      fileVectors,
       queryVectors,
       databasePath,
       hasPersistedIndex,

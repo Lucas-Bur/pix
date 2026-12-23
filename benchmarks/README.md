@@ -216,7 +216,7 @@ to keep development runs fast.
 The first run clones repositories into `benchmarks/.cache/repos` and downloads missing Hugging Face
 models. Dense and Sparse use the production embedders and their automatic device selection.
 The maximum embedding batch size is two; unusually long chunks run individually. Dense and Sparse
-vectors are kept in one SQLite database per corpus below `benchmarks/.cache/retrieval/v2`. Its name
+vectors are kept in one SQLite database per corpus below `benchmarks/.cache/retrieval/v3`. Its name
 depends on the chunks and the model settings, so a changed chunker computes new vectors. Rankings are
 computed in every run, so a changed scorer always takes effect.
 Limit an exploratory run with comma-separated environment variables:

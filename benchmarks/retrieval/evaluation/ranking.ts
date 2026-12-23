@@ -17,7 +17,6 @@ import {
 } from "../../../src/lib/retrieval/evidence-router.js"
 import { fuseRankings } from "../../../src/lib/retrieval/fusion.js"
 import { rankIdentity } from "../../../src/lib/retrieval/identity.js"
-import { rankImportNames } from "../../../src/lib/retrieval/import-names.js"
 import { applyPathWeights } from "../../../src/lib/retrieval/path-weights.js"
 import { routeAndFuse } from "../../../src/lib/retrieval/route-and-fuse.js"
 import type { PreparedCorpus } from "../corpus/prepare.js"
@@ -108,12 +107,6 @@ export const rankLexicalChannels = (
   camelcase: rankCamelCase(query, corpus.identifierIndex),
   bm25: rankBm25(query, corpus.bm25Index),
 })
-
-/** Rank the files of a corpus once for a query. */
-export const rankFiles = (
-  query: string,
-  corpus: Pick<PreparedCorpus, "importNames">,
-): FileRankings => ({ importNames: rankImportNames(query, corpus.importNames) })
 
 /** Fuse precomputed rankings and apply the default path weights the way a product query does. */
 export const fuseProduction = (

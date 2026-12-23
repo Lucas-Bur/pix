@@ -26,6 +26,7 @@ export const ChannelScoresSchema = Schema.Struct({
   dense: ChannelScore,
   sparse: ChannelScore,
   importNames: ChannelScore,
+  fileStart: ChannelScore,
 })
 
 /** Supported score or rank fusion algorithms. */
@@ -127,7 +128,7 @@ export const PRODUCTION_ROUTER_CONFIG: EvidenceRouterConfig = decodeEvidenceRout
 })
 
 /** Signals that rank whole files instead of chunks. */
-export const FILE_SIGNAL_NAMES = ["importNames"] as const
+export const FILE_SIGNAL_NAMES = ["importNames", "fileStart"] as const
 
 /** Name of one signal that ranks whole files. */
 export type FileSignalName = (typeof FILE_SIGNAL_NAMES)[number]
@@ -137,8 +138,12 @@ export type FileSignalName = (typeof FILE_SIGNAL_NAMES)[number]
  * chunk of a file gets the weighted value of the file on top of its own. See ADR-0033.
  *
  * - `importNames`: BM25 over the names under which other files import this one.
+ * - `fileStart`: cosine similarity of the query and the path with the start of the file.
  */
-export const FILE_SIGNAL_WEIGHTS: Readonly<Record<FileSignalName, number>> = { importNames: 0.2 }
+export const FILE_SIGNAL_WEIGHTS: Readonly<Record<FileSignalName, number>> = {
+  importNames: 0.2,
+  fileStart: 0.2,
+}
 
 /** One ranked list of files for every file signal. */
 export type FileRankings = Readonly<Record<FileSignalName, readonly RankedFile[]>>

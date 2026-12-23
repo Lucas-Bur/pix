@@ -201,6 +201,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
                   ([chunk, embedding]) => [chunk, embedding, { terms: [] }] as const,
                 ),
                 identifierIndex: indexSeed.identifierIndex ?? { exact: {}, split: {} },
+                fileVectors: [],
                 importNames: buildImportNameIndex([]),
                 bm25Index: indexSeed.bm25Index,
                 files: indexSeed.files ?? [],

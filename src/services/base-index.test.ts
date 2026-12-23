@@ -105,6 +105,11 @@ const indexFiles = (
             return [makeStoredChunk(chunk), embedding, { terms }] as const
           }),
           identifierIndex: { exact: {}, split: {} },
+          fileVectors: chunks.map(({ file, text }) => {
+            const { vector } = makeEmbedding(0.01)
+            vector[text.length] = 1
+            return { file, contentHash: `${file}:${text}`, vector }
+          }),
           importNames: buildImportNameIndex([]),
           bm25Index: buildBm25Index(chunks.map(({ text }, index) => ({ index, text }))),
           files: chunks.map((chunk) => ({
@@ -138,6 +143,7 @@ const observe = (directory: string) =>
         snapshot,
         search: yield* store.loadSearchData,
         dense: yield* store.searchDense(query),
+        files: yield* store.searchFiles(query, 10),
         sparse: yield* store.searchSparse({
           tokenIds: [3, 4, 5, 49, 9999],
           contract: SPARSE_CONTRACT,

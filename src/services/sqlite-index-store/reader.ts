@@ -10,6 +10,8 @@ import {
   DenseSearchRequest,
   FileManifestRow,
   FileObservationRow,
+  FileMatchRow,
+  FileVectorRow,
   IndexMetaRow,
   RetrievalIndexesRow,
   SparseIdfRow,
@@ -103,6 +105,12 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     execute: () => sql`SELECT file, mtime_ms, size, content_hash FROM files ORDER BY file`,
   })
 
+  const selectFileVectors = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: FileVectorRow,
+    execute: () => sql`SELECT file, content_hash, embedding FROM file_vectors ORDER BY file`,
+  })
+
   const selectFiles = SqlSchema.findAll({
     Request: Schema.Void,
     Result: FileManifestRow,
@@ -122,12 +130,26 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     `,
   })
 
-  const initializeVectors = (dims: number) =>
+  const initializeVectors = (dims: number, table: "chunks" | "file_vectors" = "chunks") =>
     sql`SELECT vector_init(
-      'chunks',
+      ${table},
       'embedding',
       ${`dimension=${dims},type=FLOAT32,distance=COSINE`}
     )`
+
+  const fileSearch = (limit: number) =>
+    SqlSchema.findAll({
+      Request: DenseSearchRequest,
+      Result: FileMatchRow,
+      execute: ({ embedding }) => sql`
+        SELECT file_vectors.file, scan.distance
+        FROM vector_full_scan('file_vectors', 'embedding', ${embedding}) AS scan
+        JOIN file_vectors ON file_vectors.rowid = scan.rowid
+        WHERE scan.distance < 1.0
+        ORDER BY scan.distance ASC, file_vectors.file ASC
+        LIMIT ${limit}
+      `,
+    })
 
   /** Query weights of the given tokens. Tokens without a weight are left out. */
   const selectSparseWeights = (tokenIds: readonly number[]) =>
@@ -172,6 +194,8 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     quantizedDenseSearch,
     sparseSearch,
     selectFileObservations,
+    selectFileVectors,
+    fileSearch,
     selectFiles,
     selectRetrievalIndexes,
   } as const

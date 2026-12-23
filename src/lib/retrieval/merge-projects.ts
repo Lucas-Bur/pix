@@ -79,7 +79,7 @@ export const mergeProjects = (
     buildRoutingEvidence(query, rankings),
     PRODUCTION_ROUTER_CONFIG,
     {
-      rankings: { importNames: fileRanking("importNames") },
+      rankings: { importNames: fileRanking("importNames"), fileStart: fileRanking("fileStart") },
       fileOf: (chunkIndex) => path(candidates[chunkIndex]!),
     },
   )

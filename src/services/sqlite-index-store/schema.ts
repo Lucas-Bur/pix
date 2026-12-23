@@ -96,6 +96,16 @@ export const DenseMatchRow = Schema.Struct({
   distance: Schema.Finite,
 })
 
+/** Dense vector of one file. */
+export class FileVectorRow extends Model.Class<FileVectorRow>("FileVectorRow")({
+  file: Schema.String,
+  contentHash: Schema.String,
+  embedding: Float32ArrayFromBlob,
+}) {}
+
+/** Decoded result from a vector scan over files. */
+export const FileMatchRow = Schema.Struct({ file: Schema.String, distance: Schema.Finite })
+
 /** Schema-transformed request vector passed to sqlite-vector. */
 export const DenseSearchRequest = Schema.Struct({ embedding: Float32ArrayFromBlob })
 
