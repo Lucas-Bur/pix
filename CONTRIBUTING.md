@@ -50,10 +50,6 @@ build). It shares only the model directory with your own pix, not the project li
 
 Branch protection requires PR + CI green before merging.
 
-### PR review
-
-[CodeRabbit](https://coderabbit.ai) reviews every PR automatically. Review comments appear inline on the diff.
-
 ### Merging
 
 - **Single-commit branch**: Squash and merge

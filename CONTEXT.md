@@ -372,10 +372,6 @@ Commit message convention: `feat:` (minor bump), `fix:` (patch bump), `feat!:` /
 
 Google tool that scans conventional commits on `main`, opens release PRs with version bumps and changelog updates. Merge the PR to trigger publish.
 
-### CodeRabbit
-
-Automated PR code review, free for open source.
-
 ### Hexagonal Architecture (Ports & Adapters)
 
 pix follows hexagonal architecture with three DDD layers. See [ADR 0003](docs/adr/0003-hexagonal-architecture.md).
