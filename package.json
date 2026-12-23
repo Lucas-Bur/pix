@@ -60,7 +60,6 @@
     "lint:fallow:ci": "vp exec fallow audit --base origin/main",
     "lint:fallow:health": "fallow health --format badge",
     "lint:fallow:agent": "fallow --format json",
-    "fallow": "fallow",
     "prepublishOnly": "vp run build",
     "prepare": "effect-tsgo patch --typescript --oxlint"
   },

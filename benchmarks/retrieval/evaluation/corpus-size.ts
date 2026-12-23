@@ -96,7 +96,7 @@ export const planCorpusSizeSubSamples = (
 }
 
 /** Fail fast when a kept question's gold chunks are not fully contained in the sub-sample. */
-export const validateSubSampleGoldCoverage = (
+const validateSubSampleGoldCoverage = (
   questions: readonly CorpusSizeQuestionGold[],
   plan: CorpusSizeSubSample,
 ): void => {
