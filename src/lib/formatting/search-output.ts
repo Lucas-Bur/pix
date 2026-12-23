@@ -16,10 +16,12 @@ const formatResultMetadata = ({
   file,
   startLine,
   endLine,
+  within,
   otherRanges = [],
 }: SearchResult): string => {
   const others = otherRanges.map((range) => `${range.startLine}-${range.endLine}`).join(", ")
-  return `${root === undefined ? "" : `${root}/`}${file}:${startLine}-${endLine}${others && `, also ${others}`}`
+  const enclosing = within ? ` in ${within.name} (${within.startLine}-${within.endLine})` : ""
+  return `${root === undefined ? "" : `${root}/`}${file}:${startLine}-${endLine}${enclosing}${others && `, also ${others}`}`
 }
 
 const formatScores = ({ score, rerankScore }: SearchResult): string =>
@@ -52,6 +54,7 @@ export const toQueryOutput = (response: QueryResponse): QueryOutput => ({
     file: result.file,
     startLine: result.startLine,
     endLine: result.endLine,
+    ...(result.within && { within: result.within }),
     ...(result.otherRanges && { otherRanges: result.otherRanges }),
     ...(result.text !== null && { text: result.text }),
     ...(result.contextBefore && { contextBefore: result.contextBefore }),

@@ -203,3 +203,20 @@ test("grouped results list further matches of the file in text and JSON", () => 
   expect(formatResult(result)).toBe("#1  config.yaml:139-167, also 12-30, 80-95 (score: 0.500)")
   expect(outputOf(result)[0]).toMatchObject({ otherRanges: result.otherRanges })
 })
+
+test("a part of a declaration names the declaration and its lines in text and JSON", () => {
+  const result: QueryResponse["results"][number] = {
+    rank: 1,
+    score: 0.5,
+    file: "a.ts",
+    startLine: 30,
+    endLine: 60,
+    within: { name: "parse", startLine: 12, endLine: 90 },
+    otherRanges: [{ startLine: 100, endLine: 120 }],
+    text: null,
+    contextBefore: null,
+    contextAfter: null,
+  }
+  expect(formatResult(result)).toBe("#1  a.ts:30-60 in parse (12-90), also 100-120 (score: 0.500)")
+  expect(outputOf(result)[0]).toMatchObject({ within: result.within })
+})

@@ -50,7 +50,7 @@ const collectBoundNames = (node: Parser.SyntaxNode | null): readonly Parser.Synt
  * (`variable_declaration`, possibly a `multi_variable_declaration` destructuring pattern, or a
  * plain `identifier`).
  */
-const nameNodes = (node: Parser.SyntaxNode): readonly Parser.SyntaxNode[] => {
+export const nameNodes = (node: Parser.SyntaxNode): readonly Parser.SyntaxNode[] => {
   switch (node.type) {
     case "assignment":
       return collectBoundNames(node.childForFieldName("left"))
@@ -59,6 +59,8 @@ const nameNodes = (node: Parser.SyntaxNode): readonly Parser.SyntaxNode[] => {
     case "property_declaration":
     case "enum_entry":
       return collectBoundNames(node.namedChild(0))
+    case "impl_item":
+      return node.childrenForFieldName("type")
     case "type_alias_statement":
       return node.namedChildren.slice(0, 1)
     default:

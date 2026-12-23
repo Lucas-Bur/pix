@@ -154,6 +154,8 @@ the pix-owned Dense and reranker servers side by side. CLI-only presentation con
 the same structured response through a read-only `query` tool. `rank` is the only field that defines
 the result order. `score` is the fused score after path weights, on a rough 0-1 scale. `rerankScore` is present only on
 results a reranker scored; it then decides the order, and its scale depends on the reranker model.
+`within` names the smallest declaration that has all lines of the result and more, including the
+comments and decorators in front of it. See ADR-0017.
 
 ### Model Server
 

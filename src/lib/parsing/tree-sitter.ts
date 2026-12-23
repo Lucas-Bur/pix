@@ -2,6 +2,9 @@ import type Parser from "tree-sitter"
 
 const TREE_SITTER_INPUT_SLICE_SIZE = 4_096
 
+/** Types of the nodes that belong to the declaration after them. */
+export const LEADING_NODE = /comment|decorator|attribute_item/u
+
 /** UTF-16 and line boundaries used to translate parser input offsets. */
 interface SourceOffsets {
   readonly lineOffsets: readonly number[]

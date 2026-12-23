@@ -28,10 +28,16 @@ atomic commit behavior from ADR-0006.
   changes are repaired automatically before ranking. A failed refresh leaves the previous committed
   snapshot untouched and fails the query.
 - Rank from chunk metadata, vectors, BM25, and identifier indexes. Load source text and requested
-  context only after filtering and top-K selection. `--no-content` performs no source hydration.
+  context only after filtering and top-K selection. `--no-content` returns no source text.
+- Name the declaration around a result that is only a part of one (`within`). `QueryProject` parses the
+  files of the final results for this, also with `--no-content`, so the index stores no parents and an
+  existing index stays valid. Lines are compared, because a chunk can begin with `export` or end with a
+  comment behind the declaration. A file that changed since indexing gets no `within`. Parsing took 1 ms
+  per file on average in this repository, 12 ms for 114 KB of Python, and 110 to 120 ms for 1 MiB. Finding the declaration adds time for files with thousands of entries on one level.
 - Persisted data evolves through Effect SQL migrations. The flat-file to SQLite transition uses a
   clean re-index rather than importing generated data.
-- Do not add hierarchy fields for #146, #147, or #148. Those behaviors remain separate changes.
+- Do not add hierarchy fields for #146, #147, or #148. #146 needs none, because `within` is computed at
+  query time. The others remain separate changes.
 
 ## Rationale
 
