@@ -278,7 +278,7 @@ Schema 19 removes the benchmark-owned Sparse encoder, in-process postings implem
 embedding caches. Benchmark profile fitting and optimizer search remain benchmark-owned, while the
 fusion adapters and evidence signals are shared with production. Benchmarks compose the production
 SparseEmbedder and IndexStore around a migrated SQLite database; current schema-24 runs persist that
-benchmark database and channel rankings under `benchmarks/.cache/retrieval/v1/` for warm reuse. Dense
+benchmark database under `benchmarks/.cache/retrieval/v2/` for warm reuse. Dense
 and Sparse ranking therefore execute through the same adapters as product queries. Experimental profile
 fitting remains benchmark-owned. Every artifact includes the authored file-qualified ground truth and
 both the current Production router and a fixed five-channel `1/1/1/1/1` historical RRF baseline. Channel combinations
@@ -321,8 +321,8 @@ once per worker and defaults to one candidate per task because the benchmark's c
 Serial mode keeps the same algorithm on the main thread for comparison. Native worker startup or task
 failures are surfaced and all workers are terminated before the benchmark fails.
 Repository checkouts live under ignored `benchmarks/.cache/repos/`; generated artifacts live under
-ignored `benchmarks/results/`. Benchmark Dense and Sparse vectors and channel rankings live under the
-ignored `benchmarks/.cache/retrieval/v1/` cache; production indexes remain separate. See
+ignored `benchmarks/results/`. Benchmark Dense and Sparse vectors live under the
+ignored `benchmarks/.cache/retrieval/v2/` cache; production indexes remain separate. See
 `benchmarks/README.md` and `benchmarks/BASELINE.md`.
 Schema 25 makes promotion an excluded-evidence decision: grouped intent folds and repository holdouts
 must all be present and pass aggregate, query-form, and repository guardrails. Fit-all candidates are

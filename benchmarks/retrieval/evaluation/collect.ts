@@ -1,15 +1,12 @@
 import { Context, Effect, Layer, type Scope } from "effect"
-import { SqlClient } from "effect/sql"
 
 import type { Embedding } from "../../../src/domain/chunk.js"
 import { DEFAULT_CONFIG, llamaEmbedder } from "../../../src/domain/config.js"
 import type { StoredChunk } from "../../../src/domain/index-data.js"
 import { LLAMA_EMBEDDING_PRESETS } from "../../../src/domain/llama-models.js"
-import type { SearchData } from "../../../src/domain/ports.js"
 import { Embedder, IndexStore, SparseEmbedder } from "../../../src/domain/ports.js"
 import type { ChannelRankings } from "../../../src/domain/retrieval.js"
 import {
-  SPARSE_CONTRACT,
   SPARSE_MAX_INPUT_TOKENS,
   type SparseContract,
   type SparseQuery,
@@ -24,13 +21,7 @@ import { startManagedLlama } from "../../../src/services/managed-llama.js"
 import type { BenchmarkManifest, QueryKind } from "../corpus/manifest.js"
 import { prepareCorpus, type PreparedCorpus } from "../corpus/prepare.js"
 import { prepareRepository } from "../corpus/repository.js"
-import {
-  benchmarkCachePaths,
-  loadCachedRankings,
-  saveCachedRankings,
-  type BenchmarkCachePaths,
-  type CachedRankingQuery,
-} from "../execution/benchmark-cache.js"
+import { benchmarkIndexPath } from "../execution/benchmark-cache.js"
 import { withSqliteBenchmarkStore } from "../execution/sqlite-index.js"
 import { foldKey } from "./folds.js"
 import { rankGrep } from "./grep.js"
@@ -71,7 +62,6 @@ interface ModelMeasurements {
   readonly sparseEmbeddingRun: BenchmarkArtifact["sparseEmbeddingRuns"][number]
   readonly measurements: readonly QueryMeasurement[]
   readonly samples: readonly WeightSearchSample[]
-  readonly rankings: readonly ChannelRankings[]
   readonly retrievalDurationMs: number
 }
 
@@ -211,7 +201,7 @@ const buildModelSamples = (
         )
       const rankings = rankingsByQuery[queryIndex]
       if (rankings === undefined)
-        return yield* Effect.fail(new Error(`No cached rankings for query ${queryIndex}`))
+        return yield* Effect.fail(new Error(`No rankings for query ${queryIndex}`))
       const termCoverage = buildQueryTermCoverage(
         entry.query,
         corpus.bm25Index,
@@ -294,10 +284,9 @@ const collectModelSamples = (
   model: string,
   queryVectors: readonly Float32Array[],
   sparseQueries: readonly SparseQuery[],
-  searchData: SearchData,
   store: typeof IndexStore.Service,
   dims: number,
-): Effect.Effect<BuiltModelSamples & { readonly rankings: readonly ChannelRankings[] }, Error> =>
+): Effect.Effect<BuiltModelSamples, Error> =>
   Effect.gen(function* () {
     const rankings: ChannelRankings[] = []
     const channelDurations: number[] = []
@@ -306,7 +295,7 @@ const collectModelSamples = (
       if (entry === undefined)
         return yield* Effect.fail(new Error(`Missing benchmark query ${queryIndex}`))
       const channelStartedAt = performance.now()
-      const lexicalRankings = rankLexicalChannels(entry.query, searchData)
+      const lexicalRankings = rankLexicalChannels(entry.query, corpus)
       const dense = yield* store.searchDense({
         vector: queryVectors[queryIndex]!,
         dims,
@@ -315,19 +304,16 @@ const collectModelSamples = (
       rankings.push({ ...lexicalRankings, dense, sparse })
       channelDurations.push(performance.now() - channelStartedAt)
     }
-    return {
-      ...(yield* buildModelSamples(
-        manifest,
-        corpus,
-        queries,
-        targetsByQuestion,
-        groupedFoldAssignments,
-        model,
-        rankings,
-        channelDurations,
-      )),
+    return yield* buildModelSamples(
+      manifest,
+      corpus,
+      queries,
+      targetsByQuestion,
+      groupedFoldAssignments,
+      model,
       rankings,
-    }
+      channelDurations,
+    )
   })
 
 const collectModelMeasurements = (
@@ -341,40 +327,13 @@ const collectModelMeasurements = (
   chunkTokens: number,
   chunkVectors: readonly Float32Array[],
   queryVectors: readonly Float32Array[],
-  cachePaths: BenchmarkCachePaths,
+  databasePath: string,
   hasPersistedIndex: boolean,
-  cachedRankings?: readonly ChannelRankings[],
 ): Effect.Effect<ModelMeasurements, Error> =>
   Effect.gen(function* () {
     const retrievalStartedAt = performance.now()
-    if (cachedRankings !== undefined) {
-      const built = yield* buildModelSamples(
-        manifest,
-        corpus,
-        queries,
-        targetsByQuestion,
-        groupedFoldAssignments,
-        model,
-        cachedRankings,
-        queries.map(() => 0),
-      )
-      return {
-        ...built,
-        rankings: cachedRankings,
-        sparseEmbeddingRun: {
-          repository: manifest.id,
-          model: SPARSE_CONTRACT.model,
-          tokenizerModel: SPARSE_CONTRACT.tokenizer,
-          batchSize: DEFAULT_CONFIG.sparseEmbedder.batchSize,
-          chunkEmbeddingDurationMs: 0,
-          queryTokenizationDurationMs: 0,
-        },
-        retrievalDurationMs: performance.now() - retrievalStartedAt,
-      }
-    }
     const modelRun = yield* withSqliteBenchmarkStore(
       Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient
         const store = yield* IndexStore
         const sparseEmbedder = yield* SparseEmbedder
         let sparseChunkEmbeddingDurationMs = 0
@@ -402,7 +361,6 @@ const collectModelMeasurements = (
           sparseEmbedder.tokenizeQuery(query),
         )
         const sparseQueryTokenizationDurationMs = performance.now() - sparseQueryStartedAt
-        const searchData = yield* store.loadSearchData
         const collected = yield* collectModelSamples(
           manifest,
           corpus,
@@ -412,11 +370,9 @@ const collectModelMeasurements = (
           model,
           queryVectors,
           sparseQueries,
-          searchData,
           store,
           dims,
         )
-        yield* saveCachedRankings(sql, cachePaths.cacheKey, queries, collected.rankings)
         return {
           sparseEmbeddingRun: {
             repository: manifest.id,
@@ -429,42 +385,15 @@ const collectModelMeasurements = (
           ...collected,
         }
       }),
-      cachePaths.databasePath,
+      databasePath,
     )
     return {
       sparseEmbeddingRun: modelRun.sparseEmbeddingRun,
       measurements: modelRun.measurements,
       samples: modelRun.samples,
-      rankings: modelRun.rankings,
       retrievalDurationMs: performance.now() - retrievalStartedAt,
     }
   })
-
-interface BenchmarkCacheState {
-  readonly rankings: readonly ChannelRankings[] | undefined
-  readonly hasPersistedIndex: boolean
-}
-
-const inspectBenchmarkCache = (
-  cachePaths: BenchmarkCachePaths,
-  queries: readonly CachedRankingQuery[],
-  chunkCount: number,
-): Effect.Effect<BenchmarkCacheState, Error> =>
-  withSqliteBenchmarkStore(
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient
-      const store = yield* IndexStore
-      const [rankings, status] = yield* Effect.all([
-        loadCachedRankings(sql, cachePaths.cacheKey, queries),
-        store.getStatus,
-      ])
-      return {
-        rankings,
-        hasPersistedIndex: status.chunks === chunkCount && status.files > 0,
-      }
-    }),
-    cachePaths.databasePath,
-  )
 
 /** Running Dense model with its effective chunk token budget. */
 export interface ResolvedModelContext {
@@ -553,36 +482,29 @@ const collectRepositoryMeasurements = (
     const samplesByModel = new Map<string, readonly WeightSearchSample[]>()
     let retrievalDurationMs = 0
 
-    const cachePaths = benchmarkCachePaths(manifest, model, dims, maxTokens)
-    const cacheState = yield* inspectBenchmarkCache(
-      cachePaths,
-      queries.map(({ queryKind, query }) => ({ queryKind, query })),
-      corpus.chunks.length,
+    const databasePath = benchmarkIndexPath(corpus.chunks, bound.embedder.settingsIdentity ?? model)
+    const status = yield* withSqliteBenchmarkStore(
+      Effect.flatMap(IndexStore, (store) => store.getStatus),
+      databasePath,
     )
-    let device = "cache"
-    let chunkEmbeddingDurationMs = 0
-    let queryEmbeddingDurationMs = 0
-    let chunkVectors: readonly Float32Array[] = []
-    let queryVectors: readonly Float32Array[] = []
-    if (cacheState.rankings === undefined) {
-      device = bound.device
-      if (!cacheState.hasPersistedIndex) {
-        const embeddingStartedAt = performance.now()
-        chunkVectors = yield* embedTexts(
+    // A run that was interrupted leaves an empty database behind.
+    const hasPersistedIndex = status.chunks === corpus.chunks.length
+    const embeddingStartedAt = performance.now()
+    const chunkVectors = hasPersistedIndex
+      ? []
+      : yield* embedTexts(
           corpus.chunks.map((chunk) => chunk.text),
           model,
           bound.embedder,
         )
-        chunkEmbeddingDurationMs = performance.now() - embeddingStartedAt
-      }
-      const queryEmbeddingStartedAt = performance.now()
-      queryVectors = yield* embedQueries(
-        queries.map((entry) => entry.query),
-        model,
-        bound.embedder,
-      )
-      queryEmbeddingDurationMs = performance.now() - queryEmbeddingStartedAt
-    }
+    const queryEmbeddingStartedAt = performance.now()
+    const chunkEmbeddingDurationMs = queryEmbeddingStartedAt - embeddingStartedAt
+    const queryVectors = yield* embedQueries(
+      queries.map((entry) => entry.query),
+      model,
+      bound.embedder,
+    )
+    const queryEmbeddingDurationMs = performance.now() - queryEmbeddingStartedAt
     const modelData = yield* collectModelMeasurements(
       manifest,
       corpus,
@@ -594,14 +516,13 @@ const collectRepositoryMeasurements = (
       maxTokens,
       chunkVectors,
       queryVectors,
-      cachePaths,
-      cacheState.hasPersistedIndex,
-      cacheState.rankings,
+      databasePath,
+      hasPersistedIndex,
     )
     embeddingRuns.push({
       repository: manifest.id,
       model,
-      device,
+      device: bound.device,
       batchSize: EMBEDDING_BATCH_SIZE,
       chunkEmbeddingDurationMs,
       queryEmbeddingDurationMs,

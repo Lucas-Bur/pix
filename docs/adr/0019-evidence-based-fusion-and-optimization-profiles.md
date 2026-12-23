@@ -27,8 +27,8 @@ historical diagnostic and rollback baseline while the broader
 matrix validation continues in issue #166.
 
 Benchmarks compose production embedders and the production IndexStore with a benchmark-owned SQLite
-database. Cold runs persist the physical benchmark index and channel rankings under
-`benchmarks/.cache/retrieval/v1/`; warm runs reuse them. They may add fusion candidates at the
+database. Cold runs persist the physical benchmark index with its vectors under
+`benchmarks/.cache/retrieval/v2/`; warm runs reuse it and rank again. They may add fusion candidates at the
 `RankedChunk[]` seam, but must not reimplement production encoding, persistence, or scoring. A fixed
 equal-weight RRF is always reported separately from production routing.
 

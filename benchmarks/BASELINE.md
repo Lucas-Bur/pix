@@ -6,27 +6,27 @@ Current schema-31 runs use the production SparseEmbedder and IndexStore without 
 ## Question types with F2LLM (#206)
 
 `vp run bench:retrieval:question-types` on 2026-12-22 with `f2llm-v2-80m`, 36 questions, artifact
-`question-types-2026-12-22T22-42-42.567Z.json`. `pix` is the variant `production` without a reranker.
-File columns count distinct files after grouping. The run took 58.5 s with a cached index. A run without
-a cache took 220.1 s, most of it for embedding 3,347 chunks on an RTX PRO 2000 laptop GPU.
+`question-types-2026-12-22T22-55-47.165Z.json`. `pix` is the variant `production` without a reranker.
+File columns count distinct files after grouping. Without a cache, most of the time goes into embedding
+about 3,000 chunks on an RTX PRO 2000 laptop GPU (220 s when nothing else ran).
 
 | Question type          | Questions | pix R@5 | grep R@5 | pix R@20 | grep R@20 | pix File R@5 | grep File R@5 |
 | ---------------------- | --------: | ------: | -------: | -------: | --------: | -----------: | ------------: |
-| `german-question-code` |         6 |   50.0% |    33.3% |    50.0% |     33.3% |        66.7% |         33.3% |
+| `german-question-code` |         6 |   33.3% |    33.3% |    50.0% |     33.3% |        50.0% |         33.3% |
 | `german-question-docs` |         5 |   60.0% |    40.0% |    60.0% |     80.0% |        80.0% |         60.0% |
 | `near-duplicate-class` |         6 |   16.7% |     0.0% |    50.0% |     16.7% |        33.3% |         50.0% |
 | `document-version`     |         5 |   80.0% |    80.0% |   100.0% |     80.0% |       100.0% |        100.0% |
 | `production-code`      |         4 |   25.0% |    25.0% |    50.0% |     50.0% |        75.0% |         25.0% |
-| `test-code`            |         5 |   80.0% |    60.0% |   100.0% |     80.0% |        80.0% |         80.0% |
+| `test-code`            |         5 |   60.0% |    40.0% |   100.0% |     80.0% |        80.0% |         80.0% |
 | `outdated-document`    |         5 |  100.0% |   100.0% |   100.0% |    100.0% |       100.0% |        100.0% |
-| all                    |        36 |   58.3% |    47.2% |    72.2% |     61.1% |        75.0% |         63.9% |
+| all                    |        36 |   52.8% |    44.4% |    72.2% |     61.1% |        72.2% |         63.9% |
 
 One question moves a type by 17 to 25 points, so the rows locate problems and do not prove differences.
 Three results are worth following up:
 
-- German questions about code found the answer in fd three times out of four and in Wahllokalsystem
-  not at all (ranks 378 and 362), where German documentation competes with the code.
-- The three near-duplicate questions about Wahllokalsystem rank between 152 and 333. The German class
+- German questions about code found the answer in fd among the first two chunks twice out of four and in
+  Wahllokalsystem not at all (ranks 373 and 324), where German documentation competes with the code.
+- The three near-duplicate questions about Wahllokalsystem rank between 141 and 330. The German class
   names are compounds such as `FortsetzungsUhrzeitService`, and the questions use other word forms.
 - The current decision is always among the first four chunks, but comes first for only one question out
   of five.
