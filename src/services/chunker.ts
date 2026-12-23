@@ -8,6 +8,7 @@ import { OversizedChunkError } from "../domain/errors.js"
 import { ConfigStore, Chunker, type ChunkingOptions } from "../domain/ports.js"
 import { chunkId } from "../lib/chunk-id.js"
 import { getExtension } from "../lib/config/extension.js"
+import { markdownSectionStarts } from "../lib/parsing/markdown.js"
 import { parseTreeSitterSource } from "../lib/parsing/tree-sitter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { ConfigStoreLive } from "./config-store.js"
@@ -87,6 +88,9 @@ const rangeChunk = (
   }
 }
 
+/** File types that are split at `#` headings. */
+const MARKDOWN_EXTENSIONS = new Set([".md", ".mdx"])
+
 /** Build the chunks of a file. Ranges without any text are left out. */
 const rangeChunks = (
   file: string,
@@ -110,6 +114,13 @@ const buildLineRanges = (content: string): readonly Range[] => {
   if (start < content.length) ranges.push({ start, end: content.length })
   return ranges
 }
+
+/** Lines of the file that a range covers. */
+const linesOf = (source: string, range: Range): readonly Range[] =>
+  buildLineRanges(source.slice(range.start, range.end)).map((line) => ({
+    start: range.start + line.start,
+    end: range.start + line.end,
+  }))
 
 const SAFE_BOUNDARY = /[\s.,;:!?()[\]{}<>+\-*/=|&%]/u
 
@@ -344,11 +355,7 @@ const splitNode = (
         options.maxTokens
     const parts = partsOf(part, signatureFits ? [body] : node.namedChildren, lineStarts)
     if (parts.length === 0) {
-      const lines = buildLineRanges(source.slice(range.start, range.end)).map((line) => ({
-        start: range.start + line.start,
-        end: range.start + line.end,
-      }))
-      return yield* packLines(file, source, lines, options, lineStarts)
+      return yield* packLines(file, source, linesOf(source, range), options, lineStarts)
     }
 
     const split = yield* Effect.forEach(parts, (child) =>
@@ -455,6 +462,26 @@ const buildAstChunks = (
     return rangeChunks(file, content, ranges, lineStarts)
   })
 
+/** Join Markdown sections up to the token limit, and split longer ones along lines. */
+const buildMarkdownChunks = (
+  file: string,
+  content: string,
+  options: ChunkingOptions,
+): Effect.Effect<readonly Chunk[], ChunkingError> =>
+  Effect.gen(function* () {
+    const lineStarts = lineStartOffsets(content)
+    const starts = markdownSectionStarts(content)
+    const sections = starts.map((start, index) => ({
+      start,
+      end: starts[index + 1] ?? content.length,
+    }))
+    const joined = yield* packRanges(content, sections, options)
+    const ranges = yield* Effect.forEach(joined, (section) =>
+      packLines(file, content, linesOf(content, section), options, lineStarts),
+    )
+    return rangeChunks(file, content, ranges.flat(), lineStarts)
+  })
+
 const buildParserlessChunks = (
   file: string,
   content: string,
@@ -494,7 +521,9 @@ export const chunkTextWithRegistry = (
 ): Effect.Effect<readonly Chunk[], ChunkingError> => {
   if (text === "") return Effect.succeed([])
 
-  const parser = registry[getExtension(file)]?.parser ?? null
+  const extension = getExtension(file)
+  if (MARKDOWN_EXTENSIONS.has(extension)) return buildMarkdownChunks(file, text, options)
+  const parser = registry[extension]?.parser ?? null
   if (parser === null) return buildParserlessChunks(file, text, options)
 
   return buildAstChunks(parser, file, text, options)

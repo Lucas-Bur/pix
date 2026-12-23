@@ -208,7 +208,7 @@ it.effect("Chunker packs whole declarations with the comments before them", () =
     const documented = "/** Doubles a value. */\nfunction double(value) {\n  return value * 2\n}"
     const source = `${small}\n\n${documented}\n`
 
-    const chunks = yield* chunker.chunkText(source, "src/a.ts", wordLimit(14))
+    const chunks = yield* chunker.chunkText(source, "src/a.ts", wordLimit(13))
 
     expect(chunks.map(({ text, startLine }) => [startLine, text])).toEqual([
       [1, small],
@@ -326,7 +326,7 @@ it.effect("Chunker reports parserless files and skips only the word that is too 
     const chunker = yield* Chunker
     const diagnostics: IndexDiagnostic[] = []
 
-    const chunks = yield* chunker.chunkText("ab abcdef cd", "docs/long-word.md", {
+    const chunks = yield* chunker.chunkText("ab abcdef cd", "docs/long-word.txt", {
       maxTokens: 3,
       overlapLines: 0,
       countTokens: (text) => Effect.succeed(text.length),
@@ -347,7 +347,7 @@ it.effect("Chunker fills line chunks and their overlap to the limit with few tok
     const source = Array.from({ length: 1000 }, (_, index) => `line ${index}\n`).join("")
     let counts = 0
 
-    const chunks = yield* chunker.chunkText(source, "docs/long.md", {
+    const chunks = yield* chunker.chunkText(source, "docs/long.txt", {
       maxTokens: 200,
       overlapLines: 10,
       countTokens: (text) =>
@@ -420,7 +420,7 @@ it.effect("Chunker splits a long line without counting the rest of the file for 
       countTokens: count,
     }
 
-    const chunks = yield* chunker.chunkText(source, "docs/data.md", {
+    const chunks = yield* chunker.chunkText(source, "docs/data.txt", {
       ...createTokenAwareChunking(undefined, embedder, embedder),
       overlapLines: 0,
       onDiagnostic: () => Effect.void,
@@ -429,5 +429,33 @@ it.effect("Chunker splits a long line without counting the rest of the file for 
     expect(chunks.map(({ text }) => text).join("")).toBe(source)
     expect(chunks.every(({ text }) => text.split(",").length <= 500)).toBe(true)
     expect(countedCharacters).toBeLessThan(source.length * 50)
+  }).pipe(Effect.provide(testLayer), Effect.scoped),
+)
+
+it.effect("Chunker splits Markdown at headings and joins short sections", () =>
+  Effect.gen(function* () {
+    const chunker = yield* Chunker
+    const source = [
+      "# Guide",
+      "short intro",
+      "## Install",
+      "one two three",
+      "```sh",
+      "# a comment",
+      "```",
+      "## Use",
+      "four five six",
+      "seven eight nine",
+    ].join("\n")
+
+    const chunks = yield* chunker.chunkText(source, "docs/guide.md", wordLimit(13))
+    expect(chunks.map(({ startLine, endLine }) => [startLine, endLine])).toEqual([
+      [1, 2],
+      [3, 7],
+      [8, 10],
+    ])
+
+    const joined = yield* chunker.chunkText(source, "docs/guide.md", wordLimit(20))
+    expect(joined.map(({ startLine }) => startLine)).toEqual([1, 8])
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
