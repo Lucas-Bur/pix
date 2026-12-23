@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.3.0...pix-v1.4.0) (2026-12-23)
+
+### Features
+
+- `pix mcp` logs each query with the files it found in `~/.cache/pix/queries`, without source text. The log stays on this machine and is deleted after 30 days. `PIX_QUERY_LOG=off` turns it off. [#272](https://github.com/Lucas-Bur/pix/pull/272)
+- `pix config --reranker on` and `off` switch the reranker. `off` keeps its server URL and number of candidates. The old value `llama.cpp` is no longer accepted, and `rerankerMode` in the JSON output is `on` instead of `llama.cpp`. [#273](https://github.com/Lucas-Bur/pix/pull/273)
+
 ## [1.3.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.2.0...pix-v1.3.0) (2026-12-23)
 
 ### Features
