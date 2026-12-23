@@ -159,7 +159,7 @@ on the CPU took two to five times as long while another program was busy. Set `L
 
 ### Optional reranker
 
-Reranking starts off. `pix config --reranker llama.cpp` starts the BGE Reranker v2 M3 on the first
+Reranking is off by default. `pix config --reranker on` switches it on and starts the BGE Reranker v2 M3 on the first
 query that has a shortlist to rerank. Pix fuses the retrieval channels, applies path filters and [path weights](./guide.md#path-weights),
 reranks up to 20 candidates by default, then applies the requested result limit. This works
 with every Dense model. To use your own rank-pooling server instead:
@@ -167,10 +167,11 @@ with every Dense model. To use your own rank-pooling server instead:
 ```powershell
 $models = "$env:LOCALAPPDATA\pix\models"
 & $models\llama-b13559-vulkan\llama-server.exe -m $models\bge-reranker-v2-m3-Q4_K_M.gguf --host 127.0.0.1 --port 8091 --reranking --pooling rank --parallel 1 -c 2048 -b 2048 -ub 2048
-pix config --reranker llama.cpp --reranker-url http://127.0.0.1:8091
+pix config --reranker-url http://127.0.0.1:8091
 ```
 
-Run `pix config --reranker off` to switch reranking off. The menu exposes the same choice.
+`pix config --reranker off` switches it off and keeps the URL and the number of candidates. The menu has the same choice.
+In the [latest measurement](../benchmarks/BASELINE.md#whole-repositories-with-the-built-cli), the right file came first less often with the reranker than without it.
 Results keep their fusion `score`, gain a `rerankScore`, and use the reranked order. Metadata-only output can
 still send shortlist text to the local reranking server. CLI and MCP pick up this toggle on the
 next query, without rebuilding the index. [Reranking results](../benchmarks/code-retrieval-staged-quality.md)

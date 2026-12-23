@@ -29,6 +29,6 @@ export const makeConfigCommand = <const Subcommands extends readonly any[]>(
         command: "pix config --model f2llm-v2-80m",
         description: "Select a local embedding model",
       },
-      { command: "pix config --reranker off", description: "Keep the fused ranking" },
+      { command: "pix config --reranker on", description: "Switch the reranker on" },
     ]),
   )

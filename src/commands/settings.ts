@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from "effect"
 import { Command, Flag } from "effect/cli"
 
 import {
+  activeReranker,
   DEFAULT_CONFIG,
   denseSettingsIdentity,
   llamaEmbedder,
@@ -33,8 +34,8 @@ export const setupFlags = {
     Flag.withDescription("Use an existing Dense server at this origin instead of starting one"),
     Flag.optional,
   ),
-  reranker: Flag.Literals("reranker", ["off", "llama.cpp"]).pipe(
-    Flag.withDescription("Optional second-stage reranker (default: off)"),
+  reranker: Flag.Literals("reranker", ["on", "off"]).pipe(
+    Flag.withDescription("Switch the optional second-stage reranker on or off (default: off)"),
     Flag.optional,
   ),
   rerankerUrl: Flag.String("reranker-url").pipe(
@@ -57,7 +58,7 @@ const describe = (config: Config) => ({
   denseServerMode: managesDense(config.embedder.model, config.embedder.llamaServer)
     ? "managed"
     : "external",
-  rerankerMode: config.reranker ? "llama.cpp" : "off",
+  rerankerMode: activeReranker(config) ? "on" : "off",
   rerankerServerMode: config.reranker
     ? managesReranker(config.reranker)
       ? "managed"
@@ -103,42 +104,48 @@ const chooseEmbedder = (input: SetupInput, current: Config["embedder"], interact
     })
   })
 
-const chooseReranker = (input: SetupInput, current: Config["reranker"], interactive: boolean) =>
+const askForReranker = (current: Config["reranker"]) =>
   Effect.gen(function* () {
-    const display = yield* Display
-    const fallback = current ? "llama.cpp" : "off"
     const external = current && !managesReranker(current)
-    const mode = interactive
-      ? yield* display.select(
-          "Optional reranker after hybrid fusion",
-          [
-            { value: "off", label: "Off · use the hybrid ranking" },
-            { value: "llama.cpp", label: "BGE reranker · reorder the fused shortlist" },
-            ...(external ? [{ value: "external", label: `Keep reranker at ${current.url}` }] : []),
-          ],
-          external ? "external" : fallback,
-        )
-      : Option.getOrElse(input.reranker, () => fallback)
-    if (mode === "off") {
-      if (Option.isSome(input.rerankerUrl) || Option.isSome(input.candidates)) {
+    const enabled = external ? "external" : "on"
+    const mode = yield* (yield* Display).select(
+      "Optional reranker after hybrid fusion",
+      [
+        { value: "off", label: "Off · use the hybrid ranking" },
+        { value: "on", label: "BGE reranker · reorder the fused shortlist" },
+        ...(external ? [{ value: "external", label: `Reranker at ${current.url}` }] : []),
+      ],
+      activeReranker({ reranker: current }) ? enabled : "off",
+    )
+    if (mode === "off") return current && { ...current, enabled: false }
+    const candidates = current?.candidates ?? DEFAULT_RERANKER.candidates
+    return mode === "external" && current
+      ? { ...current, enabled: true }
+      : { ...DEFAULT_RERANKER, candidates }
+  })
+
+/** Switching the reranker off keeps its settings. Another setting of the reranker switches it on. */
+const chooseReranker = (
+  { reranker, rerankerUrl, candidates }: SetupInput,
+  current: Config["reranker"],
+) =>
+  Effect.gen(function* () {
+    const changesSettings = Option.isSome(rerankerUrl) || Option.isSome(candidates)
+    if (Option.contains(reranker, "off")) {
+      if (changesSettings) {
         return yield* invalidChoice(
           "reranker",
-          "Select --reranker llama.cpp to set its URL or candidate count.",
+          "Use --reranker on to set the URL or the candidate count.",
         )
       }
-      return undefined
+      return current && { ...current, enabled: false }
     }
-    if (mode === "external") return current
-    const usePreset = (external && interactive) || Option.isSome(input.reranker)
-    const defaults = usePreset ? DEFAULT_RERANKER : (current ?? DEFAULT_RERANKER)
+    if (Option.isNone(reranker) && !changesSettings) return current
     return {
-      ...defaults,
-      url: Option.getOrElse(input.rerankerUrl, () => defaults.url),
-      candidates: Option.getOrElse(
-        input.candidates,
-        () => current?.candidates ?? defaults.candidates,
-      ),
-      ...(Option.isSome(input.rerankerUrl) && { managed: false }),
+      ...(current ?? DEFAULT_RERANKER),
+      enabled: true,
+      ...(Option.isSome(rerankerUrl) && { url: rerankerUrl.value, managed: false }),
+      ...(Option.isSome(candidates) && { candidates: candidates.value }),
     }
   })
 
@@ -178,7 +185,9 @@ export const configureProject = (input: SetupInput) =>
       )
     }
     const embedder = yield* chooseEmbedder(input, previous.embedder, interactive)
-    const reranker = yield* chooseReranker(input, currentReranker, interactive)
+    const reranker = interactive
+      ? yield* askForReranker(currentReranker)
+      : yield* chooseReranker(input, currentReranker)
     const config = { ...base, embedder, ...(reranker && { reranker }) }
     yield* store.writeConfig(config)
     const status = describe(config)

@@ -1,6 +1,6 @@
 import { Array, Context, Effect, Layer, Option } from "effect"
 
-import { denseModelIdentity } from "../domain/config.js"
+import { activeReranker, denseModelIdentity } from "../domain/config.js"
 import {
   ModelMismatchError,
   NoIndexError,
@@ -143,7 +143,7 @@ const make = Effect.gen(function* () {
   const identifierExtractor = yield* IdentifierExtractor
 
   const prepareModels = Effect.gen(function* () {
-    const { reranker: settings } = yield* configStore.readConfig
+    const settings = activeReranker(yield* configStore.readConfig)
     yield* Effect.all(
       [
         Effect.ignore(embedder.prepare ?? Effect.void),
@@ -273,7 +273,7 @@ const make = Effect.gen(function* () {
         : []
       const weighted = applyPathWeights(filterResults(results, options), config.pathWeights)
 
-      const settings = config.reranker
+      const settings = activeReranker(config)
       const ranked = yield* Effect.gen(function* () {
         if (!settings) return weighted
         const shortlist = weighted.slice(0, settings.candidates)

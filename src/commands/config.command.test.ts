@@ -21,7 +21,7 @@ const openMenu = configureProject({
 
 it.effect("settings save the selected llama.cpp model preset and optional reranker", () =>
   Effect.gen(function* () {
-    yield* setup(["config", "--model", "f2llm-v2-80m", "--reranker", "llama.cpp"])
+    yield* setup(["config", "--model", "f2llm-v2-80m", "--reranker", "on"])
     const store = yield* ConfigStore
     const config = yield* store.readConfig
     expect(config.embedder).toMatchObject({
@@ -33,11 +33,15 @@ it.effect("settings save the selected llama.cpp model preset and optional rerank
         queryPrefix: expect.stringContaining("Instruct:"),
       },
     })
-    expect(config.reranker).toEqual({ url: "http://127.0.0.1:8091", candidates: 20 })
+    expect(config.reranker).toEqual({
+      enabled: true,
+      url: "http://127.0.0.1:8091",
+      candidates: 20,
+    })
     yield* setup(["config", "--reranker", "off"])
     const disabled = yield* store.readConfig
     expect(disabled.embedder).toEqual(config.embedder)
-    expect("reranker" in disabled).toBe(false)
+    expect(disabled.reranker).toMatchObject({ enabled: false })
   }).pipe(Effect.provide(testLayer({ contents: { ".pix/config.json": makeConfigJson() } }))),
 )
 
@@ -70,8 +74,6 @@ it.effect(
         "bekko-a25m",
         "--server-url",
         "http://127.0.0.1:8137",
-        "--reranker",
-        "llama.cpp",
         "--reranker-url",
         "http://127.0.0.1:8138",
         "--rerank-candidates",
@@ -82,9 +84,25 @@ it.effect(
       yield* openMenu
       expect(yield* store.readConfig).toEqual(previous)
 
-      yield* setup(["config", "--model", "bekko-a25m", "--reranker", "llama.cpp"])
-      const managed = yield* store.readConfig
-      expect(managed.embedder.llamaServer.managed).toBeUndefined()
-      expect(managed.reranker).toEqual({ url: "http://127.0.0.1:8091", candidates: 42 })
+      yield* setup(["config", "--model", "bekko-a25m"])
+      expect((yield* store.readConfig).embedder.llamaServer.managed).toBeUndefined()
     }).pipe(Effect.provide(testLayer({ contents: { ".pix/config.json": makeConfigJson() } }))),
+)
+
+it.effect("switching the reranker off and on keeps its server and shortlist size", () =>
+  Effect.gen(function* () {
+    const store = yield* ConfigStore
+    const url = "http://127.0.0.1:8138"
+    yield* setup(["config", "--reranker-url", url, "--rerank-candidates", "42"])
+    const configured = yield* store.readConfig
+    expect(configured.reranker).toEqual({ enabled: true, managed: false, url, candidates: 42 })
+
+    yield* setup(["config", "--reranker", "off"])
+    expect((yield* store.readConfig).reranker).toEqual({ ...configured.reranker, enabled: false })
+    yield* openMenu
+    expect((yield* store.readConfig).reranker).toMatchObject({ enabled: false })
+
+    yield* setup(["config", "--reranker", "on"])
+    expect(yield* store.readConfig).toEqual(configured)
+  }).pipe(Effect.provide(testLayer({ contents: { ".pix/config.json": makeConfigJson() } }))),
 )
