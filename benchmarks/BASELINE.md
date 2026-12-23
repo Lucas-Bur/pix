@@ -1,7 +1,7 @@
 # Preliminary Retrieval Baseline
 
 The schema-17 entries below are historical artifacts from the benchmark-owned Sparse implementation.
-Current schema-31 runs use the production SparseEmbedder and IndexStore without benchmark vector caches.
+Current runs use the production SparseEmbedder and IndexStore.
 
 ## Path weights for test files (#205)
 
@@ -29,6 +29,79 @@ corpora with test files among its chunks. It is in a test file for the 17 `test-
 
 Even 0.95 moved one test answer down, so the default is an empty list. The 17 test questions are too
 few to measure a small loss precisely, and 14 of them contain the word "test".
+
+## Measurements of 2026-12-23
+
+One-off measurements with the production adapters and fusion, no reranker. Unless stated otherwise they use
+F2LLM and the four query forms of the original corpora. "Budget 4k" is the recall within 4,096 estimated
+tokens of returned text. It is the fairest column when chunks differ in length.
+
+### Chunk length per Dense model
+
+300 queries on fd, alacritty, beets, FastAPI, and T3 Code. Sparse sees at most its 512 tokens of a chunk.
+
+| Dense model |  Tokens |  R@5 | Budget 2k | Budget 4k | Budget 8k |
+| ----------- | ------: | ---: | --------: | --------: | --------: |
+| F2LLM       |     128 | 70.7 |      83.2 |      89.7 |      94.8 |
+| F2LLM       |     256 | 74.0 |      83.0 |      88.3 |      93.5 |
+| F2LLM       |     384 | 77.0 |      81.0 |      89.8 |      94.0 |
+| F2LLM       | **512** | 78.8 |      80.0 |      89.8 |      94.3 |
+| F2LLM       |     768 | 79.7 |      74.7 |      86.2 |      95.0 |
+| F2LLM       |    1000 | 84.2 |      75.3 |      86.2 |      93.7 |
+| Qwen3       |     128 | 65.2 |      84.0 |      91.8 |      95.7 |
+| Qwen3       |     256 | 71.8 |      84.0 |      89.5 |      96.7 |
+| Qwen3       | **512** | 82.2 |      83.2 |      91.5 |      97.5 |
+| Qwen3       |    1000 | 88.2 |      79.2 |      88.7 |      95.0 |
+| Jina v2     |     128 | 62.0 |      78.3 |      85.3 |      90.8 |
+| Jina v2     |     256 | 62.3 |      76.2 |      85.3 |      89.3 |
+| Jina v2     | **512** | 72.2 |      73.8 |      87.2 |      93.2 |
+| Jina v2     |    1000 | 79.8 |      69.5 |      81.2 |      90.5 |
+| Bekko       |     128 | 58.0 |      77.3 |      83.0 |      89.5 |
+| Bekko       |     256 | 66.2 |      76.8 |      85.5 |      90.3 |
+| Bekko       | **512** | 73.0 |      73.8 |      86.3 |      92.8 |
+| Bekko       |    1000 | 82.3 |      70.2 |      82.3 |      90.0 |
+
+512 tokens are best or within half a point of the best for every model at 4k, and create a quarter of the
+chunks that 128 tokens do. Longer chunks raise R@5 only because each result returns more text.
+
+### Path and enclosing names in front of a chunk
+
+300 queries. The text for the models started with the path, or the path and the names of the enclosing
+classes and functions. Fused R@5 went from 74.2 to 74.0 and 73.5, Dense R@20 from 91.5 to 87.5. Not adopted.
+
+### Weights of the rankings after the chunker and identifier fixes
+
+419 queries, original corpora and question types. A grid of 480 weight combinations was fitted without the
+repository it was scored on. F2LLM: R@5 72.1 to 71.7, NDCG@20 64.5 to 63.5. Qwen3: 75.2 to 76.1 and 67.2 to
+66.2. The weights of ADR 0025 stay.
+
+| F2LLM, current weights |  R@5 | R@20 | NDCG@20 | Budget 4k |
+| ---------------------- | ---: | ---: | ------: | --------: |
+| all five rankings      | 72.1 | 89.4 |    64.5 |      84.7 |
+| without Identity       | 68.5 | 88.2 |    60.5 |      83.2 |
+| without CamelCase      | 71.1 | 89.1 |    62.7 |      84.2 |
+| without BM25           | 71.1 | 89.1 |    64.2 |      84.1 |
+| without Sparse         | 71.5 | 89.1 |    63.8 |      83.9 |
+| without Dense          | 68.1 | 82.0 |    57.6 |      76.0 |
+| only Dense             | 61.8 | 85.3 |    48.8 |      77.8 |
+
+### F2LLM and Qwen3 on the question types
+
+59 questions, one run each.
+
+| Question type          | Questions | F2LLM R@5 | Qwen3 R@5 | F2LLM File R@5 | Qwen3 File R@5 |
+| ---------------------- | --------: | --------: | --------: | -------------: | -------------: |
+| `german-question-code` |         6 |        33 |        67 |             50 |            100 |
+| `german-question-docs` |         5 |        60 |        60 |             80 |             80 |
+| `near-duplicate-class` |         6 |        17 |        33 |             33 |             33 |
+| `document-version`     |         5 |        80 |       100 |            100 |            100 |
+| `production-code`      |        15 |        40 |        40 |             93 |             87 |
+| `test-code`            |        17 |        65 |        88 |             82 |             94 |
+| `outdated-document`    |         5 |       100 |       100 |            100 |            100 |
+| all                    |        59 |        54 |        68 |             80 |             86 |
+
+Indexing 541 chunks of `spf13/cobra` took 18 to 19 s with F2LLM and 23 to 28 s with Qwen3 on an RTX PRO 2000
+laptop GPU. Queries took 0.3 to 0.4 s with both. CPU times were not measured.
 
 ## Question types with F2LLM (#206)
 
