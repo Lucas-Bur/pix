@@ -51,6 +51,8 @@ const LlamaServerConfigSchema = Schema.Struct({
 })
 
 const RerankerConfigSchema = Schema.Struct({
+  /** False keeps the other settings for later but skips the reranker. */
+  enabled: Schema.optionalKey(Schema.Boolean),
   /** Whether pix owns the rank-pooling server. Old settings at the default URL are managed. */
   managed: Schema.optionalKey(Schema.Boolean),
   /** Origin of a local llama-server started in rank-pooling mode. */
@@ -182,3 +184,7 @@ export const DEFAULT_CONFIG: Config = {
   // benchmarks/BASELINE.md.
   pathWeights: [],
 }
+
+/** Settings of the reranker when it is switched on. */
+export const activeReranker = ({ reranker }: Pick<Config, "reranker">): Config["reranker"] =>
+  reranker?.enabled === false ? undefined : reranker

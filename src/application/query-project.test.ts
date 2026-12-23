@@ -98,17 +98,15 @@ it.effect(
       const store = yield* ConfigStore
       const options = { topK: 1, noContent: true }
       expect((yield* project.queryProject("hello", options)).results[0]?.file).toBe(first.file)
-      yield* store.writeConfig({
-        ...DEFAULT_CONFIG,
-        reranker: { url: "http://127.0.0.1:8091", candidates: 2, managed: false },
-      })
+      const reranker = { url: "http://127.0.0.1:8091", candidates: 2, managed: false }
+      yield* store.writeConfig({ ...DEFAULT_CONFIG, reranker })
       expect((yield* project.queryProject("hello", options)).results[0]).toMatchObject({
         rank: 1,
         rerankScore: 0.9,
         file: second.file,
         text: null,
       })
-      yield* store.writeConfig(DEFAULT_CONFIG)
+      yield* store.writeConfig({ ...DEFAULT_CONFIG, reranker: { ...reranker, enabled: false } })
       const [fused] = (yield* project.queryProject("hello", options)).results
       expect(fused).toMatchObject({ rank: 1, file: first.file })
       expect(fused).not.toHaveProperty("rerankScore")
