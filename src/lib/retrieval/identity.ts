@@ -1,5 +1,6 @@
 import type { IdentifierIndexMaps } from "../../domain/identifier-index.js"
 import type { RankedChunk } from "../../domain/ports.js"
+import { lookup } from "./lookup.js"
 
 /**
  * Re-exported alias for the scorer's input shape. Defined in domain (Record-based for direct JSON
@@ -19,7 +20,7 @@ export type IdentifierIndex = IdentifierIndexMaps
  */
 export const rankIdentity = (queryText: string, index: IdentifierIndex): readonly RankedChunk[] => {
   if (queryText === "") return []
-  const chunks = index.exact[queryText.normalize("NFC").toLowerCase()]
+  const chunks = lookup(index.exact, queryText.normalize("NFC").toLowerCase())
   if (chunks === undefined) return []
   return chunks.map((chunkIndex) => ({ chunkIndex, score: 1.0 }))
 }

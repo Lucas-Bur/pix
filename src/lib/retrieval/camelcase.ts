@@ -1,6 +1,7 @@
 import type { RankedChunk } from "../../domain/ports.js"
 import { splitIdentifier } from "../parsing/split-identifier.js"
 import type { IdentifierIndex } from "./identity.js"
+import { lookup } from "./lookup.js"
 
 /**
  * Score chunks by camelCase constituent-word match.
@@ -21,7 +22,7 @@ export const rankCamelCase = (
 
   const scores = new Map<number, number>()
   for (const word of words) {
-    const chunks = index.split[word]
+    const chunks = lookup(index.split, word)
     if (chunks === undefined) continue
     // Deduplicate per query word: the index stores the same chunkIndex
     // multiple times when several identifiers in the same chunk share a

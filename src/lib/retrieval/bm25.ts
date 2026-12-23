@@ -1,4 +1,5 @@
 import type { Bm25Index, RankedChunk } from "../../domain/ports.js"
+import { lookup } from "./lookup.js"
 import { tokenize } from "./tokenize.js"
 
 const K1 = 1.5
@@ -142,9 +143,9 @@ export const rankBm25 = (queryText: string, index: Bm25Index): RankedChunk[] => 
   const scores = new Float64Array(docCount)
 
   for (const term of queryTokens) {
-    const df = docFreqs[term]
-    if (df == null) continue
-    const entries = chunkTfs[term]
+    const df = lookup(docFreqs, term)
+    if (df === undefined) continue
+    const entries = lookup(chunkTfs, term)
     if (!entries) continue
     for (const [chunkIdx, tf] of entries) {
       scores[chunkIdx] += bm25Score(tf, chunkLengths[chunkIdx], avgChunkLength, docCount, df)

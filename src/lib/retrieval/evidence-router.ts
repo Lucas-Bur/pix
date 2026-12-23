@@ -7,6 +7,8 @@ import {
   type EvidenceRouterParameters,
 } from "../../domain/retrieval.js"
 import { splitIdentifier } from "../parsing/split-identifier.js"
+import { rankIdentity } from "./identity.js"
+import { lookup } from "./lookup.js"
 import { tokenize } from "./tokenize.js"
 
 const SCORE_REFERENCE_RANK = 9
@@ -94,26 +96,20 @@ export const buildQueryTermCoverage = (
   if (terms.length === 0) return ZERO_TERM_COVERAGE
 
   const documentCount = bm25Index.chunkLengths.length
-  const totalIdf = terms.reduce(
-    (sum, term) => sum + idf(documentCount, bm25Index.docFreqs[term] ?? 0),
-    0,
-  )
-  const coveredIdf = terms.reduce(
-    (sum, term) =>
-      sum +
-      (bm25Index.docFreqs[term] === undefined ? 0 : idf(documentCount, bm25Index.docFreqs[term])),
-    0,
-  )
+  const idfs = terms.map((term) => {
+    const frequency = lookup(bm25Index.docFreqs, term)
+    return { idf: idf(documentCount, frequency ?? 0), covered: frequency !== undefined }
+  })
+  const totalIdf = idfs.reduce((sum, term) => sum + term.idf, 0)
+  const coveredIdf = idfs.reduce((sum, term) => sum + (term.covered ? term.idf : 0), 0)
   const camelcaseTerms = [...new Set(splitIdentifier(query))]
   const coveredCamelcaseTerms = camelcaseTerms.filter(
-    (term) => (identifierIndex.split[term]?.length ?? 0) > 0,
+    (term) => (lookup(identifierIndex.split, term)?.length ?? 0) > 0,
   ).length
 
   return {
     bm25Idf: totalIdf === 0 ? 0 : coveredIdf / totalIdf,
-    identity: Object.prototype.hasOwnProperty.call(identifierIndex.exact, query.toLowerCase())
-      ? 1
-      : 0,
+    identity: rankIdentity(query, identifierIndex).length > 0 ? 1 : 0,
     camelcase: camelcaseTerms.length === 0 ? 0 : coveredCamelcaseTerms / camelcaseTerms.length,
   }
 }
