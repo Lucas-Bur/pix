@@ -461,7 +461,7 @@ const renderRouterSections = (artifact: BenchmarkArtifact): readonly string[] =>
     "",
     "## Current Production Router Holdouts",
     "",
-    "These rows evaluate the current Production compatibility router unchanged; it is the guardrail baseline for candidate comparisons. Historical RRF remains an explicit diagnostic variant.",
+    "These rows evaluate the current Production router unchanged; it is the guardrail baseline for candidate comparisons. Historical RRF remains an explicit diagnostic variant.",
     "",
     ...renderTable(
       [

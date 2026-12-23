@@ -109,76 +109,18 @@ export const ZERO_CHANNEL_COEFFICIENTS: ChannelCoefficients = {
 }
 
 /**
- * Full configuration promoted from the `search-priority` direct DBSF candidate in the benchmark.
- * The artifact's static weights are not used here; production executes this dynamic router
- * configuration.
+ * Weights that every query uses. They were fitted for all Dense models of the menu at once. The
+ * evidence signals have no influence. See ADR-0032.
  */
-export const PROMOTED_SEARCH_PRIORITY_CONFIG: EvidenceRouterConfig = decodeEvidenceRouterConfig({
+export const PRODUCTION_ROUTER_CONFIG: EvidenceRouterConfig = decodeEvidenceRouterConfig({
   fusion: "dbsf",
   candidateDepth: 200,
-  baseWeights: { identity: 0.6, camelcase: 0.5, bm25: 0.9, dense: 1, sparse: 0.1 },
-  scoreInfluence: { ...ZERO_CHANNEL_COEFFICIENTS, camelcase: 0.5, bm25: 0.8, dense: 0.6 },
-  geometryInfluence: { ...ZERO_CHANNEL_COEFFICIENTS, camelcase: 0.6, bm25: 0.1 },
-  termCoverageInfluence: { ...ZERO_CHANNEL_COEFFICIENTS, camelcase: 0.1, bm25: 0.2 },
-  pairwiseAgreementInfluence: {
-    identity: 0,
-    camelcase: 0.9,
-    bm25: 0.8,
-    dense: 0.8,
-    sparse: 0.7,
-  },
-  denseConfidenceInfluence: { ...ZERO_CHANNEL_COEFFICIENTS, dense: 0.6 },
-  identifierInfluence: {
-    ...ZERO_CHANNEL_COEFFICIENTS,
-    camelcase: 0.4,
-    bm25: -0.1,
-    dense: -0.1,
-    sparse: -0.7,
-  },
-  queryLengthInfluence: {
-    ...ZERO_CHANNEL_COEFFICIENTS,
-    camelcase: -0.3,
-    bm25: -0.4,
-    dense: -0.3,
-    sparse: -0.4,
-  },
+  baseWeights: { identity: 1.5, camelcase: 0.3, bm25: 0.25, dense: 1, sparse: 0.25 },
+  scoreInfluence: ZERO_CHANNEL_COEFFICIENTS,
+  geometryInfluence: ZERO_CHANNEL_COEFFICIENTS,
+  termCoverageInfluence: ZERO_CHANNEL_COEFFICIENTS,
+  pairwiseAgreementInfluence: ZERO_CHANNEL_COEFFICIENTS,
+  denseConfidenceInfluence: ZERO_CHANNEL_COEFFICIENTS,
+  identifierInfluence: ZERO_CHANNEL_COEFFICIENTS,
+  queryLengthInfluence: ZERO_CHANNEL_COEFFICIENTS,
 })
-
-/**
- * Current production compatibility profile. This is the promoted dynamic DBSF configuration for the
- * `search-priority` direct objective; broader matrix validation remains benchmark follow-up.
- */
-export const PRODUCTION_COMPATIBILITY_CONFIG = PROMOTED_SEARCH_PRIORITY_CONFIG
-
-const fixedWeights = (baseWeights: ChannelWeights): EvidenceRouterConfig =>
-  decodeEvidenceRouterConfig({
-    ...PRODUCTION_COMPATIBILITY_CONFIG,
-    baseWeights,
-    scoreInfluence: ZERO_CHANNEL_COEFFICIENTS,
-    geometryInfluence: ZERO_CHANNEL_COEFFICIENTS,
-    termCoverageInfluence: ZERO_CHANNEL_COEFFICIENTS,
-    pairwiseAgreementInfluence: ZERO_CHANNEL_COEFFICIENTS,
-    denseConfidenceInfluence: ZERO_CHANNEL_COEFFICIENTS,
-    identifierInfluence: ZERO_CHANNEL_COEFFICIENTS,
-    queryLengthInfluence: ZERO_CHANNEL_COEFFICIENTS,
-  })
-
-/**
- * Router settings fitted for one Dense model. The search over all evidence signals chose constant
- * weights for both models. Dense models without an entry use the general configuration. See
- * ADR-0025.
- */
-const DENSE_MODEL_CONFIGS: Readonly<Record<string, EvidenceRouterConfig>> = {
-  "f2llm-v2-80m": fixedWeights({ identity: 1, camelcase: 0.1, bm25: 0.25, dense: 1, sparse: 0.25 }),
-  "qwen3-embedding-0.6b": fixedWeights({
-    identity: 0.3,
-    camelcase: 0.1,
-    bm25: 0.1,
-    dense: 1,
-    sparse: 0.25,
-  }),
-}
-
-/** Router settings for a query: fitted to the Dense model if possible, else the general ones. */
-export const resolveRouterConfig = (denseModel: string): EvidenceRouterConfig =>
-  DENSE_MODEL_CONFIGS[denseModel] ?? PRODUCTION_COMPATIBILITY_CONFIG

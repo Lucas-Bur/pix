@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 
 import {
-  PRODUCTION_COMPATIBILITY_CONFIG,
+  PRODUCTION_ROUTER_CONFIG,
   type ChannelCoefficients,
   type ChannelRankings,
   type EvidenceRouterConfig,
@@ -41,8 +41,8 @@ it("reports channel availability and observable query evidence", () => {
 
 it("does not route unavailable channels and applies bounded influences", () => {
   const config: EvidenceRouterConfig = {
-    ...PRODUCTION_COMPATIBILITY_CONFIG,
-    baseWeights: { ...PRODUCTION_COMPATIBILITY_CONFIG.baseWeights, dense: 1 },
+    ...PRODUCTION_ROUTER_CONFIG,
+    baseWeights: { ...PRODUCTION_ROUTER_CONFIG.baseWeights, dense: 1 },
     scoreInfluence: { ...zeroCoefficients, dense: 1 },
     geometryInfluence: zeroCoefficients,
     termCoverageInfluence: zeroCoefficients,

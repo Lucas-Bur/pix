@@ -5,7 +5,7 @@ import {
   type ChannelName,
   type ChannelRankings,
   type ChannelWeights,
-  resolveRouterConfig,
+  PRODUCTION_ROUTER_CONFIG,
 } from "../../../src/domain/retrieval.js"
 import { rankBm25 } from "../../../src/lib/retrieval/bm25.js"
 import { rankCamelCase } from "../../../src/lib/retrieval/camelcase.js"
@@ -108,21 +108,20 @@ export const rankLexicalChannels = (
 })
 
 /**
- * Fuse precomputed channel rankings and apply the default path weights the way a product query with
- * this Dense model does.
+ * Fuse precomputed channel rankings and apply the default path weights the way a product query
+ * does.
  */
 export const fuseProduction = (
   query: string,
   rankings: ChannelRankings,
   termCoverage: QueryTermCoverage,
-  model: string,
   chunks: PreparedCorpus["chunks"],
 ): readonly RankedChunk[] =>
   applyPathWeights(
     routeAndFuse(
       rankings,
       buildRoutingEvidence(query, rankings, termCoverage),
-      resolveRouterConfig(model),
+      PRODUCTION_ROUTER_CONFIG,
     ).map((ranked) => ({ ...ranked, file: chunks[ranked.chunkIndex]!.file })),
     DEFAULT_CONFIG.pathWeights,
   )

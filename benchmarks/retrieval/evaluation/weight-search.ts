@@ -1,7 +1,7 @@
 import type { Chunk } from "../../../src/domain/chunk.js"
 import type { RankedChunk } from "../../../src/domain/ports.js"
 import {
-  PRODUCTION_COMPATIBILITY_CONFIG,
+  PRODUCTION_ROUTER_CONFIG,
   type ChannelWeights,
   type EvidenceRouterParameters as EvidenceRouterConfig,
   type FusionMethod,
@@ -297,9 +297,9 @@ const summarizeProductionRouter = (
         sample,
         routeWithEvidence(
           buildRoutingEvidence(sample.query, sample.rankings, sample.termCoverage),
-          PRODUCTION_COMPATIBILITY_CONFIG,
+          PRODUCTION_ROUTER_CONFIG,
         ),
-        PRODUCTION_COMPATIBILITY_CONFIG.fusion,
+        PRODUCTION_ROUTER_CONFIG.fusion,
       ),
     (sample) => sample.targets,
     (sample) => sample.chunks,

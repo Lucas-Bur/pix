@@ -54,8 +54,8 @@ The weighted objective must be applied consistently to proxy search, full candid
 comparison, and diagnostics. Reports must retain unweighted per-query-form and per-repository metrics.
 Target metrics remain explicit: Recall@5, Recall@10, Recall@20, Recall@50, and context recall at the
 documented token budget. Runtime query-form labels are not inferred from benchmark labels. The named
-runtime profiles were removed, because all of them used the same weights. ADR-0025 selects the weights
-by Dense model instead.
+runtime profiles were removed, because all of them used the same weights. ADR-0032 uses one set of
+weights for every query.
 
 Production Sparse persistence and scoring use the active configuration documented here and the storage
 contract in ADR-0020. Fusion implementation, evidence routing, and optimization profiles are tracked in

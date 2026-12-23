@@ -439,7 +439,7 @@ describe("retrieval benchmark fixture", () => {
     expect(recallAt(ranked, [new Set([3])], 3)).toBe(0)
   })
 
-  it("fuses the production variant with the weights fitted for the Dense model", () => {
+  it("fuses the production variant with the weights of a product query", () => {
     const query = "find target"
     const coverage = buildQueryTermCoverage(query, corpus.bm25Index, corpus.identifierIndex)
     const rankings = {
@@ -456,10 +456,8 @@ describe("retrieval benchmark fixture", () => {
       sparse: [],
     }
 
-    // F2LLM weights Dense four times as high as BM25.
-    expect(
-      fuseProduction(query, rankings, coverage, "f2llm-v2-80m", corpus.chunks)[0]?.chunkIndex,
-    ).toBe(3)
+    // Production weights Dense four times as high as BM25.
+    expect(fuseProduction(query, rankings, coverage, corpus.chunks)[0]?.chunkIndex).toBe(3)
   })
 
   it("keeps equal-weight RRF separate from production routing", () => {

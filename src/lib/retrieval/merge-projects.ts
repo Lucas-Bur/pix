@@ -4,7 +4,7 @@ import {
   type QueryRequest,
   type QueryResponse,
 } from "../../domain/query.js"
-import { resolveRouterConfig, type ChannelName } from "../../domain/retrieval.js"
+import { PRODUCTION_ROUTER_CONFIG, type ChannelName } from "../../domain/retrieval.js"
 import { buildRoutingEvidence } from "./evidence-router.js"
 import { routeAndFuse } from "./route-and-fuse.js"
 
@@ -61,7 +61,7 @@ export const mergeProjects = (
   const merged = routeAndFuse(
     rankings,
     buildRoutingEvidence(query, rankings),
-    resolveRouterConfig(responses[0]!.dense.model),
+    PRODUCTION_ROUTER_CONFIG,
   )
     .map(({ chunkIndex, score }) => {
       const candidate = candidates[chunkIndex]!

@@ -304,9 +304,8 @@ channel rankings are reused for every fusion experiment:
 - the existing ablations plus sparse-only, sparse pairings, and sparse-inclusive RRF
 - a fixed five-channel `1/1/1/1/1` RRF baseline, equal-weight combinations and ablations
 - the historical RRF routing (`rrf`)
-- `production`, the fusion a product query with the selected Dense model uses, with the weights from
-  `resolveRouterConfig` and the default `pathWeights`. The "current Production router" of the guardrails below is a different
-  baseline: it always uses the general `PRODUCTION_COMPATIBILITY_CONFIG`
+- `production`, the fusion of a product query, with the weights from `PRODUCTION_ROUTER_CONFIG` and the default
+  `pathWeights`. The "current Production router" of the guardrails below uses the same weights
 - `grep`, the text search baseline described above
 - a coarse relative weight grid with 1,023 raw configurations followed by bounded 0.1-step refinement
 - exact Shapley contribution for holdout `Recall@20`
@@ -463,7 +462,7 @@ channels, fusion methods, evidence signals, model metadata, and embedder creatio
 holdout bookkeeping, gold resolution, and search diagnostics local because those are evaluation
 concerns rather than product query behavior.
 
-`src/lib/retrieval/fusion.ts` is the production fusion seam. DBSF is the compatibility default selected
+`src/lib/retrieval/fusion.ts` is the production fusion seam. DBSF is the production default selected
 from the current `search-priority` full evidence; RRF remains an explicit historical baseline. Relative
 Score and DBSF consume the same `ChannelRankings` interface and are evaluated without reimplementing
 encoders, persistence, or scoring. `src/lib/retrieval/evidence-router.ts` is likewise shared by production
@@ -561,8 +560,8 @@ are not included in routine profile runs.
 Do not infer statistical significance from one repository or from the 15-question smoke corpus.
 Expand the authored questions and preserve pinned revisions before making a product-wide claim.
 
-The evidence router is shared by production and benchmark. Production currently uses the fixed DBSF
-compatibility configuration; benchmark candidates remain experimental until grouped intent folds and
+The evidence router is shared by production and benchmark. Production currently uses DBSF with
+constant weights; benchmark candidates remain experimental until grouped intent folds and
 leave-one-repository-out show that their dynamic holdout quality improves or matches the current Production
 router and matching static baseline without unacceptable context-recall regressions. A reranker
 candidate objective is not evidence that a reranker itself is beneficial; evaluate reranker quality and
