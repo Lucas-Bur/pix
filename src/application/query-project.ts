@@ -235,9 +235,13 @@ const make = Effect.gen(function* () {
       )
 
       const lexicalRanks = rankBm25(queryText, bm25Index)
-      const [denseRanks, sparseRanks] = yield* Effect.all(
-        [store.searchDense(embedding), store.searchSparse(sparseQuery)],
-        { concurrency: 2 },
+      const [denseRanks, sparseRanks, fileStart] = yield* Effect.all(
+        [
+          store.searchDense(embedding),
+          store.searchSparse(sparseQuery),
+          store.searchFiles(embedding, PRODUCTION_ROUTER_CONFIG.candidateDepth),
+        ],
+        { concurrency: 3 },
       )
       const identityRanks = rankIdentity(queryText, identifierIndex)
       const camelcaseRanks = rankCamelCase(queryText, identifierIndex)
@@ -263,7 +267,7 @@ const make = Effect.gen(function* () {
             rankings,
             evidence,
             PRODUCTION_ROUTER_CONFIG,
-            { importNames: rankImportNames(queryText, importNames) },
+            { importNames: rankImportNames(queryText, importNames), fileStart },
             entryMap,
           )
         : []

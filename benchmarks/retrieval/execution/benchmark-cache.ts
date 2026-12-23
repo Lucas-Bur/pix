@@ -4,7 +4,7 @@ import type { Chunk } from "../../../src/domain/chunk.js"
 import { SPARSE_CONTRACT } from "../../../src/domain/sparse.js"
 import { contentHash } from "../../../src/lib/content-hash.js"
 
-const CACHE_ROOT = path.resolve("benchmarks/.cache/retrieval/v2")
+const CACHE_ROOT = path.resolve("benchmarks/.cache/retrieval/v3")
 
 /**
  * Database with the vectors of one prepared corpus. The name depends on everything that the vectors

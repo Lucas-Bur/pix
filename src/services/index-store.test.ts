@@ -63,6 +63,7 @@ const storeFixture = (
         (chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, { terms: [] }] as const,
       ),
       identifierIndex: { exact: {}, split: {} },
+      fileVectors: [],
       importNames: buildImportNameIndex([]),
       bm25Index: buildBm25Index(chunks.map((chunk, index) => ({ index, text: chunk.text }))),
       files: [],
@@ -314,6 +315,7 @@ it.effect("IndexStore.searchSparse executes exact IDF-weighted inner product in 
         ],
       ],
       identifierIndex: { exact: {}, split: {} },
+      fileVectors: [],
       importNames: buildImportNameIndex([]),
       bm25Index: { avgChunkLength: 0, chunkLengths: [], docFreqs: {}, chunkTfs: {} },
       files: [],
@@ -339,6 +341,7 @@ it.effect("IndexStore.persistIndex replaces sparse postings without stale terms"
       store.persistIndex({
         chunks: [[makeStoredChunk(), makeEmbedding(), { terms: [{ tokenId, weight: 1 }] }]],
         identifierIndex: { exact: {}, split: {} },
+        fileVectors: [],
         importNames: buildImportNameIndex([]),
         bm25Index: { avgChunkLength: 0, chunkLengths: [], docFreqs: {}, chunkTfs: {} },
         files: [],
@@ -490,6 +493,7 @@ it.effect("IndexStore.persistIndex rolls back when a chunk is invalid", () =>
           ],
         ],
         identifierIndex: { exact: {}, split: {} },
+        fileVectors: [],
         importNames: buildImportNameIndex([]),
         bm25Index: { avgChunkLength: 0, chunkLengths: [], docFreqs: {}, chunkTfs: {} },
         files: [],
@@ -502,4 +506,43 @@ it.effect("IndexStore.persistIndex rolls back when a chunk is invalid", () =>
     const data = yield* store.loadSearchData
     expect(data.entries.map(({ id }) => id)).toEqual(["committed"])
   }).pipe(Effect.provide(isLayer), Effect.scoped),
+)
+
+it.effect("IndexStore.searchFiles returns the closest files and forgets them on reset", () =>
+  Effect.gen(function* () {
+    const store = yield* IndexStore
+    const [near, far, opposite] = [
+      makeBasisEmbedding(1, 0.1),
+      makeBasisEmbedding(0.1, 1),
+      makeBasisEmbedding(-1, 0),
+    ]
+    const persist = store.persistIndex({
+      chunks: [[makeStoredChunk(makeChunk({ file: "near.ts" })), near, { terms: [] }]],
+      fileVectors: [
+        { file: "far.ts", contentHash: "1", vector: far.vector },
+        { file: "near.ts", contentHash: "2", vector: near.vector },
+        { file: "opposite.ts", contentHash: "3", vector: opposite.vector },
+      ],
+      identifierIndex: { exact: {}, split: {} },
+      importNames: buildImportNameIndex([]),
+      bm25Index: buildBm25Index([{ index: 0, text: "hello" }]),
+      files: [],
+      ...TEST_INDEX_CONTRACT,
+      sparseIdf: [],
+    })
+    const stats = yield* persist
+    expect((yield* store.getStatus).byteSize).toBe(stats.byteSize)
+    expect(stats.byteSize).toBe(4 * 320 * Float32Array.BYTES_PER_ELEMENT)
+
+    const query = makeBasisEmbedding(1, 0)
+    const found = yield* store.searchFiles(query, 10)
+    expect(found.map(({ file }) => file)).toEqual(["near.ts", "far.ts"])
+    expect(found[0]!.score).toBeCloseTo(1 / Math.hypot(1, 0.1))
+    expect(yield* store.searchFiles(query, 1)).toEqual([found[0]])
+
+    yield* store.reset
+    expect((yield* Effect.flip(store.searchFiles(query, 10)))._tag).toBe("NoIndexError")
+    yield* persist
+    expect(yield* store.searchFiles(query, 10)).toHaveLength(2)
+  }).pipe(Effect.provide(indexStoreLayer()), Effect.scoped),
 )

@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { expect, it } from "@effect/vitest"
 import { Effect, Exit, Layer, Option, Ref } from "effect"
 import { FileSystem } from "effect/FileSystem"
+import { SqlClient } from "effect/sql"
 
 import { makeFailingIndexStore } from "../../tests/test-utils/command.js"
 import {
@@ -131,7 +132,8 @@ it.effect("IndexProject.index performs no embedding or commit when all files are
 
     expect(first.processedFiles).toBe(2)
     expect(first.refresh).toBe("full")
-    expect(first.cacheMisses).toBe(1)
+    // One chunk text for both files, and one start for each file.
+    expect(first.cacheMisses).toBe(3)
     expect(second.reusedFiles).toBe(2)
     expect(second.refresh).toBe("none")
     expect(second.processedFiles).toBe(0)
@@ -167,8 +169,9 @@ it.effect("IndexProject.index keeps each channel within its own batch limit", ()
   ).pipe(Layer.provide(lazySparseEmbedder({ device: "cpu", fallbacks: [] })))
   return Effect.gen(function* () {
     const { cacheMisses } = yield* (yield* IndexProject).index()
-    expect(cacheMisses).toBe(5)
-    expect(sizes).toEqual({ dense: [2, 2, 1], sparse: [4, 1] })
+    // Dense embeds a chunk and the start of each file, Sparse only the chunks.
+    expect(cacheMisses).toBe(10)
+    expect(sizes).toEqual({ dense: [2, 2, 2, 2, 2], sparse: [4, 1] })
   }).pipe(
     Effect.provide(
       testLayer({
@@ -563,17 +566,17 @@ it.effect("IndexProject reuses embeddings of another project with the same conte
     }
 
     const first = yield* indexCopy(manyFiles)
-    expect(first.dense).toHaveLength(40)
+    expect(first.dense).toHaveLength(80)
     const copy = yield* indexCopy(manyFiles)
     expect(copy.dense).toEqual([])
     expect(copy.sparse).toEqual([])
     expect(copy.counted).toEqual([])
-    expect(copy.result.cacheHits).toBe(40)
+    expect(copy.result.cacheHits).toBe(80)
     expect(copy.entries).toEqual(first.entries)
 
     const changed = "export const changed = true\n"
     const edited = yield* indexCopy({ ...manyFiles, "src/file3.ts": changed })
-    expect(edited.dense).toHaveLength(1)
+    expect(edited.dense).toEqual([changed.trimEnd(), `src/file3.ts\n${changed.trimEnd()}`])
     expect(edited.sparse).toHaveLength(1)
   }).pipe(Effect.scoped),
 )
@@ -603,7 +606,7 @@ it.effect("IndexProject keeps the embeddings of an interrupted run", () =>
 
     const resumed = recordingEmbedders()
     yield* run(resumed)
-    expect(resumed.dense).toHaveLength(40 - interrupted.dense.length)
+    expect(resumed.dense).toHaveLength(80 - interrupted.dense.length)
   }).pipe(Effect.scoped),
 )
 
@@ -946,3 +949,67 @@ it.effect("a changed import moves the files it names, although they did not chan
     Effect.scoped,
   ),
 )
+
+it.effect("an index of an older content version is read again without new embeddings", () =>
+  Effect.gen(function* () {
+    const index = yield* IndexProject
+    const sql = yield* SqlClient.SqlClient
+    yield* index.index()
+    yield* sql`UPDATE index_meta SET content_version = 0`
+    expect(yield* index.index()).toMatchObject({
+      refresh: "full",
+      processedFiles: 2,
+      cacheMisses: 0,
+    })
+  }).pipe(
+    Effect.provide(
+      testLayer({ contents: fixtures, scannerLayer: ScannerLive, embeddingCache: null }),
+    ),
+    Effect.scoped,
+  ),
+)
+
+it.effect("the start of a file is embedded with its path and fits into the model", () => {
+  const { dense, sparse: _, counted: _counted, ...layers } = recordingEmbedders()
+  const embedderLayer = Layer.effect(
+    Embedder,
+    Effect.map(Embedder, (embedder) => ({
+      ...embedder,
+      // The chunker counts one token per text. A start of a file needs one per character.
+      countTokens: (text: string) =>
+        Effect.succeed(text.startsWith("src/dense.txt") ? text.length : 1),
+    })),
+  ).pipe(Layer.provide(layers.embedderLayer))
+  return Effect.gen(function* () {
+    const index = yield* IndexProject
+    const fs = yield* FileSystem
+    yield* index.index()
+    const starts = dense.filter((text) => text.startsWith("src/"))
+    expect(starts.map((text) => text.length)).toEqual([
+      Math.floor("src/dense.txt\n".length + 1500) >> 2,
+      "src/long.txt\n".length + 1500,
+      "src/short.txt\nshort text".length,
+    ])
+
+    dense.length = 0
+    yield* fs.writeFileString("src/short.txt", "other text")
+    yield* index.index()
+    expect(dense).toEqual(["other text", "src/short.txt\nother text"])
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfig(),
+          "src/dense.txt": "a".repeat(4000),
+          "src/empty.txt": "",
+          "src/long.txt": "b".repeat(4000),
+          "src/short.txt": "short text",
+        },
+        scannerLayer: ScannerLive,
+        ...layers,
+        embedderLayer,
+      }),
+    ),
+    Effect.scoped,
+  )
+})

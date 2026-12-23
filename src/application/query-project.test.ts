@@ -58,6 +58,7 @@ const indexFixture = (
   embeddings: Array<ReturnType<typeof makeEmbedding>>,
   sparseVectors: readonly SparseVector[] = chunks.map(() => ({ terms: [] })),
   sparseIdf: Parameters<IndexStore["Service"]["persistIndex"]>[0]["sparseIdf"] = [],
+  fileVectors: Parameters<IndexStore["Service"]["persistIndex"]>[0]["fileVectors"] = [],
 ) =>
   Effect.gen(function* () {
     const store = yield* IndexStore
@@ -66,6 +67,7 @@ const indexFixture = (
         (chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, sparseVectors[i]!] as const,
       ),
       identifierIndex: { exact: {}, split: {} },
+      fileVectors,
       importNames: buildImportNameIndex([]),
       bm25Index: buildBm25Index(chunks.map((chunk, index) => ({ index, text: chunk.text }))),
       files: [],
@@ -461,4 +463,30 @@ it.effect("QueryProject names the declaration of which a result is only a part",
       }),
     ),
   )
+})
+
+it.effect("QueryProject prefers the file whose start is closer to the query", () => {
+  const chunks = ["a.ts", "b.ts", "c.ts"].map((file, idx) =>
+    makeChunk({ id: file, idx, file, text: "same text" }),
+  )
+  const { vector: other } = makeEmbedding()
+  other.fill(0, 0, 160)
+  const embeddings = chunks.map(() => makeEmbedding())
+  return Effect.gen(function* () {
+    yield* indexFixture(chunks, embeddings, undefined, undefined, [
+      { file: "a.ts", contentHash: "a", vector: other },
+      { file: "c.ts", contentHash: "c", vector: makeEmbedding().vector },
+    ])
+    const search = (options: SearchOptions) =>
+      Effect.flatMap(QueryProject, ({ queryProject }) =>
+        queryProject("same text", { noContent: true, ...options }),
+      ).pipe(Effect.map(({ results }) => results))
+    const results = yield* search({})
+    expect(results.map(({ file }) => file)).toEqual(["c.ts", "a.ts", "b.ts"])
+    expect(results[0]!.channels.fileStart).toBeCloseTo(1)
+    expect(results[2]!.channels).not.toHaveProperty("fileStart")
+    expect(results.every(({ score }) => score > 0 && score <= 1)).toBe(true)
+    const filtered = yield* search({ ignorePaths: ["c.ts"] })
+    expect(filtered.map(({ file }) => file)).toEqual(["a.ts", "b.ts"])
+  }).pipe(Effect.provide(hybridLayer), Effect.scoped)
 })

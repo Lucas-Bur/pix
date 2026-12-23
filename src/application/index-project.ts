@@ -46,6 +46,7 @@ import {
   encodeSparse,
   sparseEmbeddingCacheKey,
 } from "../lib/embedding-cache.js"
+import { embedWithinLimit, fileStartText } from "../lib/file-start.js"
 import { formatDeviceWarnings } from "../lib/formatting/devices.js"
 import { formatDiagnostics } from "../lib/formatting/diagnostics.js"
 import { formatBytes } from "../lib/formatting/search-output.js"
@@ -105,10 +106,23 @@ const classifyFiles = (
   return { knownFiles, unknownFiles, largeFiles }
 }
 
+/** Text to embed, with its hash. */
+interface HashedText {
+  readonly contentHash: string
+  readonly text: string
+}
+
 /** Chunk of a new or changed file. */
 interface ChangedChunk {
   readonly stored: StoredChunk
   readonly text: string
+}
+
+/** Start of a file. An unchanged file has no text, because its vector is known. */
+interface FileStart {
+  readonly file: string
+  readonly contentHash: string
+  readonly text?: string
 }
 
 /** Chunk to store, either changed or taken over from the previous index. */
@@ -119,6 +133,8 @@ interface PreparedFiles {
   /** Names declared in changed files, with positions in `chunks`. */
   readonly identifiers: readonly Identifier[]
   readonly files: readonly FileManifestEntry[]
+  /** Starts of all files that have chunks. */
+  readonly fileStarts: readonly FileStart[]
   readonly reusedFiles: number
 }
 
@@ -154,6 +170,8 @@ interface PreparedFileResult {
   /** Names declared in a changed file, with positions in `chunks`. A reused file has none here. */
   readonly identifiers: readonly Identifier[]
   readonly manifest: FileManifestEntry | null
+  /** Missing for a file without chunks. */
+  readonly start?: FileStart | undefined
   readonly reused: boolean
 }
 
@@ -162,6 +180,7 @@ interface PrepareFileInput {
   readonly file: ScannedFile
   readonly previous: FileManifestEntry | undefined
   readonly previousEntries: readonly ChunkEntry[]
+  readonly previousStart: FileStart | undefined
   readonly extractor: typeof ContentExtractor.Service
   readonly identifierExtractor: typeof IdentifierExtractor.Service
   readonly chunkFile: ChunkFile
@@ -180,7 +199,9 @@ const retainedFile = (
   file: ScannedFile,
   previous: FileManifestEntry,
   entries: readonly ChunkEntry[],
+  start: FileStart | undefined,
 ): PreparedFileResult => ({
+  start,
   manifest: { ...previous, mtimeMs: file.mtimeMs, size: file.size },
   reused: true,
   identifiers: [],
@@ -189,6 +210,13 @@ const retainedFile = (
     return { stored, entry }
   }),
 })
+
+/** Start of a changed file, or `undefined` when it has no chunks. */
+const changedStart = (file: string, chunks: readonly DomainChunk[]): FileStart | undefined => {
+  if (chunks.length === 0) return undefined
+  const text = fileStartText(file, chunks)
+  return { file, contentHash: contentHash(text), text }
+}
 
 /** Line of the first match, or `undefined` when no pattern matches. */
 const findSecretLine = (text: string, patterns: readonly RegExp[]): number | undefined => {
@@ -203,6 +231,7 @@ const prepareFile = ({
   file,
   previous,
   previousEntries,
+  previousStart,
   extractor,
   identifierExtractor,
   chunkFile,
@@ -211,7 +240,7 @@ const prepareFile = ({
 }: PrepareFileInput): Effect.Effect<PreparedFileResult, AllProcessorErrors | AllEmbedderErrors> =>
   Effect.gen(function* () {
     if (previous && previous.mtimeMs === file.mtimeMs && previous.size === file.size) {
-      return retainedFile(file, previous, previousEntries)
+      return retainedFile(file, previous, previousEntries, previousStart)
     }
     const result = yield* extractor.extract(file.path).pipe(
       Effect.map((text) => Option.some(text)),
@@ -252,7 +281,8 @@ const prepareFile = ({
       // The manifest keeps the file known, so later runs do not read it again until it changes.
       return { manifest, reused: false, chunks: [], identifiers: [] }
     }
-    if (previous?.contentHash === fileHash) return retainedFile(file, previous, previousEntries)
+    if (previous?.contentHash === fileHash)
+      return retainedFile(file, previous, previousEntries, previousStart)
     yield* Ref.update(diagnostics, forgetFile)
     const chunks = yield* chunkFile(result.value, file.path, fileHash)
     return {
@@ -261,6 +291,7 @@ const prepareFile = ({
         module: yield* identifierExtractor.extractModule(file.path, result.value),
       },
       reused: false,
+      start: changedStart(file.path, chunks),
       identifiers: yield* identifierExtractor.extractIdentifiers(file.path, result.value, chunks),
       chunks: chunks.map((chunk) => ({ stored: storedChunk(chunk), text: chunk.text })),
     }
@@ -464,14 +495,20 @@ const make = Effect.gen(function* () {
   const scanAndChunkFiles = (ctx: IndexContext): Effect.Effect<PreparedFiles, IndexError> =>
     Effect.gen(function* () {
       if (ctx.knownFiles.length === 0)
-        return { chunks: [], identifiers: [], files: [], reusedFiles: 0 }
+        return { chunks: [], identifiers: [], files: [], fileStarts: [], reusedFiles: 0 }
 
       yield* d.updateInteractive(`Checking and chunking ${ctx.knownFiles.length} files...`)
       const reusable =
         ctx.contractMatches && Option.isSome(ctx.snapshot)
           ? ctx.snapshot.value
-          : { files: [], entries: [] }
+          : { files: [], entries: [], fileVectors: [] }
       const previousFiles = new Map(reusable.files.map((file) => [file.file, file]))
+      const previousStarts = new Map(
+        reusable.fileVectors.map(({ file, contentHash: hash }) => [
+          file,
+          { file, contentHash: hash },
+        ]),
+      )
       const previousEntries = new Map<string, ChunkEntry[]>()
       for (const entry of reusable.entries) {
         const known = previousEntries.get(entry.file)
@@ -487,6 +524,7 @@ const make = Effect.gen(function* () {
             file,
             previous: previousFiles.get(file.path),
             previousEntries: previousEntries.get(file.path) ?? [],
+            previousStart: previousStarts.get(file.path),
             extractor,
             identifierExtractor,
             chunkFile,
@@ -503,19 +541,20 @@ const make = Effect.gen(function* () {
         chunks: prepared.flatMap(({ chunks }) => chunks),
         identifiers: joinFileIdentifiers(prepared),
         files: prepared.flatMap(({ manifest }) => manifest ?? []),
+        fileStarts: prepared.flatMap(({ start }) => start ?? []),
         reusedFiles: prepared.filter(({ reused }) => reused).length,
       }
     })
 
-  /** Find out which changed chunks need inference. Vectors of the shared cache become known. */
+  /** Find out which texts need inference. Vectors of the shared cache become known. */
   const findMissing = <V>(
     { keyOf, decode, known }: VectorChannel<V>,
-    changed: readonly ChangedChunk[],
+    texts: readonly HashedText[],
   ): Effect.Effect<ReadonlyMap<string, string>> =>
     Effect.gen(function* () {
       const missing = new Map<string, string>()
-      for (const { stored, text } of changed) {
-        const key = keyOf(stored.contentHash)
+      for (const { contentHash: hash, text } of texts) {
+        const key = keyOf(hash)
         if (!known.has(key)) missing.set(key, text)
       }
       for (const [key, bytes] of yield* embeddingCache.load([...missing.keys()])) {
@@ -554,7 +593,7 @@ const make = Effect.gen(function* () {
   /** Compute all missing vectors, then replace the index in one short transaction. */
   const embedAndPersistChunks = (
     ctx: IndexContext,
-    { chunks, files }: PreparedFiles,
+    { chunks, files, fileStarts }: PreparedFiles,
     identifierIndex: IdentifierIndexMaps,
     retainedIndexes: ReadonlyMap<number, number>,
     diagnostics: readonly IndexDiagnostic[],
@@ -566,7 +605,7 @@ const make = Effect.gen(function* () {
         label: "Dense",
         batchSize: ctx.eff.batchSize,
         keyOf: (hash) => embeddingCacheKey(hash, model, dims),
-        embed: embedder.batch,
+        embed: (texts) => embedWithinLimit(embedder, texts),
         encode: ({ vector }) => encodeDense(vector),
         decode: (bytes) => {
           const vector = decodeDense(bytes, dims)
@@ -584,7 +623,13 @@ const make = Effect.gen(function* () {
         known: new Map(),
       }
       if (Option.isSome(ctx.snapshot)) {
-        const { entries, meta } = ctx.snapshot.value
+        const { entries, fileVectors, meta } = ctx.snapshot.value
+        for (const { contentHash: hash, vector } of fileVectors) {
+          dense.known.set(embeddingCacheKey(hash, meta.model, meta.dims), {
+            vector,
+            dims: meta.dims,
+          })
+        }
         for (const { contentHash: hash, vector, sparseVector } of entries) {
           dense.known.set(embeddingCacheKey(hash, meta.model, meta.dims), {
             vector,
@@ -593,8 +638,15 @@ const make = Effect.gen(function* () {
           if (ctx.sparseContractMatches) sparse.known.set(sparse.keyOf(hash), sparseVector)
         }
       }
-      const changed = chunks.filter((chunk) => "text" in chunk)
-      const missingDense = yield* findMissing(dense, changed)
+      const changed = chunks.flatMap((chunk): readonly HashedText[] =>
+        "text" in chunk ? [{ contentHash: chunk.stored.contentHash, text: chunk.text }] : [],
+      )
+      const changedStarts = fileStarts.flatMap(
+        ({ contentHash: hash, text }): readonly HashedText[] =>
+          text === undefined ? [] : [{ contentHash: hash, text }],
+      )
+      const denseTexts = [...changed, ...changedStarts]
+      const missingDense = yield* findMissing(dense, denseTexts)
       const missingSparse = yield* findMissing(sparse, changed)
       const bm25Index = rebuildBm25Index(
         Option.match(ctx.snapshot, { onNone: () => null, onSome: (value) => value.bm25Index }),
@@ -635,6 +687,11 @@ const make = Effect.gen(function* () {
                 sparse.known.get(sparse.keyOf(hash))!,
               ]
             }),
+            fileVectors: fileStarts.map(({ file, contentHash: hash }) => ({
+              file,
+              contentHash: hash,
+              vector: dense.known.get(dense.keyOf(hash))!.vector,
+            })),
             identifierIndex,
             bm25Index,
             importNames: buildImportNameIndex(files),
@@ -646,7 +703,7 @@ const make = Effect.gen(function* () {
           return {
             stats,
             devices,
-            cacheHits: changed.length - missingDense.size,
+            cacheHits: denseTexts.length - missingDense.size,
             cacheMisses: missingDense.size,
             denseBatchMs,
             sparseBatchMs,

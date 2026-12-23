@@ -111,7 +111,7 @@ test("path weights apply once to the scores of the merged results", () => {
   expect(weighted[1]).not.toHaveProperty("pathWeight")
 })
 
-test("the names under which files are imported count in the merged ranking", () => {
+test("signals for whole files count in the merged ranking", () => {
   const merge = (channels: Partial<Result["channels"]>) =>
     locations([
       response("/a", [result("a.ts", 0.9, 0.8), result("b.ts", 0.8, 0.79)]),
@@ -122,4 +122,5 @@ test("the names under which files are imported count in the merged ranking", () 
     ])[0]
   expect(merge({})).toEqual([1, "/a", "a.ts"])
   expect(merge({ importNames: 4 })).toEqual([1, "/b", "c.ts"])
+  expect(merge({ fileStart: 0.8 })).toEqual([1, "/b", "c.ts"])
 })

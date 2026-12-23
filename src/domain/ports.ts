@@ -315,6 +315,14 @@ export interface ChunkMetadata {
   readonly contentHash: string
 }
 
+/** Dense vector of the path and the start of a file. */
+export interface FileVector {
+  readonly file: string
+  /** Hash of the embedded text. */
+  readonly contentHash: string
+  readonly vector: Float32Array
+}
+
 /** Chunk metadata plus its vector, loaded only for incremental index planning. */
 export interface ChunkEntry extends ChunkMetadata {
   readonly vector: Float32Array
@@ -389,6 +397,8 @@ export type SearchResponse = Pick<ProjectQueryResponse, "dense" | "results" | "v
 export interface PersistIndexInput extends IndexContract {
   /** Chunks with their vectors, in the order that BM25 and identifier indexes refer to. */
   readonly chunks: readonly (readonly [StoredChunk, Embedding, SparseVector])[]
+  /** One vector for every file that has chunks. */
+  readonly fileVectors: readonly FileVector[]
   /** Identifier index for the five-channel hybrid retrieval. */
   readonly identifierIndex: IdentifierIndexMaps
   /** Complete BM25 index for retained and newly processed chunks. */
@@ -416,6 +426,7 @@ export interface IndexManifest {
 export interface IndexSnapshot extends SearchData, IndexManifest {
   readonly files: readonly FileManifestEntry[]
   readonly entries: readonly ChunkEntry[]
+  readonly fileVectors: readonly FileVector[]
   readonly sparseIdf: readonly SparseTerm[]
 }
 
@@ -474,6 +485,11 @@ export class IndexStore extends Context.Service<
     readonly searchDense: (
       embedding: Embedding,
     ) => Effect.Effect<readonly RankedChunk[], StoreError | NoIndexError | VectorDecodeError>
+    /** Find the files whose vectors are closest to the query, best first. */
+    readonly searchFiles: (
+      embedding: Embedding,
+      limit: number,
+    ) => Effect.Effect<readonly RankedFile[], StoreError | NoIndexError | VectorDecodeError>
     /** Rank active chunks by exact sparse inner product over indexed token postings. */
     readonly searchSparse: (
       query: SparseQuery,

@@ -166,6 +166,7 @@ const buildSubSampleSamples = (
             importNames: context.corpus.importNames,
           },
           chunkVectors,
+          [],
           sparseVectors,
           context.model,
           context.dims,

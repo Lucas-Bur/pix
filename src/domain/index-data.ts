@@ -41,8 +41,9 @@ export type FileObservation = Omit<FileManifestEntry, "module">
  * - 3: Identifiers come from the whole file instead of single chunks.
  * - 4: Markdown is split at its headings.
  * - 5: Files are found by the names under which others import them.
+ * - 6: Files have a vector of their own.
  */
-export const INDEX_CONTENT_VERSION = 5
+export const INDEX_CONTENT_VERSION = 6
 
 /** Runtime schema for index metadata persisted in `.pix/index.db`. */
 const IndexMetaSchema = Schema.Struct({
