@@ -73,8 +73,7 @@ builds via `vp pack`), publishes to npm.
 
 ### PR review
 
-CodeRabbit installed via GitHub Marketplace for automated PR review. Config via
-`.coderabbit.yaml`.
+Removed on 2026-12-23: CodeRabbit no longer reviews repositories with fewer than 10 stars automatically.
 
 ### Branch protection
 
@@ -110,7 +109,6 @@ README displays: CI status, coverage (via Codecov), fallow metrics (static), npm
 
 - **Positive**: Every PR is quality-checked automatically; no broken code reaches `main`
 - **Positive**: Changelog and version numbers stay current without manual effort
-- **Positive**: CodeRabbit provides AI review on every PR at no cost
 - **Negative**: Requires `NPM_TOKEN` secret for publish workflow
 - **Negative**: Requires Codecov token (unless using tokenless upload for public repos)
 - **Negative**: Conventional commit discipline required for correct semver bumps
