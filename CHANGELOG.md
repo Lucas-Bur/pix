@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.4.1...pix-v1.5.0) (2026-12-24)
+
+### Features
+
+- The weights of the rankings now depend on the query. BM25 and Sparse count more when the index knows the words of the query, for example. In four repositories that were not used to find the values, 77.7 instead of 74.1 % of the needed files were among the first five results. Queries that use a word common in many files can get worse. The index stays as it is. [#277](https://github.com/Lucas-Bur/pix/pull/277)
+
 ## [1.4.1](https://github.com/Lucas-Bur/pix/compare/pix-v1.4.0...pix-v1.4.1) (2026-12-23)
 
 ### Bug fixes
