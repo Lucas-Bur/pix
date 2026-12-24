@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest"
 import { Effect, Option, Ref } from "effect"
 
-import { runCommand } from "../../tests/test-utils/command.js"
+import { expectJsonEntry, runCommand } from "../../tests/test-utils/command.js"
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
@@ -17,6 +17,8 @@ const openMenu = configureProject({
   reranker: Option.none(),
   rerankerUrl: Option.none(),
   candidates: Option.none(),
+  lowerTests: Option.none(),
+  testPaths: Option.none(),
 })
 
 it.effect("settings save the selected llama.cpp model preset and optional reranker", () =>
@@ -52,11 +54,12 @@ it.effect("settings menu offers model and reranker choices using the current def
     const entries = yield* Ref.get(ref)
     expect(
       entries.filter((entry) => entry._tag === "select").map((entry) => entry.message),
-    ).toEqual(["Dense model preset", "Optional reranker after hybrid fusion"])
+    ).toEqual(["Dense model preset", "Optional reranker after hybrid fusion", "Rank of test files"])
     const store = yield* ConfigStore
     const saved = yield* store.readConfig
     expect(saved.embedder.model).toBe("f2llm-v2-80m")
     expect(saved.reranker).toBeUndefined()
+    expect(saved.testFiles).toEqual({ lower: false, paths: [] })
   }).pipe(
     Effect.provide(
       testLayer({ contents: { ".pix/config.json": makeConfigJson() }, displayLayer: layer }),
@@ -106,3 +109,34 @@ it.effect("switching the reranker off and on keeps its server and shortlist size
     expect(yield* store.readConfig).toEqual(configured)
   }).pipe(Effect.provide(testLayer({ contents: { ".pix/config.json": makeConfigJson() } }))),
 )
+
+it.effect("test files rank lower when switched on, with patterns of the project", () => {
+  const { ref, layer } = silentDisplay()
+  return Effect.gen(function* () {
+    const store = yield* ConfigStore
+    const testFiles = Effect.map(store.readConfig, (config) => config.testFiles)
+    const before = yield* store.readConfig
+
+    yield* setup(["config", "--lower-tests", "on"])
+    expect(yield* store.readConfig).toEqual({ ...before, testFiles: { lower: true, paths: [] } })
+    yield* setup(["config", "--lower-tests", "off"])
+    expect(yield* store.readConfig).toEqual(before)
+
+    const paths = ["*.servertest.ts", "fixtures/"]
+    yield* setup(["config", "--test-path", paths[0]!, "--test-path", paths[1]!])
+    expect(yield* testFiles).toEqual({ lower: true, paths })
+    yield* openMenu
+    yield* setup(["config", "--reranker", "off"])
+    expect(yield* testFiles).toEqual({ lower: true, paths })
+    yield* expectJsonEntry(ref, (data) => expect(data).toMatchObject({ lowerTests: "on" }))
+
+    yield* setup(["config", "--lower-tests", "off"])
+    expect(yield* testFiles).toEqual({ lower: false, paths })
+    yield* setup(["config", "--lower-tests", "off", "--test-path", "qa/"])
+    expect(yield* testFiles).toEqual({ lower: false, paths: ["qa/"] })
+  }).pipe(
+    Effect.provide(
+      testLayer({ contents: { ".pix/config.json": makeConfigJson() }, displayLayer: layer }),
+    ),
+  )
+})

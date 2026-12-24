@@ -30,5 +30,13 @@ export const makeConfigCommand = <const Subcommands extends readonly any[]>(
         description: "Select a local embedding model",
       },
       { command: "pix config --reranker on", description: "Switch the reranker on" },
+      {
+        command: "pix config --lower-tests on",
+        description: "Rank test files a little lower than other files",
+      },
+      {
+        command: 'pix config --test-path "*.servertest.ts" --test-path fixtures/',
+        description: "Do the same and add test files with names of your own",
+      },
     ]),
   )

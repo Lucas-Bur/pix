@@ -80,7 +80,7 @@ names, then read the returned line ranges. Use text search for known identifiers
 | `pix query "<text>"`          | Search, after refreshing the index                           |
 | `pix index`                   | Refresh the index without searching                          |
 | `pix status`                  | Show index statistics and the devices in use                 |
-| `pix config`                  | Choose the embedding model and the optional reranker         |
+| `pix config`                  | Choose the model, the reranker, and the rank of test files   |
 | `pix parser`                  | Choose which language parsers are installed                  |
 | `pix alias add\|list\|remove` | Save query options under a name                              |
 | `pix project list\|name`      | List indexed projects, or name the current one               |

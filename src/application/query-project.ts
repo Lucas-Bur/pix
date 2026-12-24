@@ -1,6 +1,11 @@
 import { Array, Context, Effect, Layer, Option } from "effect"
 
-import { activeReranker, denseModelIdentity, type Config } from "../domain/config.js"
+import {
+  activePathWeights,
+  activeReranker,
+  denseModelIdentity,
+  type Config,
+} from "../domain/config.js"
 import {
   ModelMismatchError,
   NoIndexError,
@@ -289,7 +294,7 @@ const make = Effect.gen(function* () {
       if (data.entries.length === 0) return { dense, results: [], validationErrors }
 
       const { weights, results } = yield* rankChunks(queryText, data)
-      const weighted = applyPathWeights(filterResults(results, options), config.pathWeights)
+      const weighted = applyPathWeights(filterResults(results, options), activePathWeights(config))
       const settings = activeReranker(config)
       const ranked = settings ? yield* rerank(settings, queryText, weighted) : weighted
 

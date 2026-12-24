@@ -20,40 +20,36 @@ With `--json`, `root` names the project that the paths belong to, and `otherRang
 
 ### Path weights
 
-Test files repeat the words of the code they test and can rank above it. `pathWeights` in `.pix/config.json` lowers the score of files by path, and every file stays in the results. The list is empty by default. This entry covers common test folders and file names of TypeScript, JavaScript, Python, Rust, Java, and Kotlin:
+Test files repeat the words of the code they test and can rank above it. This command ranks them a little lower:
+
+```bash
+pix config --lower-tests on
+```
+
+It covers common test folders and file names of the languages with a [parser](#parsers), and of C#, PHP, Ruby, Swift, and others. `pix config` asks for it as well, and `--lower-tests off` undoes it. It is off by default, because it also lowers answers that are in tests.
+
+If your tests have other names, add patterns for this project. This also switches the lower rank on, and it replaces the patterns saved before:
+
+```bash
+pix config --test-path "*.servertest.ts" --test-path fixtures/
+```
+
+`--lower-tests off` keeps these patterns for the next time. `pix config show` lists them.
+
+The settings are in `testFiles` in `.pix/config.json`. Test files get the weight 0.9, which is multiplied with their score. For other paths and weights, use `pathWeights` in the same file. Every file stays in the results:
 
 ```json
 {
-  "pathWeights": [
-    {
-      "paths": [
-        "test/",
-        "tests/",
-        "__tests__/",
-        "**/src/*Test/",
-        "*.test.*",
-        "*.spec.[jt]s",
-        "*.spec.[jt]sx",
-        "*.spec.[cm][jt]s",
-        "test_*.py",
-        "*_test.*",
-        "conftest.py",
-        "tests.rs",
-        "*Test.*",
-        "*Tests.*",
-        "*[a-z0-9]IT.*"
-      ],
-      "weight": 0.9
-    }
-  ]
+  "pathWeights": [{ "paths": ["docs/archive/", "*.generated.*"], "weight": 0.8 }]
 }
 ```
 
-With 0.9, the file with the answer came first for 58 instead of 51 out of 75 questions about production code, and for 8 instead of 9 out of 17 questions about tests. With 0.95 it was 55 out of 75, and still 9 out of 17. A weight of 0.8 pushed answers in tests out of the first five files ([measurement](../benchmarks/BASELINE.md#path-weights-for-test-files-205)).
+With `--lower-tests on`, the right file came first for 280 instead of 269 out of 431 queries about production code, and for 12 instead of 13 out of 21 about tests ([measurement](../benchmarks/BASELINE.md#path-weights-with-the-current-ranking)).
 
 - `paths` takes the same patterns as `--ignore-path`, but upper and lower case differ, so `*Test.*` does not match `latest.ts`.
 - `weight` is above 0 and at most 1. To leave files out, use `--ignore-path`.
 - If several entries match a file, the last one decides. A later entry with the weight 1 exempts files, for example `src/test/resources/`. A file without a match has the weight 1.
+- `pathWeights` is applied after `testFiles`, so its entries can exempt test files or give them another weight.
 - Changes apply to the next query, without a new index.
 
 An enabled reranker orders its candidates by its own score. The weights only decide which files become candidates. When several projects are searched, each one uses its own weights.

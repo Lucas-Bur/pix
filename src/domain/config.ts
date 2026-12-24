@@ -88,6 +88,59 @@ const PathWeightSchema = Schema.Struct({
   weight: Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(1)),
 })
 
+const TestFilesSchema = Schema.Struct({
+  /** Whether test files rank a little lower than other files. */
+  lower: Schema.Boolean,
+  /** Patterns of the project in addition to `TEST_PATHS`, with the rules of `pathWeights`. */
+  paths: Schema.Array(Schema.String),
+})
+
+/** Common test folders and file names. A new pattern must not match production code. */
+const TEST_PATHS: readonly string[] = [
+  "test/",
+  "tests/",
+  "__tests__/",
+  "__mocks__/",
+  "__snapshots__/",
+  "e2e/",
+  "cypress/",
+  "testdata/",
+  "**/src/*Test/",
+  "*.Test/",
+  "*Tests/",
+  "*.test.*",
+  "*.test-d.ts",
+  "*.spec.[jt]s",
+  "*.spec.[jt]sx",
+  "*.spec.[cm][jt]s",
+  "*.cy.[jt]s",
+  "*.cy.[jt]sx",
+  "*.e2e.[jt]s",
+  "*.e2e-spec.[jt]s",
+  "test_*.py",
+  "test_*.[ch]",
+  "test_*.cc",
+  "test_*.cpp",
+  "*_test.*",
+  "*_unittest.*",
+  // The folder alone can hold specifications.
+  "*_spec.rb",
+  "*_spec.lua",
+  "**/spec/**/*.rb",
+  "conftest.py",
+  "test.rs",
+  "tests.rs",
+  "tests.py",
+  "*Test.*",
+  "*Tests.*",
+  "*Spec.groovy",
+  "*Spec.scala",
+  "*[a-z0-9]IT.*",
+]
+
+/** Factor for test files, measured in benchmarks/BASELINE.md. */
+const TEST_FILE_WEIGHT = 0.9
+
 /**
  * Runtime schema for persisted project configuration. Defines the structure and validation rules
  * for `.pix/config.json`.
@@ -110,6 +163,7 @@ export const ConfigSchema = Schema.Struct({
   vectorSearch: VectorSearchConfigSchema,
   /** Rank some files lower at query time. The last matching entry decides, no match means 1. */
   pathWeights: Schema.Array(PathWeightSchema),
+  testFiles: TestFilesSchema,
 })
 
 /** Domain config type inferred from ConfigSchema. */
@@ -180,10 +234,20 @@ export const DEFAULT_CONFIG: Config = {
     mode: "exact",
     turboQuantThreshold: 50_000,
   },
+  pathWeights: [],
   // Lowering test files moved answers in production code up, but also answers in tests down, see
   // benchmarks/BASELINE.md.
-  pathWeights: [],
+  testFiles: { lower: false, paths: [] },
 }
+
+/** All path weights of a query. The entries of the user come last, because the last match decides. */
+export const activePathWeights = ({
+  testFiles,
+  pathWeights,
+}: Pick<Config, "testFiles" | "pathWeights">): Config["pathWeights"] =>
+  testFiles.lower
+    ? [{ paths: [...TEST_PATHS, ...testFiles.paths], weight: TEST_FILE_WEIGHT }, ...pathWeights]
+    : pathWeights
 
 /** Settings of the reranker when it is switched on. */
 export const activeReranker = ({ reranker }: Pick<Config, "reranker">): Config["reranker"] =>
