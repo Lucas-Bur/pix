@@ -111,8 +111,8 @@ export const ZERO_CHANNEL_COEFFICIENTS: ChannelCoefficients = {
 }
 
 /**
- * Weights that every query uses. They were fitted for all Dense models of the menu at once. The
- * evidence signals have no influence. See ADR-0032.
+ * Base weights that every query starts from, see ADR-0032. `SIGNAL_COEFFICIENTS` adjusts them per
+ * query. The influences below belong to the router search of the benchmark and are zero here.
  */
 export const PRODUCTION_ROUTER_CONFIG: EvidenceRouterConfig = decodeEvidenceRouterConfig({
   fusion: "dbsf",
@@ -133,17 +133,143 @@ export const FILE_SIGNAL_NAMES = ["importNames", "fileStart"] as const
 /** Name of one signal that ranks whole files. */
 export type FileSignalName = (typeof FILE_SIGNAL_NAMES)[number]
 
+/** One ranked list of files for every file signal. */
+export type FileRankings = Readonly<Record<FileSignalName, readonly RankedFile[]>>
+
+/** Signals that describe the whole query, each from 0 to 1. */
+export const QUERY_SIGNAL_NAMES = [
+  "identifierLikelihood",
+  "queryLength",
+  "denseConfidence",
+  "bm25Coverage",
+  "camelcaseCoverage",
+  "identityCoverage",
+  "bm25DenseAgreement",
+  "denseSparseAgreement",
+] as const
+
+/** Signals that describe the ranking of the channel whose weight is adjusted, each from 0 to 1. */
+export const OWN_SIGNAL_NAMES = ["ownSeparation", "ownAgreement", "ownGeometry"] as const
+
+type QueryCoefficients = Readonly<Record<(typeof QUERY_SIGNAL_NAMES)[number], number>>
+type OwnCoefficients = Readonly<Record<(typeof OWN_SIGNAL_NAMES)[number], number>>
+
+/** One value for every channel and file signal. */
+export type RankingWeights = Readonly<Record<ChannelName | FileSignalName, number>>
+
 /**
- * Weights of the signals that rank whole files, on the scale of the channel weights above. Each
- * chunk of a file gets the weighted value of the file on top of its own. See ADR-0033.
+ * Weights before the signals of a query adjust them. The weight of a file signal is on the scale of
+ * the channel weights. Each chunk of a file gets the weighted value of the file on top of its own,
+ * see ADR-0033.
  *
  * - `importNames`: BM25 over the names under which other files import this one.
  * - `fileStart`: cosine similarity of the query and the path with the start of the file.
  */
-export const FILE_SIGNAL_WEIGHTS: Readonly<Record<FileSignalName, number>> = {
+export const BASE_WEIGHTS: RankingWeights = {
+  ...PRODUCTION_ROUTER_CONFIG.baseWeights,
   importNames: 0.2,
   fileStart: 0.2,
 }
 
-/** One ranked list of files for every file signal. */
-export type FileRankings = Readonly<Record<FileSignalName, readonly RankedFile[]>>
+/**
+ * How the signals of a query change each weight: the weight is multiplied by `exp(constant +
+ * sum(coefficient * signal))`. Fitted by gradient descent on 16 repositories and checked on others,
+ * see ADR-0034. Do not edit single values, because they only fit together.
+ */
+export const SIGNAL_COEFFICIENTS: Readonly<
+  Record<ChannelName, { readonly constant: number } & QueryCoefficients & OwnCoefficients> &
+    Record<FileSignalName, { readonly constant: number } & QueryCoefficients>
+> = {
+  identity: {
+    constant: -0.13,
+    identifierLikelihood: 0.15,
+    queryLength: -0.19,
+    denseConfidence: -0.13,
+    bm25Coverage: -0.21,
+    camelcaseCoverage: -0.09,
+    identityCoverage: -0.55,
+    bm25DenseAgreement: 0.16,
+    denseSparseAgreement: 0.13,
+    ownSeparation: 0.27,
+    ownAgreement: 0.16,
+    ownGeometry: 0.27,
+  },
+  camelcase: {
+    constant: -0.46,
+    identifierLikelihood: 0.33,
+    queryLength: -0.37,
+    denseConfidence: -0.11,
+    bm25Coverage: -0.27,
+    camelcaseCoverage: 0.08,
+    identityCoverage: 0.31,
+    bm25DenseAgreement: 0.07,
+    denseSparseAgreement: 0.12,
+    ownSeparation: 0.1,
+    ownAgreement: 0.29,
+    ownGeometry: 0.11,
+  },
+  bm25: {
+    constant: -0.18,
+    identifierLikelihood: -0.13,
+    queryLength: 0.13,
+    denseConfidence: 0,
+    bm25Coverage: 1.06,
+    camelcaseCoverage: -0.24,
+    identityCoverage: -0.49,
+    bm25DenseAgreement: 0.1,
+    denseSparseAgreement: 0.13,
+    ownSeparation: 0.32,
+    ownAgreement: -0.16,
+    ownGeometry: 0.22,
+  },
+  dense: {
+    constant: -0.3,
+    identifierLikelihood: -0.18,
+    queryLength: 0.19,
+    denseConfidence: -0.05,
+    bm25Coverage: -0.6,
+    camelcaseCoverage: 0.19,
+    identityCoverage: 0.35,
+    bm25DenseAgreement: 0.15,
+    denseSparseAgreement: -0.09,
+    ownSeparation: 0.31,
+    ownAgreement: 0.22,
+    ownGeometry: 0.12,
+  },
+  sparse: {
+    constant: 0,
+    identifierLikelihood: 0.11,
+    queryLength: -0.03,
+    denseConfidence: 0.07,
+    bm25Coverage: 0.43,
+    camelcaseCoverage: -0.15,
+    identityCoverage: 0.18,
+    bm25DenseAgreement: 0.05,
+    denseSparseAgreement: 0.06,
+    ownSeparation: -0.13,
+    ownAgreement: -0.14,
+    ownGeometry: -0.04,
+  },
+  importNames: {
+    constant: -0.24,
+    identifierLikelihood: 0.07,
+    queryLength: 0.02,
+    denseConfidence: 0.07,
+    bm25Coverage: 0.1,
+    camelcaseCoverage: 0.07,
+    identityCoverage: 0.04,
+    bm25DenseAgreement: -0.01,
+    denseSparseAgreement: 0.03,
+  },
+  fileStart: {
+    constant: 0.42,
+    identifierLikelihood: -0.35,
+    queryLength: 0.24,
+    denseConfidence: 0.12,
+    bm25Coverage: 0.01,
+    camelcaseCoverage: 0.18,
+    identityCoverage: -0.1,
+    bm25DenseAgreement: -0.52,
+    denseSparseAgreement: -0.37,
+  },
+}

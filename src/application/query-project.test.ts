@@ -126,6 +126,37 @@ it.effect(
   },
 )
 
+it.effect("QueryProject trusts BM25 more when the index knows the words of the query", () => {
+  const word = makeChunk({ file: "word.ts", text: "parse parse parse" })
+  const meaning = makeChunk({
+    id: "b2",
+    idx: 1,
+    file: "meaning.ts",
+    text: "parse other words here",
+  })
+  const opposite = {
+    ...makeEmbedding(),
+    vector: makeEmbedding().vector.map((x, i) => (i ? x : -x)),
+  }
+  return Effect.gen(function* () {
+    yield* indexFixture([word, meaning], [opposite, makeEmbedding()])
+    const { results } = yield* (yield* QueryProject).queryProject("parse", { noContent: true })
+    // BM25 prefers the first file, Dense the second one, which wins with the base weights.
+    expect(results.map(({ file }) => file)).toEqual([word.file, meaning.file])
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfigJson(),
+          [word.file]: word.text,
+          [meaning.file]: meaning.text,
+        },
+        embedderLayer: nonZeroEmbedder,
+      }),
+    ),
+  )
+})
+
 const LOWER_TESTS = [{ paths: ["*.test.ts"], weight: 0.9 }]
 
 it.effect("QueryProject picks the reranker shortlist after path weights", () => {

@@ -10,6 +10,7 @@ import {
 } from "../../../src/domain/retrieval.js"
 import {
   buildRoutingEvidence,
+  productionWeights,
   routeWithEvidence,
   type QueryTermCoverage,
   type RoutingEvidence,
@@ -285,7 +286,7 @@ const summarizeEvidenceRouter = (
     ({ sample }) => profile.queryFormWeights[sample.queryKind],
   )
 
-/** Evaluate the current production router without fitting any benchmark weights. */
+/** Evaluate the weights of a product query, without the signals for whole files. */
 const summarizeProductionRouter = (
   samples: readonly WeightSearchSample[],
   profile: OptimizationProfile = SEARCH_PRIORITY_PROFILE,
@@ -295,10 +296,7 @@ const summarizeProductionRouter = (
     (sample) =>
       fuseWithWeights(
         sample,
-        routeWithEvidence(
-          buildRoutingEvidence(sample.query, sample.rankings, sample.termCoverage),
-          PRODUCTION_ROUTER_CONFIG,
-        ),
+        productionWeights(buildRoutingEvidence(sample.query, sample.rankings, sample.termCoverage)),
         PRODUCTION_ROUTER_CONFIG.fusion,
       ),
     (sample) => sample.targets,

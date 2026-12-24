@@ -37,13 +37,14 @@ import { rankCamelCase } from "../lib/retrieval/camelcase.js"
 import {
   buildQueryTermCoverage,
   buildRoutingEvidence,
+  productionWeights,
   type RoutingEvidence,
 } from "../lib/retrieval/evidence-router.js"
+import { fuseWithFiles } from "../lib/retrieval/fuse-with-files.js"
 import { groupByFile } from "../lib/retrieval/group-by-file.js"
 import { rankIdentity } from "../lib/retrieval/identity.js"
 import { rankImportNames } from "../lib/retrieval/import-names.js"
 import { applyPathWeights } from "../lib/retrieval/path-weights.js"
-import { routeAndFuse } from "../lib/retrieval/route-and-fuse.js"
 
 interface RankedResult extends Omit<ProjectSearchResult, "rank" | "pathWeight"> {
   readonly startOffset: number
@@ -86,7 +87,7 @@ const fuseResults = (
     }
   }
   const results: RankedResult[] = []
-  const fused = routeAndFuse(rankings, evidence, config, {
+  const fused = fuseWithFiles(rankings, productionWeights(evidence), config, {
     rankings: fileRankings,
     fileOf: (chunkIndex) => entryMap.get(chunkIndex)?.file,
   })

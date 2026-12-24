@@ -1,10 +1,16 @@
 import type { IdentifierIndexMaps } from "../../domain/identifier-index.js"
 import type { Bm25Index } from "../../domain/ports.js"
 import {
+  BASE_WEIGHTS,
+  OWN_SIGNAL_NAMES,
+  QUERY_SIGNAL_NAMES,
+  SIGNAL_COEFFICIENTS,
   type ChannelName,
   type ChannelRankings,
   type ChannelWeights,
   type EvidenceRouterParameters,
+  type FileSignalName,
+  type RankingWeights,
 } from "../../domain/retrieval.js"
 import { splitIdentifier } from "../parsing/split-identifier.js"
 import { rankIdentity } from "./identity.js"
@@ -415,5 +421,52 @@ export const routeWithEvidence = (
     bm25: weight("bm25"),
     dense: weight("dense"),
     sparse: weight("sparse"),
+  }
+}
+
+/** Weights of a product query: the base weights, adjusted by the fitted coefficients. */
+export const productionWeights = (evidence: RoutingEvidence): RankingWeights => {
+  const query = {
+    identifierLikelihood: evidence.identifierLikelihood,
+    queryLength: evidence.queryLengthSignal,
+    denseConfidence: evidence.denseConfidence.confidence,
+    bm25Coverage: evidence.termCoverage.bm25Idf,
+    camelcaseCoverage: evidence.termCoverage.camelcase,
+    identityCoverage: evidence.termCoverage.identity,
+    bm25DenseAgreement: evidence.pairwiseAgreement.bm25Dense,
+    denseSparseAgreement: evidence.pairwiseAgreement.denseSparse,
+  }
+  const queryExponent = (name: ChannelName | FileSignalName): number => {
+    const coefficients = SIGNAL_COEFFICIENTS[name]
+    return QUERY_SIGNAL_NAMES.reduce(
+      (sum, signal) => sum + coefficients[signal] * query[signal],
+      coefficients.constant,
+    )
+  }
+  const channelWeight = (name: ChannelName): number => {
+    const channel = evidence.channels[name]
+    const own = {
+      ownSeparation: channel.scoreSeparation,
+      ownAgreement: channel.pairwiseAgreement,
+      ownGeometry: channel.scoreGeometry.confidence,
+    }
+    const coefficients = SIGNAL_COEFFICIENTS[name]
+    const exponent = OWN_SIGNAL_NAMES.reduce(
+      (sum, signal) => sum + coefficients[signal] * own[signal],
+      queryExponent(name),
+    )
+    return BASE_WEIGHTS[name] * Math.exp(exponent)
+  }
+  const fileWeight = (name: FileSignalName): number =>
+    BASE_WEIGHTS[name] * Math.exp(queryExponent(name))
+
+  return {
+    identity: channelWeight("identity"),
+    camelcase: channelWeight("camelcase"),
+    bm25: channelWeight("bm25"),
+    dense: channelWeight("dense"),
+    sparse: channelWeight("sparse"),
+    importNames: fileWeight("importNames"),
+    fileStart: fileWeight("fileStart"),
   }
 }

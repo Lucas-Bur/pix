@@ -126,9 +126,10 @@ flowchart LR
   group --> source["Load the source text<br/>of these results"]
 ```
 
-The weights are the same for every query. Identity and Dense count most
-([ADR 0032](./docs/adr/0032-one-set-of-router-weights.md),
-[ADR 0033](./docs/adr/0033-ranking-signals-for-whole-files.md)). When a query covers several projects,
+Identity and Dense count most. Pix adjusts the weights to each query, for example BM25 counts more when the
+index knows the words of the query ([ADR 0032](./docs/adr/0032-one-set-of-router-weights.md),
+[ADR 0033](./docs/adr/0033-ranking-signals-for-whole-files.md),
+[ADR 0034](./docs/adr/0034-weights-adjusted-to-the-query.md)). When a query covers several projects,
 each project runs these steps on its own. Pix then fuses the scores of all results once more, so that
 they are comparable.
 

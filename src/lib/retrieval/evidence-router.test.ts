@@ -6,7 +6,7 @@ import {
   type ChannelRankings,
   type EvidenceRouterConfig,
 } from "../../domain/retrieval.js"
-import { buildRoutingEvidence, routeWithEvidence } from "./evidence-router.js"
+import { buildRoutingEvidence, productionWeights, routeWithEvidence } from "./evidence-router.js"
 
 const zeroCoefficients: ChannelCoefficients = {
   identity: 0,
@@ -67,4 +67,42 @@ it("does not route unavailable channels and applies bounded influences", () => {
   expect(Object.values(weights).every((weight) => Number.isFinite(weight) && weight >= 0)).toBe(
     true,
   )
+})
+
+it("adjusts every weight by its own coefficients and signals", () => {
+  const evidence = buildRoutingEvidence("target", emptyRankings)
+  const channel = (scoreSeparation: number, pairwiseAgreement: number, confidence: number) => ({
+    ...evidence.channels.dense,
+    scoreSeparation,
+    pairwiseAgreement,
+    scoreGeometry: { ...evidence.channels.dense.scoreGeometry, confidence },
+  })
+  // Every signal has another value, so mixing up two of them changes the result.
+  const weights = productionWeights({
+    ...evidence,
+    identifierLikelihood: 1,
+    queryLengthSignal: 0.5,
+    denseConfidence: { ...evidence.denseConfidence, confidence: 0.31 },
+    termCoverage: { bm25Idf: 0.83, camelcase: 0.47, identity: 0.62 },
+    pairwiseAgreement: { ...evidence.pairwiseAgreement, bm25Dense: 0.13, denseSparse: 0.29 },
+    channels: {
+      identity: channel(0.11, 0.21, 0.35),
+      camelcase: channel(0.12, 0.22, 0.36),
+      bm25: channel(0.14, 0.23, 0.37),
+      dense: channel(0.16, 0.24, 0.38),
+      sparse: channel(0.17, 0.26, 0.39),
+    },
+  })
+  const expected = {
+    identity: 0.95015,
+    camelcase: 0.249556,
+    bm25: 0.357724,
+    dense: 0.637118,
+    sparse: 0.397805,
+    importNames: 0.20197,
+    fileStart: 0.217352,
+  }
+  expect(Object.keys(weights)).toEqual(Object.keys(expected))
+  for (const [name, value] of Object.entries(expected))
+    expect(Object.entries(weights)).toContainEqual([name, expect.closeTo(value, 5)])
 })

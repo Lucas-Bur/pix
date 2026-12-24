@@ -130,15 +130,17 @@ init, incremental index, self-refreshing query, status, reset, and explicit embe
 
 ### Query Routing
 
-The router sets the weight of each ranking before fusion. Production uses the same constant weights for every
-query and Dense model (`PRODUCTION_ROUTER_CONFIG`, ADR-0032). The router can also adjust weights by signals such
-as score geometry, term coverage, and query length. Their influence is zero in production; the benchmark's router
-search still covers them.
+The router sets the weight of each ranking before fusion. It starts from the base weights in
+`PRODUCTION_ROUTER_CONFIG` (ADR-0032) and multiplies each weight by a factor in `productionWeights`. The factor
+depends on signals of the query, such as term coverage, agreement of the channels, and query length. The fitted values
+are in `SIGNAL_COEFFICIENTS` (ADR-0034) and apply to every Dense model. Results of several projects are fused again
+with the base weights alone. The influences in `PRODUCTION_ROUTER_CONFIG` are zero and only used by the router search of
+the benchmark.
 
 ### File Signal
 
-Ranking of whole files, listed in `FILE_SIGNAL_NAMES`. `routeAndFuse` adds its normalized value, times the weight in
-`FILE_SIGNAL_WEIGHTS`, to every chunk of the file that a channel found. `importNames` is BM25 over the names under
+Ranking of whole files, listed in `FILE_SIGNAL_NAMES`. `fuseWithFiles` adds its normalized value, times the weight in
+`BASE_WEIGHTS`, to every chunk of the file that a channel found. `importNames` is BM25 over the names under
 which other files import a file. `extractModule` reads the imports of a file, and `buildImportNameIndex` matches them
 to files again at every refresh. `fileStart` is the cosine similarity to one Dense vector per file, for its path
 and first 1,500 characters (`src/lib/file-start.ts`, `IndexStore.searchFiles`). Results carry the raw scores in `channels`, because `mergeProjects` needs them.
@@ -218,7 +220,7 @@ Dense, and the learned Sparse channel participate without fusion-specific channe
 may adjust each channel's base weight using score separation, score geometry, term coverage, pairwise
 agreement, dense confidence, identifier likelihood, query length, and channel availability.
 The production configuration, including its `dbsf` fusion method, is `PRODUCTION_ROUTER_CONFIG` in
-`src/domain/retrieval.ts`.
+`src/domain/retrieval.ts`. `SIGNAL_COEFFICIENTS` in the same file adjusts its base weights to each query.
 
 The benchmark's default `search-priority` profile weights the four authored query forms as
 intent-weighted: `identifier=1`, `agentTask=2`, `naturalQuestion=3`, and `searchPhrase=4`, while still
