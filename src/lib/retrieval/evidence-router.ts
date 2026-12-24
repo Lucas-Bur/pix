@@ -1,14 +1,16 @@
 import type { IdentifierIndexMaps } from "../../domain/identifier-index.js"
 import type { Bm25Index } from "../../domain/ports.js"
 import {
+  BASE_WEIGHTS,
+  OWN_SIGNAL_NAMES,
   QUERY_SIGNAL_NAMES,
   SIGNAL_COEFFICIENTS,
   type ChannelName,
   type ChannelRankings,
   type ChannelWeights,
   type EvidenceRouterParameters,
-  type QuerySignalName,
-  type WeightName,
+  type FileSignalName,
+  type RankingWeights,
 } from "../../domain/retrieval.js"
 import { splitIdentifier } from "../parsing/split-identifier.js"
 import { rankIdentity } from "./identity.js"
@@ -422,41 +424,49 @@ export const routeWithEvidence = (
   }
 }
 
-/** Factor for the base weight of each channel and file signal. */
-export type WeightFactors = Readonly<Record<WeightName, number>>
-
-/** Adjust the weights to one query by the fitted coefficients. */
-export const learnedWeightFactors = (evidence: RoutingEvidence): WeightFactors => {
-  const factor = (name: WeightName): number => {
-    const own = name === "importNames" || name === "fileStart" ? undefined : evidence.channels[name]
-    const signals: Readonly<Record<QuerySignalName, number>> = {
-      identifierLikelihood: evidence.identifierLikelihood,
-      queryLength: evidence.queryLengthSignal,
-      denseConfidence: evidence.denseConfidence.confidence,
-      bm25Coverage: evidence.termCoverage.bm25Idf,
-      camelcaseCoverage: evidence.termCoverage.camelcase,
-      identityCoverage: evidence.termCoverage.identity,
-      bm25DenseAgreement: evidence.pairwiseAgreement.bm25Dense,
-      denseSparseAgreement: evidence.pairwiseAgreement.denseSparse,
-      ownSeparation: own?.scoreSeparation ?? 0,
-      ownAgreement: own?.pairwiseAgreement ?? 0,
-      ownGeometry: own?.scoreGeometry.confidence ?? 0,
-    }
-    const { constant, signals: coefficients } = SIGNAL_COEFFICIENTS[name]
-    return Math.exp(
-      QUERY_SIGNAL_NAMES.reduce(
-        (sum, signal, index) => sum + coefficients[index]! * signals[signal],
-        constant,
-      ),
+/** Weights of a product query: the base weights, adjusted by the fitted coefficients. */
+export const productionWeights = (evidence: RoutingEvidence): RankingWeights => {
+  const query = {
+    identifierLikelihood: evidence.identifierLikelihood,
+    queryLength: evidence.queryLengthSignal,
+    denseConfidence: evidence.denseConfidence.confidence,
+    bm25Coverage: evidence.termCoverage.bm25Idf,
+    camelcaseCoverage: evidence.termCoverage.camelcase,
+    identityCoverage: evidence.termCoverage.identity,
+    bm25DenseAgreement: evidence.pairwiseAgreement.bm25Dense,
+    denseSparseAgreement: evidence.pairwiseAgreement.denseSparse,
+  }
+  const queryExponent = (name: ChannelName | FileSignalName): number => {
+    const coefficients = SIGNAL_COEFFICIENTS[name]
+    return QUERY_SIGNAL_NAMES.reduce(
+      (sum, signal) => sum + coefficients[signal] * query[signal],
+      coefficients.constant,
     )
   }
+  const channelWeight = (name: ChannelName): number => {
+    const channel = evidence.channels[name]
+    const own = {
+      ownSeparation: channel.scoreSeparation,
+      ownAgreement: channel.pairwiseAgreement,
+      ownGeometry: channel.scoreGeometry.confidence,
+    }
+    const coefficients = SIGNAL_COEFFICIENTS[name]
+    const exponent = OWN_SIGNAL_NAMES.reduce(
+      (sum, signal) => sum + coefficients[signal] * own[signal],
+      queryExponent(name),
+    )
+    return BASE_WEIGHTS[name] * Math.exp(exponent)
+  }
+  const fileWeight = (name: FileSignalName): number =>
+    BASE_WEIGHTS[name] * Math.exp(queryExponent(name))
+
   return {
-    identity: factor("identity"),
-    camelcase: factor("camelcase"),
-    bm25: factor("bm25"),
-    dense: factor("dense"),
-    sparse: factor("sparse"),
-    importNames: factor("importNames"),
-    fileStart: factor("fileStart"),
+    identity: channelWeight("identity"),
+    camelcase: channelWeight("camelcase"),
+    bm25: channelWeight("bm25"),
+    dense: channelWeight("dense"),
+    sparse: channelWeight("sparse"),
+    importNames: fileWeight("importNames"),
+    fileStart: fileWeight("fileStart"),
   }
 }

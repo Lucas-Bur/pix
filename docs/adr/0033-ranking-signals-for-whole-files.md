@@ -12,8 +12,8 @@ of its chunks. The names under which other files import it are the clearest exam
 
 ## Decision
 
-A file signal ranks files instead of chunks. `routeAndFuse` normalizes the ranking with DBSF, multiplies it by the
-weight from `FILE_SIGNAL_WEIGHTS`, and adds it to every chunk of the file. The sum is still divided by all weights
+A file signal ranks files instead of chunks. `fuseWithFiles` normalizes the ranking with DBSF, multiplies it by the
+weight from `BASE_WEIGHTS`, and adds it to every chunk of the file. The sum is still divided by all weights
 with a ranking, so scores stay at roughly 0 to 1. A file signal adds no chunks that the channels did not find.
 
 ### Import names

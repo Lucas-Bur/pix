@@ -12,13 +12,15 @@ fit. Those fits had 419 queries, and for 95 % of them a right file was already a
 
 ## Decision
 
-`learnedWeightFactors` multiplies the base weight of each channel and file signal by
+`productionWeights` multiplies the base weight of each channel and file signal by
 `exp(constant + sum(coefficient * signal))`. The signals are the ones that `buildRoutingEvidence` already computed. The
 coefficients are in `SIGNAL_COEFFICIENTS` and are the same for every Dense model.
 
 - The strongest effect is that BM25 and Sparse count more, and Dense less, when the index knows the words of the query.
 - `mergeProjects` keeps the base weights. It has no term coverage, and nobody measured the factors there.
+  In a query over several projects, the factors only decide which results each project contributes.
 - The influences in `PRODUCTION_ROUTER_CONFIG` stay at zero. The beam search of the benchmark still uses them.
+  Production does not read them, so a result of that search has to replace the coefficients, not add to them.
 
 ## Evidence
 

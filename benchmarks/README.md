@@ -304,7 +304,7 @@ channel rankings are reused for every fusion experiment:
 - the existing ablations plus sparse-only, sparse pairings, and sparse-inclusive RRF
 - a fixed five-channel `1/1/1/1/1` RRF baseline, equal-weight combinations and ablations
 - the historical RRF routing (`rrf`)
-- `production`, the fusion of a product query, with the weights from `PRODUCTION_ROUTER_CONFIG` and the default
+- `production`, the fusion of a product query, with the weights from `productionWeights` and the default
   `pathWeights`. It includes the signals for whole files, with imports from the complete repository. The "current Production router" of the guardrails below uses the same weights without these signals
 - `grep`, the text search baseline described above
 - a coarse relative weight grid with 1,023 raw configurations followed by bounded 0.1-step refinement
@@ -561,7 +561,7 @@ Do not infer statistical significance from one repository or from the 15-questio
 Expand the authored questions and preserve pinned revisions before making a product-wide claim.
 
 The evidence router is shared by production and benchmark. Production currently uses DBSF with
-constant weights; benchmark candidates remain experimental until grouped intent folds and
+weights adjusted to each query (ADR-0034); benchmark candidates remain experimental until grouped intent folds and
 leave-one-repository-out show that their dynamic holdout quality improves or matches the current Production
 router and matching static baseline without unacceptable context-recall regressions. A reranker
 candidate objective is not evidence that a reranker itself is beneficial; evaluate reranker quality and

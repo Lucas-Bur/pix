@@ -5,12 +5,12 @@ import {
   type QueryResponse,
 } from "../../domain/query.js"
 import {
+  BASE_WEIGHTS,
   PRODUCTION_ROUTER_CONFIG,
   type ChannelName,
   type FileSignalName,
 } from "../../domain/retrieval.js"
-import { buildRoutingEvidence } from "./evidence-router.js"
-import { routeAndFuse } from "./route-and-fuse.js"
+import { fuseWithFiles } from "./fuse-with-files.js"
 
 type MergedResult = QueryResponse["results"][number]
 type Location = { readonly root: string; readonly file: string }
@@ -36,7 +36,7 @@ const dropFoundByOthers = <A extends Location>(
  * scores.
  */
 export const mergeProjects = (
-  { query, groupByFile = QUERY_DEFAULTS.groupByFile }: QueryRequest,
+  { groupByFile = QUERY_DEFAULTS.groupByFile }: QueryRequest,
   responses: readonly ProjectQueryResponse[],
 ): readonly MergedResult[] => {
   // A project can contain another one, which finds the same files again.
@@ -74,16 +74,11 @@ export const mergeProjects = (
       (left, right) => right.score - left.score,
     )
   }
-  // Without weight factors, which need the term coverage of an index.
-  const merged = routeAndFuse(
-    rankings,
-    buildRoutingEvidence(query, rankings),
-    PRODUCTION_ROUTER_CONFIG,
-    {
-      rankings: { importNames: fileRanking("importNames"), fileStart: fileRanking("fileStart") },
-      fileOf: (chunkIndex) => path(candidates[chunkIndex]!),
-    },
-  )
+  // Adjusting the weights to the query needs the term coverage of an index.
+  const merged = fuseWithFiles(rankings, BASE_WEIGHTS, PRODUCTION_ROUTER_CONFIG, {
+    rankings: { importNames: fileRanking("importNames"), fileStart: fileRanking("fileStart") },
+    fileOf: (chunkIndex) => path(candidates[chunkIndex]!),
+  })
     .map(({ chunkIndex, score }) => {
       const candidate = candidates[chunkIndex]!
       return { ...candidate, score: score * candidate.pathWeight }

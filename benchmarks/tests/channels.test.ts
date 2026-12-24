@@ -458,7 +458,7 @@ describe("retrieval benchmark fixture", () => {
       sparse: [],
     }
 
-    // Production weights Dense four times as high as BM25.
+    // The base weight of Dense is four times that of BM25, and the index knows no word of the query.
     expect(
       fuseProduction(
         query,
@@ -468,6 +468,16 @@ describe("retrieval benchmark fixture", () => {
         corpus.chunks,
       )[0]?.chunkIndex,
     ).toBe(3)
+    // The base weights would keep the Dense result first here as well.
+    expect(
+      fuseProduction(
+        query,
+        rankings,
+        { importNames: [], fileStart: [] },
+        { bm25Idf: 1, camelcase: 0, identity: 0 },
+        corpus.chunks,
+      )[0]?.chunkIndex,
+    ).toBe(2)
   })
 
   it("keeps equal-weight RRF separate from production routing", () => {
