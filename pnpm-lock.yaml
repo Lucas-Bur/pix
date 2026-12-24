@@ -23,6 +23,12 @@ importers:
       tree-sitter:
         specifier: ^0.25.1
         version: 0.25.1
+      tree-sitter-c:
+        specifier: ^0.23.6
+        version: 0.23.6(tree-sitter@0.25.1)
+      tree-sitter-cpp:
+        specifier: ^0.23.4
+        version: 0.23.4(tree-sitter@0.25.1)
       tree-sitter-go:
         specifier: ^0.25.0
         version: 0.25.0(tree-sitter@0.25.1)
@@ -83,7 +89,7 @@ importers:
         version: 1.11.1(@types/node@26.2.0)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(typescript@7.0.2)(yaml@2.9.0)
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
+        version: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))(vitest@5.1.2))(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
 
 packages:
 
@@ -1469,6 +1475,22 @@ packages:
     peerDependencies:
       tslib: '2'
 
+  tree-sitter-c@0.23.6:
+    resolution: {integrity: sha512-0dxXKznVyUA0s6PjNolJNs2yF87O5aL538A/eR6njA5oqX3C3vH4vnx3QdOKwuUdpKEcFdHuiDpRKLLCA/tjvQ==}
+    peerDependencies:
+      tree-sitter: ^0.22.1
+    peerDependenciesMeta:
+      tree-sitter:
+        optional: true
+
+  tree-sitter-cpp@0.23.4:
+    resolution: {integrity: sha512-qR5qUDyhZ5jJ6V8/umiBxokRbe89bCGmcq/dk94wI4kN86qfdV8k0GHIUEKaqWgcu42wKal5E97LKpLeVW8sKw==}
+    peerDependencies:
+      tree-sitter: ^0.21.1
+    peerDependenciesMeta:
+      tree-sitter:
+        optional: true
+
   tree-sitter-go@0.25.0:
     resolution: {integrity: sha512-APBc/Dq3xz/e35Xpkhb1blu5UgW+2E3RyGWawZSCNcbGwa7jhSQPS8KsUupuzBla8PCo8+lz9W/JDJjmfRa2tw==}
     peerDependencies:
@@ -1728,7 +1750,7 @@ snapshots:
   '@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2)':
     dependencies:
       effect: 4.2.1
-      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
+      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))(vitest@5.1.2))(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
 
   '@fallow-cli/darwin-arm64@3.15.0':
     optional: true
@@ -2202,7 +2224,7 @@ snapshots:
       '@testing-library/dom': 10.4.2
       '@testing-library/user-event': 14.6.15(@testing-library/dom@10.4.2)
       '@vitest/browser': 5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))(vitest@5.1.2)
-      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
+      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))(vitest@5.1.2))(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
     transitivePeerDependencies:
       - bufferutil
       - msw
@@ -2219,7 +2241,7 @@ snapshots:
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
+      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))(vitest@5.1.2))(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
       ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
@@ -2237,7 +2259,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
+      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))(vitest@5.1.2))(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
     optionalDependencies:
       '@vitest/browser': 5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))(vitest@5.1.2)
 
@@ -2277,7 +2299,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
+      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))(vitest@5.1.2))(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
 
   '@vitest/utils@5.1.2':
     dependencies:
@@ -2652,6 +2674,21 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
+  tree-sitter-c@0.23.6(tree-sitter@0.25.1):
+    dependencies:
+      node-addon-api: 8.9.0
+      node-gyp-build: 4.8.4
+    optionalDependencies:
+      tree-sitter: 0.25.1
+
+  tree-sitter-cpp@0.23.4(tree-sitter@0.25.1):
+    dependencies:
+      node-addon-api: 8.9.0
+      node-gyp-build: 4.8.4
+      tree-sitter-c: 0.23.6(tree-sitter@0.25.1)
+    optionalDependencies:
+      tree-sitter: 0.25.1
+
   tree-sitter-go@0.25.0(tree-sitter@0.25.1):
     dependencies:
       node-addon-api: 8.9.0
@@ -2756,7 +2793,7 @@ snapshots:
       oxlint: 1.98.0(vite-plus@1.11.1(@types/node@26.2.0)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(typescript@7.0.2)(yaml@2.9.0))
       tsrs: 7.1.0-rc.5
       vite: '@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0)'
-      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
+      vitest: 5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))(vitest@5.1.2))(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))
     optionalDependencies:
       '@voidzero-dev/vite-plus-darwin-arm64': 1.11.1
       '@voidzero-dev/vite-plus-darwin-x64': 1.11.1
@@ -2802,7 +2839,7 @@ snapshots:
       - vue-tsc
       - yaml
 
-  vitest@5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0)):
+  vitest@5.1.2(@types/node@26.2.0)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))(vitest@5.1.2))(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.2.0)(typescript@7.0.2)(yaml@2.9.0))

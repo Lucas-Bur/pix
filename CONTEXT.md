@@ -529,7 +529,7 @@ Domain error type for content extraction failures. Tagged variants: `Unsupported
 ### Chunker
 
 `chunkText(text, file, options)` resolves the file extension through the shared extension registry.
-For TypeScript, JavaScript, TSX, JSX, Python, Rust, Java, Kotlin, and Go, the tree-sitter syntax tree
+For TypeScript, JavaScript, TSX, JSX, Python, Rust, Java, Kotlin, Go, C, and C++, the tree-sitter syntax tree
 suggests cut positions, also when it contains syntax errors. The chunks partition the file: a range
 over the composite Dense/Sparse token limit is cut between AST children that have a structure of their
 own, then between lines, then at safe lexical boundaries, and small neighbours are greedily packed

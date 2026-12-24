@@ -22,7 +22,7 @@ shared extension registry for parser dispatch.
   included and tokenizer truncation disabled.
 - Cut between child nodes that have a structure of their own. Comments, decorators, and attributes
   belong to the declaration after them.
-- Support TypeScript, JavaScript, TSX, JSX, Python, Rust, Java, Kotlin, and Go.
+- Support TypeScript, JavaScript, TSX, JSX, Python, Rust, Java, Kotlin, Go, C, and C++. `.h` files use the C++ grammar.
 - Split the file along its child nodes until every part fits, then along source lines, then at
   whitespace and punctuation. Afterwards greedily join adjacent parts up to the limit. An unsplittable
   leaf is skipped and reported rather than aborting the index refresh.
@@ -54,6 +54,23 @@ inputs inside both active model contracts. Diagnostics name skipped leaves and f
 along lines, without losing the rest of the index. A syntax error inside an otherwise usable tree is
 not reported, because it only makes the cut positions around it less precise. Reusing the extension registry keeps parser
 selection in one place.
+
+C and C++ were measured with 120 queries about LevelDB and libuv, in points of the objective in
+[BASELINE.md](../../benchmarks/BASELINE.md#fit-with-harder-questions-and-gradient-descent):
+
+| Queries                                       | Gain | 95 % interval |
+| --------------------------------------------- | ---: | ------------: |
+| all                                           |  2.9 |    0.1 to 6.0 |
+| question, keywords, and name, as agents write |  4.1 |    0.2 to 8.5 |
+| guessed name                                  |  8.5 |   1.0 to 18.0 |
+| question alone                                | -0.4 |   -5.3 to 4.7 |
+| keywords                                      | -0.7 |   -2.6 to 0.9 |
+
+The two grammars raise the installed size from 136 to 185 MB.
+
+- C# has no parser. With one, 60 queries about eShop changed by -0.3 points (-5.4 to 5.1), and the grammar needs 65 MB.
+- SQL has no parser. The maintained grammar has no compiled binaries. Its installation downloads a generator with `npx`
+  and compiles 47 MB of C, so installing pix would need a C compiler.
 
 ## Consequences
 

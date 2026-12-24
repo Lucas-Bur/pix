@@ -359,7 +359,7 @@ const splitNode = (
       splitNode(file, source, child, options, lineStarts),
     )
     const ranges = split.flat()
-    return node.childForFieldName("name") === null
+    return (node.childForFieldName("name") ?? node.childForFieldName("declarator")) === null
       ? ranges
       : ranges.map((child, index) => (index === 0 ? { ...child, startsChunk: true } : child))
   })

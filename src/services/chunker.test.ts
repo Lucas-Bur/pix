@@ -459,3 +459,22 @@ it.effect("Chunker splits Markdown at headings and joins short sections", () =>
     expect(joined.map(({ startLine }) => startLine)).toEqual([1, 8])
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
+
+it.effect("Chunker starts a chunk at a C function that has to be split", () =>
+  Effect.gen(function* () {
+    const chunker = yield* Chunker
+    const source = [
+      "int limit = 3;",
+      "",
+      "static int run(int a) {",
+      "  int first = a + 1;",
+      "  int second = a + 2;",
+      "  return first + second;",
+      "}",
+    ].join("\n")
+
+    const chunks = yield* chunker.chunkText(source, "src/run.c", wordLimit(14))
+    expect(chunks[0]?.text).toBe("int limit = 3;")
+    expect(chunks[1]?.text).toMatch(/^static int run/u)
+  }).pipe(Effect.provide(testLayer), Effect.scoped),
+)

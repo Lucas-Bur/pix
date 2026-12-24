@@ -43,12 +43,27 @@ const collectBoundNames = (node: Parser.SyntaxNode | null): readonly Parser.Synt
 }
 
 /**
+ * Name inside a C or C++ declarator, which wraps it in pointers, parameters, and initial values:
+ * `*ns::Foo::run(int a)` declares `run`.
+ */
+const declaratorName = (node: Parser.SyntaxNode): readonly Parser.SyntaxNode[] => {
+  if (/(?:^|_)identifier$/u.test(node.type) && node.type !== "qualified_identifier") return [node]
+  if (node.type === "destructor_name" || node.type === "operator_name") return [node]
+  const inner =
+    node.childForFieldName("declarator") ??
+    node.childForFieldName("name") ??
+    // References and parentheses have no field for what they contain.
+    node.namedChildren.find(({ type }) => /(?:declarator|identifier)$/u.test(type))
+  return inner ? declaratorName(inner) : []
+}
+
+/**
  * Find the name nodes of a declaration. Most declarations use `name`; TypeScript variable
  * declarators may destructure through `name`, Python assignments bind through `left`, the Python
  * grammar exposes a type alias name as its first named child, and Kotlin's `property_declaration` /
  * `enum_entry` carry no `name` field at all -- the bound name sits in their first named child
  * (`variable_declaration`, possibly a `multi_variable_declaration` destructuring pattern, or a
- * plain `identifier`).
+ * plain `identifier`). C declares functions and variables through a `declarator`.
  */
 export const nameNodes = (node: Parser.SyntaxNode): readonly Parser.SyntaxNode[] => {
   switch (node.type) {
@@ -56,6 +71,12 @@ export const nameNodes = (node: Parser.SyntaxNode): readonly Parser.SyntaxNode[]
       return collectBoundNames(node.childForFieldName("left"))
     case "variable_declarator":
       return collectBoundNames(node.childForFieldName("name"))
+    case "struct_specifier":
+    case "union_specifier":
+    case "enum_specifier":
+    case "class_specifier":
+      // `struct foo x;` only uses the name.
+      return node.childForFieldName("body") ? node.childrenForFieldName("name") : []
     case "property_declaration":
     case "enum_entry":
       return collectBoundNames(node.namedChild(0))
@@ -63,9 +84,16 @@ export const nameNodes = (node: Parser.SyntaxNode): readonly Parser.SyntaxNode[]
       return node.childrenForFieldName("type")
     case "type_alias_statement":
       return node.namedChildren.slice(0, 1)
-    default:
+    default: {
       // Go declares several names at once: `const min, max = 1, 10`.
-      return node.childrenForFieldName("name").filter(({ isNamed }) => isNamed)
+      const names = node.childrenForFieldName("name").filter(({ isNamed }) => isNamed)
+      return names.length > 0
+        ? names
+        : node
+            .childrenForFieldName("declarator")
+            .filter(({ isNamed }) => isNamed)
+            .flatMap(declaratorName)
+    }
   }
 }
 
