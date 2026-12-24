@@ -652,8 +652,11 @@ export class Display extends Context.Service<Display, DisplayService>()("Display
 export class ParserStore extends Context.Service<
   ParserStore,
   {
+    /** Parsers that the user installed, without loading them. */
     readonly installed: Effect.Effect<ReadonlySet<ParserName>>
-    /** Download a parser. Returns false when it was already installed. */
+    /** Those of the given parsers that are installed and load on this system. */
+    readonly usable: (names: Iterable<ParserName>) => Effect.Effect<ReadonlySet<ParserName>>
+    /** Download a parser. Returns false when a usable one was already installed. */
     readonly install: (name: ParserName) => Effect.Effect<boolean, ParserError>
     /** Delete a parser. Returns false when it was not installed. */
     readonly remove: (name: ParserName) => Effect.Effect<boolean, ParserError>

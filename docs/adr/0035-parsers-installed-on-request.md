@@ -20,9 +20,9 @@ npm cannot ask for a choice during installation.
 - pix downloads the grammar package from registry.npmjs.org, checks its pinned SHA-256, and keeps the native
   module for the current system and the license. `src/domain/parsers.ts` lists versions and hashes.
 - Parsers belong to the user and not to a project, in `~/.cache/pix/parsers`. `PIX_PARSER_DIR` overrides it.
-- pix never installs a parser on its own. A file without its parser is split along lines and has no identifiers
-  or imports. Its diagnostic names the parser. `pix index` and `pix status` report these files, and the first query of
-  an index has a `ParsersMissing` warning.
+- pix never installs a parser on its own. A file without a parser that loads is split along lines and has no
+  identifiers or imports. Its diagnostic names the parser. `pix index` and `pix status` report these files, and a query has a
+  `ParsersMissing` warning when the index needs a parser for the first time.
 - npm hides what a package prints during its installation, so pix itself says before the first use that parsers
   are missing: `pix init`, `pix --help`, the MCP server instructions, and a notice before the first index of a project.
 - The next refresh after an installation splits only the files with such a diagnostic again. Removing a parser
@@ -33,6 +33,6 @@ npm cannot ask for a choice during installation.
 - `npm install` takes 7 MB, and all eight parsers together 13 MB more on Linux x64.
 - After the update, existing users have no parsers until they run `pix parser`. Their index stays valid, but new
   and changed files are split along lines until then.
-- A pix release with a new grammar version needs `pix parser add` again, because the version is part of the
-  directory name.
+- A pix release with a new grammar version needs `pix parser add` again, because the version and the
+  system are part of the directory name.
 - Systems without a published native module have no parsers. Before, npm tried to compile them.

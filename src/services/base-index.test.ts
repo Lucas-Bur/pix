@@ -320,3 +320,22 @@ it.effect("a reset of the main checkout keeps its old content out of new worktre
     expect(existsSync(baseLink(first))).toBe(false)
   }),
 )
+
+it.effect("a new worktree gets files that were split again after a parser was installed", () =>
+  Effect.gen(function* () {
+    const repository = makeRepository()
+    const missing = Object.keys(manyFiles).map((file) => ({
+      kind: "parser-fallback" as const,
+      file,
+      message: "not installed",
+      parser: "typescript" as const,
+    }))
+    yield* indexFiles(repository.main, manyFiles, TEST_INDEX_CONTRACT, DEFAULT_CONFIG, missing)
+    const before = yield* indexFiles(repository.addWorktree("before"), manyFiles)
+    expect(before?.meta.diagnostics).toHaveLength(20)
+
+    yield* indexFiles(repository.main, manyFiles)
+    const after = yield* indexFiles(repository.addWorktree("after"), manyFiles)
+    expect(after?.meta.diagnostics).toEqual([])
+  }),
+)

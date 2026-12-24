@@ -10,7 +10,7 @@ export const NO_PARSERS =
 export const formatMissingParsers = (missing: readonly MissingParser[]): string | null =>
   missing.length === 0
     ? null
-    : `Files split along lines, because their parser is not installed: ${missing
+    : `Files split along lines, because their parser is not installed or does not load: ${missing
         .map(({ parser, files }) => `${files} ${parser}`)
         .join(", ")}. Run pix parser add ${missing.map(({ parser }) => parser).join(" ")}`
 

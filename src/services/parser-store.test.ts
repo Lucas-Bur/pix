@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from "node:fs"
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises"
+import { execFileSync } from "node:child_process"
+import { readFileSync } from "node:fs"
+import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { dirname, join, relative, resolve } from "node:path"
 
 import { afterEach, beforeEach, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
@@ -9,8 +10,20 @@ import { vi } from "vitest"
 
 import { ParserNameSchema, PARSERS } from "../domain/parsers.js"
 import { ParserStore } from "../domain/ports.js"
-import { loadParser } from "../lib/parsing/load-parser.js"
+import { bindingFile, installationDirectory, loadParser } from "../lib/parsing/load-parser.js"
 import { ParserStoreLive } from "./parser-store.js"
+
+const fake = vi.hoisted(() => ({ archive: null as string | null }))
+vi.mock(import("../lib/pinned-file.js"), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    ensurePinnedFile: async (...args) => {
+      if (fake.archive === null) return actual.ensurePinnedFile(...args)
+      await copyFile(fake.archive, args[0])
+    },
+  }
+})
 
 let directory: string
 const testParsers = process.env.PIX_PARSER_DIR!
@@ -22,6 +35,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
+  fake.archive = null
   await rm(directory, { recursive: true, force: true })
 })
 
@@ -77,5 +91,65 @@ it("loads a parser only while it is installed", () => {
   expect(loadParser("tsx")).toBe(parser)
   vi.stubEnv("PIX_PARSER_DIR", directory)
   expect(loadParser("tsx")).toBeNull()
-  expect(existsSync(directory)).toBe(true)
+})
+
+/** Pack the dev dependency for Go like npm does and use it as the download. */
+const packGo = async () => {
+  const source = resolve("node_modules", PARSERS.go.packageName)
+  const root = join(directory, "pack")
+  await mkdir(dirname(join(root, "package", bindingFile("go"))), { recursive: true })
+  await copyFile(join(source, "LICENSE"), join(root, "package/LICENSE"))
+  await copyFile(join(source, bindingFile("go")), join(root, "package", bindingFile("go")))
+  await writeFile(join(root, "package/parser.c"), "int unused;")
+  fake.archive = join(directory, "go.tgz")
+  execFileSync("tar", ["-czf", fake.archive, "-C", root, "package"])
+}
+
+it.effect("keeps the native module and the license of a package", () =>
+  Effect.gen(function* () {
+    yield* Effect.promise(packGo)
+    vi.stubEnv("PIX_PARSER_DIR", join(directory, "parsers"))
+    const store = yield* ParserStore
+    expect(yield* store.install("go")).toBe(true)
+    expect([...(yield* store.usable(["go", "rust"]))]).toEqual(["go"])
+    const files = yield* Effect.promise(() => readdir(installationDirectory("go")))
+    expect(files.sort()).toEqual(["LICENSE", "prebuilds"])
+    expect(yield* store.install("go")).toBe(false)
+  }).pipe(Effect.provide(ParserStoreLive)),
+)
+
+it.effect("replaces a module that is damaged or missing", () =>
+  Effect.gen(function* () {
+    yield* Effect.promise(packGo)
+    const parsers = join(directory, "parsers")
+    vi.stubEnv("PIX_PARSER_DIR", parsers)
+    // The process keeps a loaded parser, so this uses one that no other test loads.
+    const store = yield* ParserStore
+    const module = join(installationDirectory("java"), bindingFile("java"))
+    yield* Effect.promise(() => mkdir(dirname(module), { recursive: true }))
+    yield* Effect.promise(() => writeFile(module, "damaged"))
+    expect([...(yield* store.installed)]).toEqual(["java"])
+    expect((yield* store.usable(["java"])).size).toBe(0)
+
+    // The archive has no parser for Java, so nothing of the damaged one may remain.
+    const error = yield* Effect.flip(store.install("java"))
+    expect(error.message).toContain("Could not install the parser java")
+    expect(yield* Effect.promise(() => readdir(parsers))).toEqual([])
+  }).pipe(Effect.provide(ParserStoreLive)),
+)
+
+it.effect("names the address when a download fails", () =>
+  Effect.gen(function* () {
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("connect ECONNREFUSED")
+    })
+    const { message } = yield* Effect.flip((yield* ParserStore).install("go"))
+    expect(message).toContain("https://registry.npmjs.org/tree-sitter-go/-/tree-sitter-go-")
+    expect(message).toContain("proxy")
+  }).pipe(Effect.provide(ParserStoreLive)),
+)
+
+it("finds parsers in a relative directory", () => {
+  vi.stubEnv("PIX_PARSER_DIR", relative(process.cwd(), testParsers))
+  expect(loadParser("python")).not.toBeNull()
 })

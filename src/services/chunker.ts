@@ -450,7 +450,7 @@ const buildAstChunks = (
         kind: "parser-fallback",
         file,
         parser,
-        message: `The parser for ${PARSERS[parser].label} is not installed; token-aware line fallback used`,
+        message: `The parser for ${PARSERS[parser].label} is not installed or does not load; token-aware line fallback used`,
       })
       return yield* buildTokenLineChunks(file, content, options)
     }

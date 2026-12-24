@@ -30,6 +30,7 @@ const storeLayer = (...names: readonly ParserName[]) =>
     ParserStore,
     Effect.map(Ref.make<ReadonlySet<ParserName>>(new Set(names)), (parsers) => ({
       installed: Ref.get(parsers),
+      usable: () => Ref.get(parsers),
       install: (name: ParserName) =>
         Ref.modify(parsers, (known) => [!known.has(name), new Set([...known, name])]),
       remove: (name: ParserName) =>

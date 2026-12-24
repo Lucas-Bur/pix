@@ -83,13 +83,25 @@ const openBase = (filename: string) =>
     return { ...index, id }
   })
 
+/** What decides about the chunks of each file: its content, and the parser that was missing. */
+const fileStates = (
+  { diagnostics }: Pick<IndexMetaRow, "diagnostics">,
+  files: readonly FileObservationRow[],
+): ReadonlyMap<string, string> => {
+  const missing = new Map(
+    diagnostics.flatMap(({ file, parser }) => (parser ? [[file, parser] as const] : [])),
+  )
+  return new Map(
+    files.map(({ file, contentHash }) => [file, `${contentHash} ${missing.get(file) ?? ""}`]),
+  )
+}
+
 const changedShare = (
-  main: readonly FileObservationRow[],
-  base: readonly FileObservationRow[],
+  main: ReadonlyMap<string, string>,
+  base: ReadonlyMap<string, string>,
 ): number => {
-  const known = new Map(base.map((file) => [file.file, file.contentHash]))
-  const changed = main.filter((file) => known.get(file.file) !== file.contentHash).length
-  return changed / Math.max(1, main.length)
+  const changed = [...main].filter(([file, state]) => base.get(file) !== state).length
+  return changed / Math.max(1, main.size)
 }
 
 /** Base indexes for the project in `directory`. Outside of linked worktrees nothing is shared. */
@@ -167,7 +179,9 @@ export const makeBaseIndexes = (directory: string) =>
           const base = yield* openBase(sharedBase)
           const baseFiles = yield* base.reader.selectFileObservations(undefined)
           return (
-            fitsContract(base, contract) && changedShare(mainFiles, baseFiles) <= MAX_CHANGED_FILES
+            fitsContract(base, contract) &&
+            changedShare(fileStates(main.meta, mainFiles), fileStates(base.meta, baseFiles)) <=
+              MAX_CHANGED_FILES
           )
         }).pipe(
           Effect.scoped,

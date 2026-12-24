@@ -1,6 +1,5 @@
 import { Effect } from "effect"
 
-import { missingParsers } from "../domain/diagnostics.js"
 import { AliasValidationError, ProjectSearchError } from "../domain/errors.js"
 import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
 import { DEFAULT_ALIAS } from "../domain/query-alias.js"
@@ -58,8 +57,8 @@ export const queryCurrentProject = (input: QueryRequest) =>
       groupByFile: request.groupByFile,
     })
 
-    // Once per index, because leaving out a parser can be intended.
-    const missing = indexResult.refresh === "full" ? missingParsers(indexResult.diagnostics) : []
+    // Once per language and index, because leaving out a parser can be intended.
+    const parsers = indexResult.newlyMissingParsers
     return {
       root: process.cwd(),
       dense: response.dense,
@@ -78,7 +77,7 @@ export const queryCurrentProject = (input: QueryRequest) =>
       validationErrors: response.validationErrors,
       warnings: [
         ...warnings,
-        ...(missing.length > 0 ? [{ _tag: "ParsersMissing" as const, parsers: missing }] : []),
+        ...(parsers.length > 0 ? [{ _tag: "ParsersMissing" as const, parsers }] : []),
       ],
     } satisfies ProjectQueryResponse
   })

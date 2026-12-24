@@ -2,7 +2,7 @@ import { DateTime, Effect } from "effect"
 import { Command } from "effect/cli"
 
 import { GetStatus } from "../application/get-status.js"
-import { missingParsers } from "../domain/diagnostics.js"
+import { findMissingParsers } from "../application/missing-parsers.js"
 import { Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
 import { formatDevices, formatDeviceWarnings } from "../lib/formatting/devices.js"
@@ -15,7 +15,8 @@ export const statusCommand = Command.make("status", {}, () =>
     const svc = yield* GetStatus
     const result = yield* svc.getStatus
 
-    yield* d.json(result)
+    const missingParsers = yield* findMissingParsers(result.diagnostics)
+    yield* d.json({ ...result, ...(missingParsers.length > 0 && { missingParsers }) })
 
     if (result.lastIndex === 0) {
       return yield* d.log(`${process.cwd()} has no index yet. Run pix index to create it.`, "info")
@@ -35,7 +36,7 @@ export const statusCommand = Command.make("status", {}, () =>
     if (result.validationErrors.length > 0) {
       yield* d.log(`Warnings: ${result.validationErrors[0].message}`, "warn")
     }
-    const missing = formatMissingParsers(missingParsers(result.diagnostics))
+    const missing = formatMissingParsers(missingParsers)
     if (missing) yield* d.log(missing, "warn")
     const { title, lines } = formatDiagnostics(result.diagnostics)
     if (lines.length > 0) yield* d.note(lines.join("\n"), title)

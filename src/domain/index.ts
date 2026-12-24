@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 import { IndexDevicesSchema } from "./device.js"
-import { IndexDiagnosticSchema } from "./diagnostics.js"
+import { IndexDiagnosticSchema, MissingParserSchema } from "./diagnostics.js"
 import { ChunkValidationErrorSchema } from "./errors.js"
 import { PositiveIntSchema } from "./numeric.js"
 import { ExcludedRepositoriesSchema } from "./repositories.js"
@@ -81,6 +81,7 @@ const IndexResponseSchema = Schema.Struct({
   reusedFiles: Schema.Finite,
   processedFiles: Schema.Finite,
   diagnostics: Schema.Array(IndexDiagnosticSchema),
+  missingParsers: Schema.Array(MissingParserSchema),
   devices: IndexDevicesSchema,
   excludedRepositories: Schema.Array(ExcludedRepositoriesSchema),
 })

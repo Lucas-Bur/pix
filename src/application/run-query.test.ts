@@ -215,13 +215,21 @@ it.effect("runQuery fails when a pattern matches no repository", () =>
   ),
 )
 
-it.effect("runQuery names missing parsers only after the first index", () =>
+it.effect("runQuery names each missing parser once", () =>
   Effect.gen(function* () {
     const query = runQuery({ query: "anything" })
     expect((yield* query).warnings).toEqual([
       { _tag: "ParsersMissing", parsers: [{ parser: "typescript", files: 1 }] },
     ])
     expect((yield* query).warnings).toEqual([])
+
+    const fs = yield* FileSystem
+    yield* fs.writeFileString("src/b.ts", "export const b = 1")
+    expect((yield* query).warnings).toEqual([])
+    yield* fs.writeFileString("src/c.py", "c = 1")
+    expect((yield* query).warnings).toEqual([
+      { _tag: "ParsersMissing", parsers: [{ parser: "python", files: 1 }] },
+    ])
   }).pipe(
     Effect.provide(
       testLayer({

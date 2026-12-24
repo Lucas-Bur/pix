@@ -126,7 +126,7 @@ pix parser remove python
 | `c`          | C files. Headers need `cpp`, because C and C++ share the extension |
 | `cpp`        | C++, and the headers of C and C++                                  |
 
-Parsers are installed once for all projects, from registry.npmjs.org. `pix index` and `pix status` name the parsers that indexed files are missing. With `--json`, `pix index` lists them as `missingParsers`, and the first query of an index has a `ParsersMissing` warning. After an installation, the next query splits the affected files again. After a removal, indexed files stay as they are until they change.
+Parsers are installed once for all projects, from registry.npmjs.org. `pix index` and `pix status` name the parsers that indexed files are missing. With `--json`, `pix index` lists them as `missingParsers`, and a query has a `ParsersMissing` warning when a language first needs a parser. After an installation, the next query splits the affected files again. After a removal, indexed files stay as they are until they change.
 
 ## Stored data
 

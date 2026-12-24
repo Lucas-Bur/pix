@@ -7,7 +7,7 @@ export const IndexDiagnosticSchema = Schema.Struct({
   kind: Schema.Literals(["skipped-file", "skipped-secret", "skipped-chunk", "parser-fallback"]),
   file: Schema.String,
   message: Schema.String,
-  /** Parser to install, so that the file is split along its functions and classes. */
+  /** Parser that the file needs and that was missing or did not load. */
   parser: Schema.optional(ParserNameSchema),
   startLine: Schema.optional(Schema.Finite),
   endLine: Schema.optional(Schema.Finite),
@@ -28,8 +28,8 @@ export const MissingParserSchema = Schema.Struct({
 /** Parser that is not installed, and the number of indexed files that need it. */
 export type MissingParser = typeof MissingParserSchema.Type
 
-/** Count the files that are split along lines because of a missing parser, most files first. */
-export const missingParsers = (
+/** Count the files per parser that they need but were indexed without, most files first. */
+export const countNeededParsers = (
   diagnostics: readonly Pick<IndexDiagnostic, "parser">[],
 ): readonly MissingParser[] => {
   const counts = new Map<ParserName, number>()

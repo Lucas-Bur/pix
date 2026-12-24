@@ -63,8 +63,10 @@ export const executeQuery = <ROut, E, RIn>(
     )
 
     yield* Effect.forEach(response.warnings, (warning) =>
-      // The index of the current project already named its parsers before it started.
-      warning._tag === "ParsersMissing" && !searchesProjects(plan)
+      // A new index of the current project already named them before it started.
+      warning._tag === "ParsersMissing" &&
+      response.indexRefresh.kind === "full" &&
+      !searchesProjects(plan)
         ? Effect.void
         : d.log(formatWarning(warning), "warn"),
     )

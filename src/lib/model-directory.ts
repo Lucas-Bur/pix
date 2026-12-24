@@ -1,5 +1,5 @@
 import { homedir } from "node:os"
-import { posix, win32 } from "node:path"
+import { posix, resolve, win32 } from "node:path"
 
 /** Process environment that decides where shared files are stored. */
 export interface CacheLocationOptions {
@@ -35,8 +35,11 @@ export const embeddingCacheFile = (options: CacheLocationOptions = {}): string |
 }
 
 /** Per-user directory of the parsers installed with `pix parser`. */
-export const parserDirectory = (options: CacheLocationOptions = {}): string =>
-  (options.env ?? process.env).PIX_PARSER_DIR || userCachePath("parsers", options)
+export const parserDirectory = (options: CacheLocationOptions = {}): string => {
+  const configured = (options.env ?? process.env).PIX_PARSER_DIR
+  // Loading a native module needs an absolute path.
+  return configured ? resolve(configured) : userCachePath("parsers", options)
+}
 
 /** Per-user directory with one small file for each indexed project. */
 export const projectRegistryDirectory = (options: CacheLocationOptions = {}): string =>

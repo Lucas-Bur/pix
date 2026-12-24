@@ -2,6 +2,7 @@ import { Effect } from "effect"
 import { Argument, Command } from "effect/cli"
 
 import { JsonOutput } from "../cli-output.js"
+import { ParserError } from "../domain/errors.js"
 import { ParserNameSchema, PARSERS, type ParserName } from "../domain/parsers.js"
 import { Display, ParserStore } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
@@ -19,9 +20,19 @@ const changeParsers = (add: readonly ParserName[], remove: readonly ParserName[]
   Effect.gen(function* () {
     const d = yield* Display
     const store = yield* ParserStore
-    const added = yield* Effect.filter(new Set(add), (name) =>
-      d.spinner(`Installing ${PARSERS[name].label}...`, store.install(name)),
-    )
+    const added: ParserName[] = []
+    for (const name of new Set(add)) {
+      const isNew = yield* d.spinner(
+        `Installing ${PARSERS[name].label}...`,
+        store.install(name).pipe(
+          Effect.mapError(({ message, cause }) => {
+            const done = added.length > 0 ? `\nInstalled before that: ${added.join(", ")}` : ""
+            return new ParserError({ message: message + done, cause })
+          }),
+        ),
+      )
+      if (isNew) added.push(name)
+    }
     const removed = yield* Effect.filter(new Set(remove), store.remove)
     const installed = [...(yield* store.installed)]
     yield* d.json({ added, removed, installed })

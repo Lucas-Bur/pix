@@ -51,7 +51,7 @@ without `--server-url`.
 
 ### Proxies and certificates
 
-Pix downloads from `github.com` and `huggingface.co`. Node.js, which runs pix, ignores the proxy of the system
+Pix downloads from `github.com` and `huggingface.co`, and parsers from `registry.npmjs.org`. Node.js, which runs pix, ignores the proxy of the system
 by default. Set these variables in the environment of pix or its MCP host. They need Node.js 22.21 or 24:
 
 ```bash
@@ -65,7 +65,7 @@ set `NODE_USE_SYSTEM_CA=1` to trust the certificates of the operating system, or
 `NODE_EXTRA_CA_CERTS`. Run `pix server stop` after changing any of them.
 
 Without network access, copy the model directory from a machine that has run `pix index` with the same
-operating system and processor type.
+operating system and processor type. The same works for the [parser directory](./guide.md#stored-data).
 
 ### Background model server
 
