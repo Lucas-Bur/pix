@@ -14,7 +14,6 @@ allowBuilds:
   msgpackr-extract: true
   tree-sitter: true
   tree-sitter-c: true
-  tree-sitter-c-sharp: true
   tree-sitter-cpp: true
   tree-sitter-go: true
   tree-sitter-java: true

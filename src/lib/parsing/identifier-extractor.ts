@@ -78,10 +78,6 @@ export const nameNodes = (node: Parser.SyntaxNode): readonly Parser.SyntaxNode[]
       // `struct foo x;` only uses the name.
       return node.childForFieldName("body") ? node.childrenForFieldName("name") : []
     case "property_declaration":
-      // C# has a field for the name.
-      return node.childForFieldName("name")
-        ? node.childrenForFieldName("name")
-        : collectBoundNames(node.namedChild(0))
     case "enum_entry":
       return collectBoundNames(node.namedChild(0))
     case "impl_item":

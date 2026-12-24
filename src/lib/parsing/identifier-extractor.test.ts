@@ -2,14 +2,12 @@ import { describe, expect, it } from "@effect/vitest"
 import Kotlin from "@tree-sitter-grammars/tree-sitter-kotlin"
 import Parser from "tree-sitter"
 import C from "tree-sitter-c"
-import CSharp from "tree-sitter-c-sharp"
 import Cpp from "tree-sitter-cpp"
 import Go from "tree-sitter-go"
 import Java from "tree-sitter-java"
 import Python from "tree-sitter-python"
 import TypeScript from "tree-sitter-typescript"
 
-import { cSharpMapKind } from "./c-sharp.js"
 import { cMapKind, cppMapKind } from "./c.js"
 import { goMapKind } from "./go.js"
 import { extractIdentifiers as extractFromChunks } from "./identifier-extractor.js"
@@ -286,32 +284,6 @@ template <class T> T* Clone(T* value) { return value; }`
       "Get",
       "Callback",
       "Clone",
-    ])
-  })
-
-  it("extracts C# types, members, and local functions", () => {
-    const parser = new Parser()
-    parser.setLanguage(CSharp)
-    const source = `namespace Shop;
-public record Item(int Id);
-public class Cart(IStore store) : ICart {
-  private readonly int _limit = 10;
-  public string Name { get; set; }
-  public Cart() {}
-  public async Task<int> AddAsync(Item item) { int Next() { return 1; } return Next(); }
-}
-enum State { Open, Paid }`
-    expect(extractIdentifiers(parser, cSharpMapKind, source).map(({ name }) => name)).toEqual([
-      "Item",
-      "Cart",
-      "_limit",
-      "Name",
-      "Cart",
-      "AddAsync",
-      "Next",
-      "State",
-      "Open",
-      "Paid",
     ])
   })
 

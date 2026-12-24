@@ -1,7 +1,6 @@
 import Kotlin from "@tree-sitter-grammars/tree-sitter-kotlin"
 import Parser from "tree-sitter"
 import C from "tree-sitter-c"
-import CSharp from "tree-sitter-c-sharp"
 import Cpp from "tree-sitter-cpp"
 import Go from "tree-sitter-go"
 import Java from "tree-sitter-java"
@@ -11,7 +10,6 @@ import TypeScript from "tree-sitter-typescript"
 
 import type { IdentifierKind } from "../domain/identifier.js"
 import { identityProcessor, skipProcessor, type FileProcessor } from "./config/processors.js"
-import { cSharpMapKind } from "./parsing/c-sharp.js"
 import { cMapKind, cppMapKind } from "./parsing/c.js"
 import { goMapKind } from "./parsing/go.js"
 import { javaMapKind } from "./parsing/java.js"
@@ -67,16 +65,13 @@ const C_PARSER = createParser(C)
 /** Tree-sitter parser pre-configured with the C++ grammar. Also for .h, which C and C++ share. */
 const CPP_PARSER = createParser(Cpp)
 
-/** Tree-sitter parser pre-configured with the C# grammar. */
-const C_SHARP_PARSER = createParser(CSharp)
-
 /**
  * Default mapping of file extension -> behavior. Used as the base for `buildExtensionRegistry` and
  * as the single place to add a new language (one entry per file extension, one parser per
  * language).
  *
- * TypeScript, Python, Rust, Java, Kotlin, Go, C, C++, and C# extensions have pre-configured
- * parsers. Other code extensions carry null until a tree-sitter grammar is installed and wired in.
+ * TypeScript, Python, Rust, Java, Kotlin, Go, C, and C++ extensions have pre-configured parsers.
+ * Other code extensions carry null until a tree-sitter grammar is installed and wired in.
  */
 const DEFAULT_EXTENSION_REGISTRY: Record<string, ExtensionEntry> = {
   // TypeScript-flavored. tree-sitter-typescript exposes two separate grammars:
@@ -103,7 +98,7 @@ const DEFAULT_EXTENSION_REGISTRY: Record<string, ExtensionEntry> = {
   ".cc": { processor: identityProcessor, parser: CPP_PARSER, mapKind: cppMapKind },
   ".cxx": { processor: identityProcessor, parser: CPP_PARSER, mapKind: cppMapKind },
   ".hh": { processor: identityProcessor, parser: CPP_PARSER, mapKind: cppMapKind },
-  ".cs": { processor: identityProcessor, parser: C_SHARP_PARSER, mapKind: cSharpMapKind },
+  ".cs": { processor: identityProcessor, parser: null },
   // Other code -- parser: null until a tree-sitter package is added
   ".fs": { processor: identityProcessor, parser: null },
   ".vb": { processor: identityProcessor, parser: null },

@@ -54,26 +54,16 @@ describe("buildExtensionRegistry", () => {
     expect(registry[".kts"]?.mapKind).toBeDefined()
   })
 
-  it.each([
-    ".go",
-    ".mjs",
-    ".cjs",
-    ".mts",
-    ".cts",
-    ".pyi",
-    ".c",
-    ".h",
-    ".cc",
-    ".cpp",
-    ".hpp",
-    ".cs",
-  ])("provides a parser for %s", (extension) => {
-    const entry = buildExtensionRegistry([])[extension]
-    expect(entry?.parser).not.toBeNull()
-    expect(entry?.mapKind).toBeDefined()
-  })
+  it.each([".go", ".mjs", ".cjs", ".mts", ".cts", ".pyi", ".c", ".h", ".cc", ".cpp", ".hpp"])(
+    "provides a parser for %s",
+    (extension) => {
+      const entry = buildExtensionRegistry([])[extension]
+      expect(entry?.parser).not.toBeNull()
+      expect(entry?.mapKind).toBeDefined()
+    },
+  )
 
-  it.each([".sql", ".rb", ".php", ".swift", ".vue", ".gradle", ".properties", ".adoc"])(
+  it.each([".cs", ".sql", ".rb", ".php", ".swift", ".vue", ".gradle", ".properties", ".adoc"])(
     "reads %s as text",
     (extension) => {
       expect(buildExtensionRegistry([])[extension]?.parser).toBeNull()
