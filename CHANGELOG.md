@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.6.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.5.1...pix-v1.6.0) (2026-12-24)
+
+### Features
+
+- pix splits C and C++ files along functions and classes and finds the names they declare. A guessed function name now leads to the right file more often. The installed size grows from 136 to 185 MB. [#282](https://github.com/Lucas-Bur/pix/pull/282)
+- A search over several projects adjusts the weights of the rankings to the query, like a search of one project. With four projects, a needed file came first for 56.7 instead of 53.3 % of 660 queries. [#281](https://github.com/Lucas-Bur/pix/pull/281)
+
+### Upgrade
+
+- pix reads existing indexes again once, at the next query. The vectors of unchanged chunks are kept.
+
 ## [1.5.1](https://github.com/Lucas-Bur/pix/compare/pix-v1.5.0...pix-v1.5.1) (2026-12-24)
 
 ### Maintenance
