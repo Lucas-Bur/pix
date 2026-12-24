@@ -1,7 +1,7 @@
 import { Effect, Option, type Layer } from "effect"
 import { Command } from "effect/cli"
 
-import { planQuery } from "../application/run-query.js"
+import { givenOptions } from "../domain/query.js"
 import { reportError } from "../lib/errors/error-format.js"
 import { executeQuery } from "./execute-query.js"
 import { flagsToOptions, queryCommandConfig } from "./query-options.js"
@@ -13,14 +13,15 @@ import { flagsToOptions, queryCommandConfig } from "./query-options.js"
  */
 export const makeQueryCommand = <ROut, E, RIn>(projectLayer: Layer.Layer<ROut, E, RIn>) =>
   Command.make("query", queryCommandConfig, ({ query, alias, copy, ...flags }) =>
-    Effect.gen(function* () {
-      const plan = yield* planQuery({
+    executeQuery(
+      {
         query: Option.getOrUndefined(query),
         alias: Option.getOrUndefined(alias),
-        ...flagsToOptions(flags),
-      })
-      yield* executeQuery(plan, copy, projectLayer)
-    }).pipe(Effect.catch(reportError)),
+        ...givenOptions(flagsToOptions(flags)),
+      },
+      copy,
+      projectLayer,
+    ).pipe(Effect.catch(reportError)),
   ).pipe(
     Command.withAlias("q"),
     Command.withDescription(

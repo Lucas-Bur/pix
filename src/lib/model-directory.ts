@@ -45,7 +45,7 @@ export const parserDirectory = (options: CacheLocationOptions = {}): string => {
 export const projectRegistryDirectory = (options: CacheLocationOptions = {}): string =>
   userCachePath("projects", options)
 
-/** Per-user directory with the queries of the MCP server, or `null` when `PIX_QUERY_LOG=off`. */
+/** Per-user directory with the query log, or `null` when `PIX_QUERY_LOG=off`. */
 export const queryLogDirectory = (options: CacheLocationOptions = {}): string | null => {
   const configured = (options.env ?? process.env).PIX_QUERY_LOG
   if (configured === "off") return null

@@ -289,6 +289,7 @@ it.effect("the MCP server logs what an agent asked and got, without source text"
 
     expect(entries).toEqual([
       expect.objectContaining({
+        client: "mcp",
         project: process.cwd(),
         request: { query: "test", top: 1, includeText: true },
         durationMs: expect.any(Number),

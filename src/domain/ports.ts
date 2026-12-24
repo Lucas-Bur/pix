@@ -726,7 +726,7 @@ export class ProjectRegistry extends Context.Service<
 
 // === Query Log Port ===
 
-/** Port for the local record of MCP queries, which shows how agents search and what they get. */
+/** Port for the local record of queries, which shows how agents and users search and what they get. */
 export class QueryLog extends Context.Service<
   QueryLog,
   {
