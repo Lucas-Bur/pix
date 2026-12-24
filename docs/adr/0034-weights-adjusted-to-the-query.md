@@ -17,8 +17,8 @@ fit. Those fits had 419 queries, and for 95 % of them a right file was already a
 coefficients are in `SIGNAL_COEFFICIENTS` and are the same for every Dense model.
 
 - The strongest effect is that BM25 and Sparse count more, and Dense less, when the index knows the words of the query.
-- `mergeProjects` keeps the base weights. It has no term coverage, and nobody measured the factors there.
-  In a query over several projects, the factors only decide which results each project contributes.
+- In a query over several projects, each project adjusts the weights with its own index and returns them with its results.
+  `mergeProjects` fuses the results again with the mean of these weights.
 - The influences in `PRODUCTION_ROUTER_CONFIG` stay at zero. The beam search of the benchmark still uses them.
   Production does not read them, so a result of that search has to replace the coefficients, not add to them.
 
@@ -31,6 +31,20 @@ the method and all numbers.
 
 A simpler change was tested as well: BM25 times 2, Sparse and the start of the file times 1.5, without signals. It gained
 1.1 points on the four repositories, and its interval included zero.
+
+For several projects, 660 queries about 11 repositories were searched in all of them, and in groups of four. The table has
+the share of needed files among the first five:
+
+| Weights for the merge                               | 4 projects | 11 projects |
+| --------------------------------------------------- | ---------: | ----------: |
+| base weights                                        |       73.0 |        67.8 |
+| mean of the projects                                |       74.1 |        69.3 |
+| of the project that knows most words of the query   |       74.2 |        69.4 |
+| calculated again from the merged rankings           |       73.6 |        69.3 |
+| For comparison: only the repository with the answer |       79.2 |        79.2 |
+
+The first place rises from 53.3 to 56.7 and from 47.9 to 53.8 % with the mean. The three variants differ by less than their
+intervals, and the mean needs the least code. More results per project do not change the first five.
 
 ## Consequences
 

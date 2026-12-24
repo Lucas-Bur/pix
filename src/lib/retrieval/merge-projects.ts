@@ -9,6 +9,7 @@ import {
   PRODUCTION_ROUTER_CONFIG,
   type ChannelName,
   type FileSignalName,
+  type RankingWeights,
 } from "../../domain/retrieval.js"
 import { fuseWithFiles } from "./fuse-with-files.js"
 
@@ -27,6 +28,23 @@ const dropFoundByOthers = <A extends Location>(
     roots.set(key, root)
     return root === item.root
   })
+}
+
+/** Mean of the weights that the projects chose for the query. */
+const meanWeights = (responses: readonly ProjectQueryResponse[]): RankingWeights => {
+  const chosen = responses.flatMap(({ weights }) => weights ?? [])
+  if (chosen.length === 0) return BASE_WEIGHTS
+  const mean = (name: keyof RankingWeights) =>
+    chosen.reduce((sum, weights) => sum + weights[name], 0) / chosen.length
+  return {
+    identity: mean("identity"),
+    camelcase: mean("camelcase"),
+    bm25: mean("bm25"),
+    dense: mean("dense"),
+    sparse: mean("sparse"),
+    importNames: mean("importNames"),
+    fileStart: mean("fileStart"),
+  }
 }
 
 /**
@@ -74,8 +92,7 @@ export const mergeProjects = (
       (left, right) => right.score - left.score,
     )
   }
-  // Adjusting the weights to the query needs the term coverage of an index.
-  const merged = fuseWithFiles(rankings, BASE_WEIGHTS, PRODUCTION_ROUTER_CONFIG, {
+  const merged = fuseWithFiles(rankings, meanWeights(responses), PRODUCTION_ROUTER_CONFIG, {
     rankings: { importNames: fileRanking("importNames"), fileStart: fileRanking("fileStart") },
     fileOf: (chunkIndex) => path(candidates[chunkIndex]!),
   })

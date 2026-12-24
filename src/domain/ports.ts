@@ -391,7 +391,10 @@ export interface IndexStatus extends IndexStats {
 }
 
 /** Result of a search operation, including any chunk line validation errors encountered. */
-export type SearchResponse = Pick<ProjectQueryResponse, "dense" | "results" | "validationErrors">
+export type SearchResponse = Pick<
+  ProjectQueryResponse,
+  "dense" | "weights" | "results" | "validationErrors"
+>
 
 /** Input for `IndexStore.persistIndex`: a complete index and the contract it was built with. */
 export interface PersistIndexInput extends IndexContract {

@@ -60,6 +60,7 @@ export const queryCurrentProject = (input: QueryRequest) =>
     return {
       root: process.cwd(),
       dense: response.dense,
+      ...(response.weights && { weights: response.weights }),
       ...(indexResult.excludedRepositories.length > 0 && {
         excludedRepositories: indexResult.excludedRepositories,
       }),
