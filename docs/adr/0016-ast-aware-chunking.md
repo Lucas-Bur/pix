@@ -55,6 +55,21 @@ along lines, without losing the rest of the index. A syntax error inside an othe
 not reported, because it only makes the cut positions around it less precise. Reusing the extension registry keeps parser
 selection in one place.
 
+C, C++, and C# were measured with 180 queries about eShop, LevelDB, and libuv, in points of the objective in
+[BASELINE.md](../../benchmarks/BASELINE.md#fit-with-harder-questions-and-gradient-descent):
+
+| Queries                                       | Gain | 95 % interval |
+| --------------------------------------------- | ---: | ------------: |
+| all                                           |  1.8 |   -0.8 to 4.5 |
+| question, keywords, and name, as agents write |  4.2 |    0.2 to 8.7 |
+| question alone                                | -3.0 |   -7.6 to 1.4 |
+| libuv (C)                                     |  4.5 |    0.2 to 9.5 |
+| LevelDB (C++)                                 |  1.2 |   -2.1 to 4.9 |
+| eShop (C#)                                    | -0.3 |   -5.4 to 5.1 |
+
+With the names from the parser but chunks along lines, the gain is 0.9 points. The three grammars raise the installed size
+from 136 to 249 MB. SQL has no parser, because the maintained grammar generates its code during the installation.
+
 ## Consequences
 
 AST-supported source receives semantic boundaries without producing tiny embeddings for each import or
