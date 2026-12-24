@@ -87,3 +87,10 @@ export const PARSERS: Readonly<Record<ParserName, ParserPackage>> = {
     megabytes: 4,
   },
 }
+
+/** Grammar of a file type. The TypeScript parser has a second one for files with JSX. */
+export type Grammar = ParserName | "tsx"
+
+/** Parser that contains a grammar. */
+export const parserOf = (grammar: Grammar): ParserName =>
+  grammar === "tsx" ? "typescript" : grammar

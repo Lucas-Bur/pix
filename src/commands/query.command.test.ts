@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest"
 import type { FileTree } from "@lucas-bur/effect-memfs"
 import { Effect, Layer, Ref } from "effect"
+import { vi } from "vitest"
 
 import { testClipboard } from "../../tests/test-utils/clipboard.js"
 import {
@@ -16,6 +17,7 @@ import { makeLargeIndexSeed, TEST_CONFIG_JSON } from "../../tests/test-utils/fix
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer, type TestIndexSeed } from "../../tests/test-utils/testLayer.js"
 import { ProjectRegistry, ProjectSearch } from "../domain/ports.js"
+import { ScannerLive } from "../services/scanner.js"
 import { makeQueryCommand } from "./query.js"
 
 const run = runCommand(makeQueryCommand(Layer.empty))
@@ -345,4 +347,25 @@ it.effect("pix query does not claim that nothing was found when the limit left i
     yield* expectLogEntry(ref, { severity: "warn", messageIncludes: "1 further result(s)" })
     expect(JSON.stringify(yield* Ref.get(ref))).not.toContain("No results found")
   })
+})
+
+it.effect("pix query names missing parsers once while it creates the index", () => {
+  const { ref, layer } = silentDisplay()
+  return Effect.gen(function* () {
+    vi.stubEnv("PIX_PARSER_DIR", "/nonexistent")
+    yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()))
+    yield* run(["query", "test"])
+    const notices = (yield* Ref.get(ref)).filter(
+      (entry) => entry._tag === "log" && entry.message.includes("pix parser add"),
+    )
+    expect(notices).toHaveLength(1)
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: { ".pix/config.json": TEST_CONFIG_JSON, "src/a.ts": "export const test = 1" },
+        scannerLayer: ScannerLive,
+        displayLayer: layer,
+      }),
+    ),
+  )
 })

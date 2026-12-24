@@ -13,7 +13,7 @@ import {
   currentSystem,
   installationDirectory,
   isParserInstalled,
-  loadParser,
+  isParserUsable,
   requireParser,
 } from "../lib/parsing/load-parser.js"
 import { ensurePinnedFile, extractArchive, installDirectory } from "../lib/pinned-file.js"
@@ -44,7 +44,7 @@ const download = async (name: ParserName, signal: AbortSignal) => {
 }
 
 const install = async (name: ParserName, signal: AbortSignal) => {
-  if (loadParser(name) !== null) return false
+  if (isParserUsable(name)) return false
   const directory = installationDirectory(name)
   // Anything left here is damaged and would keep the new files from their place.
   await rm(directory, { recursive: true, force: true })
@@ -60,12 +60,13 @@ const install = async (name: ParserName, signal: AbortSignal) => {
 
 /** Delete all versions of a parser, also those of other pix versions. */
 const remove = async (name: ParserName) => {
-  const wasInstalled = isParserInstalled(name)
-  const entries = await readdir(parserDirectory()).catch(() => [])
-  for (const entry of entries.filter((entry) => entry.startsWith(`${name}-`))) {
+  const all = await readdir(parserDirectory()).catch(() => [])
+  const entries = all.filter((entry) => entry.startsWith(`${name}-`))
+  for (const entry of entries) {
     await rm(join(parserDirectory(), entry), { recursive: true, force: true })
   }
-  return wasInstalled
+  // An interrupted installation leaves a directory with this ending.
+  return entries.some((entry) => !entry.endsWith(".part"))
 }
 
 const asParserError = (message: string) => (cause: unknown) =>
@@ -77,8 +78,7 @@ const asParserError = (message: string) => (cause: unknown) =>
 /** Parsers in the user's cache directory, downloaded from the npm registry. */
 export const ParserStoreLive = Layer.succeed(ParserStore, {
   installed: Effect.sync(() => new Set(ParserNameSchema.literals.filter(isParserInstalled))),
-  usable: (names) =>
-    Effect.sync(() => new Set([...names].filter((name) => loadParser(name) !== null))),
+  usable: (names) => Effect.sync(() => new Set([...names].filter(isParserUsable))),
   install: (name) =>
     Effect.tryPromise({
       try: (signal) => install(name, signal),

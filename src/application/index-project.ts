@@ -15,7 +15,7 @@ import type { Identifier } from "../domain/identifier.js"
 import { fitsContract } from "../domain/index-data.js"
 import type { FileManifestEntry, IndexContract, StoredChunk } from "../domain/index-data.js"
 import type { IndexResponse } from "../domain/index.js"
-import type { ParserName } from "../domain/parsers.js"
+import { parserOf, type ParserName } from "../domain/parsers.js"
 import { Display } from "../domain/ports.js"
 import {
   ConfigStore,
@@ -56,7 +56,6 @@ import { embedWithinLimit, fileStartText } from "../lib/file-start.js"
 import { formatDeviceWarnings } from "../lib/formatting/devices.js"
 import { formatDiagnostics, formatMissingParsers } from "../lib/formatting/diagnostics.js"
 import { formatBytes } from "../lib/formatting/search-output.js"
-import { parserOf } from "../lib/parsing/load-parser.js"
 import { pathMatcher } from "../lib/path-filter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
@@ -783,11 +782,15 @@ const make = Effect.gen(function* () {
     brief: boolean,
   ): Effect.Effect<IndexResult, IndexError> =>
     Effect.gen(function* () {
-      if (!brief)
+      const missingParsers = yield* missingParsersOf(status.diagnostics)
+      if (!brief) {
         yield* d.log(
           `Index already fresh (${status.files} files, ${status.chunks} chunks)`,
           "success",
         )
+        const notice = formatMissingParsers(missingParsers)
+        if (notice) yield* d.log(notice, "warn")
+      }
       return {
         success: true as const,
         refresh: "none",
@@ -804,7 +807,7 @@ const make = Effect.gen(function* () {
         reusedFiles,
         processedFiles: 0,
         diagnostics: status.diagnostics,
-        missingParsers: yield* missingParsersOf(status.diagnostics),
+        missingParsers,
         newlyMissingParsers: [],
         devices: status.devices,
         excludedRepositories,

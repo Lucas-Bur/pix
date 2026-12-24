@@ -6,6 +6,7 @@ import { expect, it } from "@effect/vitest"
 import { Effect, Exit, Layer, Option, Ref } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
+import { vi } from "vitest"
 
 import { makeFailingIndexStore } from "../../tests/test-utils/command.js"
 import {
@@ -1083,8 +1084,18 @@ it.effect("IndexProject.index names missing parsers before it starts the models"
     })),
   ).pipe(Layer.provide(defaultEmbedderLayer))
   return Effect.gen(function* () {
+    vi.stubEnv("PIX_PARSER_DIR", "/nonexistent")
+    yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()))
     yield* (yield* IndexProject).index({ brief: true })
     expect(noticesAtStart).toHaveLength(1)
+
+    const last = Effect.map(Ref.get(ref), (entries) => entries.at(-1))
+    expect((yield* (yield* IndexProject).index()).refresh).toBe("none")
+    expect(yield* last).toMatchObject({ severity: "warn" })
+    yield* (yield* IndexProject).index({ brief: true })
+    expect(
+      (yield* Ref.get(ref)).filter((entry) => "severity" in entry && entry.severity === "warn"),
+    ).toHaveLength(2)
   }).pipe(
     Effect.provide(
       testLayer({
@@ -1092,9 +1103,6 @@ it.effect("IndexProject.index names missing parsers before it starts the models"
         scannerLayer: ScannerLive,
         displayLayer: layer,
         embedderLayer,
-        parserStoreLayer: Layer.mock(ParserStore, {
-          usable: () => Effect.succeed(new Set<ParserName>()),
-        }),
       }),
     ),
     Effect.scoped,

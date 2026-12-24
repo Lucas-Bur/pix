@@ -104,3 +104,15 @@ it.effect("pix parser add reports a failed download", () => {
   )
   return assertCommandError(run(["add", "go"]), ref, "PARSER_ERROR").pipe(Effect.provide(app))
 })
+
+it.effect("a failure names the parsers that were already changed", () => {
+  const fails = (name: ParserName) =>
+    name === "rust" ? new ParserError({ message: "Failed: rust" }) : Effect.succeed(true)
+  const { ref, app } = setup(Layer.mock(ParserStore, { install: fails, remove: fails }))
+  return Effect.gen(function* () {
+    yield* Effect.exit(run(["add", "go", "rust"]))
+    yield* expectLogEntry(ref, { severity: "error", messageIncludes: "Installed before that: go" })
+    yield* Effect.exit(run(["remove", "go", "rust"]))
+    yield* expectLogEntry(ref, { severity: "error", messageIncludes: "Removed before that: go" })
+  }).pipe(Effect.provide(app))
+})

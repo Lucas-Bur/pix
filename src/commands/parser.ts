@@ -21,19 +21,25 @@ const changeParsers = (add: readonly ParserName[], remove: readonly ParserName[]
     const d = yield* Display
     const store = yield* ParserStore
     const added: ParserName[] = []
+    const removed: ParserName[] = []
+    /** Name what was already changed when a later parser fails. */
+    const withProgress = ({ message, cause }: ParserError) => {
+      const done = [
+        ...(added.length > 0 ? [`Installed before that: ${added.join(", ")}`] : []),
+        ...(removed.length > 0 ? [`Removed before that: ${removed.join(", ")}`] : []),
+      ]
+      return new ParserError({ message: [message, ...done].join("\n"), cause })
+    }
     for (const name of new Set(add)) {
       const isNew = yield* d.spinner(
         `Installing ${PARSERS[name].label}...`,
-        store.install(name).pipe(
-          Effect.mapError(({ message, cause }) => {
-            const done = added.length > 0 ? `\nInstalled before that: ${added.join(", ")}` : ""
-            return new ParserError({ message: message + done, cause })
-          }),
-        ),
+        store.install(name).pipe(Effect.mapError(withProgress)),
       )
       if (isNew) added.push(name)
     }
-    const removed = yield* Effect.filter(new Set(remove), store.remove)
+    for (const name of new Set(remove)) {
+      if (yield* store.remove(name).pipe(Effect.mapError(withProgress))) removed.push(name)
+    }
     const installed = [...(yield* store.installed)]
     yield* d.json({ added, removed, installed })
     if (added.length > 0)

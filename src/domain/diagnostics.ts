@@ -28,15 +28,17 @@ export const MissingParserSchema = Schema.Struct({
 /** Parser that is not installed, and the number of indexed files that need it. */
 export type MissingParser = typeof MissingParserSchema.Type
 
-/** Count the files per parser that they need but were indexed without, most files first. */
-export const countNeededParsers = (
-  diagnostics: readonly Pick<IndexDiagnostic, "parser">[],
-): readonly MissingParser[] => {
+/** Add up the files per parser, most files first. */
+export const sumMissingParsers = (entries: readonly MissingParser[]): readonly MissingParser[] => {
   const counts = new Map<ParserName, number>()
-  for (const { parser } of diagnostics) {
-    if (parser) counts.set(parser, (counts.get(parser) ?? 0) + 1)
-  }
+  for (const { parser, files } of entries) counts.set(parser, (counts.get(parser) ?? 0) + files)
   return [...counts]
     .map(([parser, files]) => ({ parser, files }))
     .sort((left, right) => right.files - left.files)
 }
+
+/** Count the files per parser that they need but were indexed without. */
+export const countNeededParsers = (
+  diagnostics: readonly Pick<IndexDiagnostic, "parser">[],
+): readonly MissingParser[] =>
+  sumMissingParsers(diagnostics.flatMap(({ parser }) => (parser ? [{ parser, files: 1 }] : [])))

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { vi } from "vitest"
 
-import { ParserNameSchema, PARSERS } from "../domain/parsers.js"
+import { ParserNameSchema, PARSERS, type ParserName } from "../domain/parsers.js"
 import { ParserStore } from "../domain/ports.js"
 import { bindingFile, installationDirectory, loadParser } from "../lib/parsing/load-parser.js"
 import { ParserStoreLive } from "./parser-store.js"
@@ -77,7 +77,7 @@ it.effect("does not download an installed parser and removes all of its versions
     vi.stubEnv("PIX_PARSER_DIR", directory)
     yield* Effect.promise(() => mkdir(join(directory, "c-0.1.0")))
     yield* Effect.promise(() => mkdir(join(directory, "cpp-0.1.0")))
-    expect(yield* store.remove("c")).toBe(false)
+    expect(yield* store.remove("c")).toBe(true)
     expect(yield* Effect.promise(() => readdir(directory))).toEqual(["cpp-0.1.0"])
     expect(yield* store.remove("go")).toBe(false)
   }).pipe(Effect.provide(ParserStoreLive)),
@@ -93,21 +93,21 @@ it("loads a parser only while it is installed", () => {
   expect(loadParser("tsx")).toBeNull()
 })
 
-/** Pack the dev dependency for Go like npm does and use it as the download. */
-const packGo = async () => {
-  const source = resolve("node_modules", PARSERS.go.packageName)
+/** Pack a dev dependency like npm does and use it as the download. */
+const pack = async (name: ParserName) => {
+  const source = resolve("node_modules", PARSERS[name].packageName)
   const root = join(directory, "pack")
-  await mkdir(dirname(join(root, "package", bindingFile("go"))), { recursive: true })
+  await mkdir(dirname(join(root, "package", bindingFile(name))), { recursive: true })
   await copyFile(join(source, "LICENSE"), join(root, "package/LICENSE"))
-  await copyFile(join(source, bindingFile("go")), join(root, "package", bindingFile("go")))
+  await copyFile(join(source, bindingFile(name)), join(root, "package", bindingFile(name)))
   await writeFile(join(root, "package/parser.c"), "int unused;")
-  fake.archive = join(directory, "go.tgz")
+  fake.archive = join(directory, `${name}.tgz`)
   execFileSync("tar", ["-czf", fake.archive, "-C", root, "package"])
 }
 
 it.effect("keeps the native module and the license of a package", () =>
   Effect.gen(function* () {
-    yield* Effect.promise(packGo)
+    yield* Effect.promise(() => pack("go"))
     vi.stubEnv("PIX_PARSER_DIR", join(directory, "parsers"))
     const store = yield* ParserStore
     expect(yield* store.install("go")).toBe(true)
@@ -120,21 +120,43 @@ it.effect("keeps the native module and the license of a package", () =>
 
 it.effect("replaces a module that is damaged or missing", () =>
   Effect.gen(function* () {
-    yield* Effect.promise(packGo)
-    const parsers = join(directory, "parsers")
-    vi.stubEnv("PIX_PARSER_DIR", parsers)
-    // The process keeps a loaded parser, so this uses one that no other test loads.
+    yield* Effect.promise(() => pack("java"))
+    vi.stubEnv("PIX_PARSER_DIR", join(directory, "parsers"))
     const store = yield* ParserStore
     const module = join(installationDirectory("java"), bindingFile("java"))
     yield* Effect.promise(() => mkdir(dirname(module), { recursive: true }))
     yield* Effect.promise(() => writeFile(module, "damaged"))
     expect([...(yield* store.installed)]).toEqual(["java"])
     expect((yield* store.usable(["java"])).size).toBe(0)
+    expect(yield* store.install("java")).toBe(true)
+    expect((yield* store.usable(["java"])).size).toBe(1)
 
-    // The archive has no parser for Java, so nothing of the damaged one may remain.
-    const error = yield* Effect.flip(store.install("java"))
+    yield* Effect.promise(() => rm(module))
+    expect((yield* store.usable(["java"])).size).toBe(0)
+    expect(yield* store.install("java")).toBe(true)
+  }).pipe(Effect.provide(ParserStoreLive)),
+)
+
+it.effect("leaves nothing behind when the package has no module for this system", () =>
+  Effect.gen(function* () {
+    yield* Effect.promise(() => pack("go"))
+    const parsers = join(directory, "parsers")
+    vi.stubEnv("PIX_PARSER_DIR", parsers)
+    const error = yield* Effect.flip((yield* ParserStore).install("java"))
     expect(error.message).toContain("Could not install the parser java")
     expect(yield* Effect.promise(() => readdir(parsers))).toEqual([])
+  }).pipe(Effect.provide(ParserStoreLive)),
+)
+
+it.effect("keeps a loaded parser until the process ends", () =>
+  Effect.gen(function* () {
+    yield* Effect.promise(() => pack("rust"))
+    vi.stubEnv("PIX_PARSER_DIR", join(directory, "parsers"))
+    const store = yield* ParserStore
+    yield* store.install("rust")
+    expect(yield* store.remove("rust")).toBe(true)
+    expect((yield* store.usable(["rust"])).size).toBe(0)
+    expect(loadParser("rust")).not.toBeNull()
   }).pipe(Effect.provide(ParserStoreLive)),
 )
 

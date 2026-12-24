@@ -144,7 +144,7 @@ const projectsLayer = (requests: QueryRequest[], identities: Readonly<Record<str
             contextAfter: null,
           })),
           validationErrors: [],
-          warnings: [],
+          warnings: [{ _tag: "ParsersMissing", parsers: [{ parser: "go", files: 2 }] }],
         })
       },
     }),
@@ -192,6 +192,10 @@ it.effect("runQuery searches every root once and ranks the results together", ()
     expect(response.results[0]).toMatchObject({ rank: 1, root: "/notes", file: "1.md" })
     expect(response.results).toHaveLength(2)
     expect(response.results[1]!.text).toContain(" [...]")
+    expect(response.warnings).toContainEqual({
+      _tag: "ParsersMissing",
+      parsers: [{ parser: "go", files: 4 }],
+    })
   }).pipe(Effect.provide(projectsLayer(requests, {})))
 })
 

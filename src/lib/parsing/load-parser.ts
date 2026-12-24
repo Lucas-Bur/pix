@@ -4,11 +4,8 @@ import { join } from "node:path"
 
 import Parser from "tree-sitter"
 
-import { PARSERS, type ParserName } from "../../domain/parsers.js"
+import { parserOf, PARSERS, type Grammar, type ParserName } from "../../domain/parsers.js"
 import { parserDirectory } from "../model-directory.js"
-
-/** Grammar of a file type. The TypeScript parser has a second one for files with JSX. */
-export type Grammar = ParserName | "tsx"
 
 type Language = NonNullable<Parameters<Parser["setLanguage"]>[0]>
 
@@ -16,11 +13,9 @@ type Language = NonNullable<Parameters<Parser["setLanguage"]>[0]>
 type Binding = Language & { readonly typescript?: Language; readonly tsx?: Language }
 
 const require = createRequire(import.meta.url)
-const loaded = new Map<Grammar, Parser>()
 
-/** Parser that contains a grammar. */
-export const parserOf = (grammar: Grammar): ParserName =>
-  grammar === "tsx" ? "typescript" : grammar
+/** Loaded parsers by the path of their module and their grammar. */
+const loaded = new Map<string, Parser>()
 
 /** Operating system and processor as in the names of native modules. */
 export const currentSystem = (): string => `${process.platform}-${process.arch}`
@@ -36,32 +31,40 @@ export const installationDirectory = (name: ParserName): string =>
 export const bindingFile = (name: ParserName): string =>
   join("prebuilds", currentSystem(), `${PARSERS[name].packageName.replace("/", "+")}.node`)
 
+const bindingPath = (name: ParserName): string =>
+  join(installationDirectory(name), bindingFile(name))
+
+const loadedKey = (grammar: Grammar): string => `${bindingPath(parserOf(grammar))} ${grammar}`
+
 /** Whether the user installed a parser. */
-export const isParserInstalled = (name: ParserName): boolean =>
-  existsSync(join(installationDirectory(name), bindingFile(name)))
+export const isParserInstalled = (name: ParserName): boolean => existsSync(bindingPath(name))
 
 /** Load the parser for a grammar. Throws when its native module is missing or does not load. */
 export const requireParser = (grammar: Grammar): Parser => {
-  const known = loaded.get(grammar)
+  const known = loaded.get(loadedKey(grammar))
   if (known) return known
-  const name = parserOf(grammar)
-  const binding: Binding = require(join(installationDirectory(name), bindingFile(name)))
+  const binding: Binding = require(bindingPath(parserOf(grammar)))
   const language = grammar === "tsx" ? binding.tsx : (binding.typescript ?? binding)
   const parser = new Parser()
   parser.setLanguage(language)
-  loaded.set(grammar, parser)
+  loaded.set(loadedKey(grammar), parser)
   return parser
 }
 
 /**
  * Load the parser for a grammar, or return `null` when it is not installed or does not load. A
- * running MCP server notices parsers that were installed or removed after its start.
+ * loaded parser stays available when the user removes it, so that a running refresh treats all
+ * steps of a file alike.
  */
 export const loadParser = (grammar: Grammar): Parser | null => {
-  if (!isParserInstalled(parserOf(grammar))) return null
+  if (!loaded.has(loadedKey(grammar)) && !isParserInstalled(parserOf(grammar))) return null
   try {
     return requireParser(grammar)
   } catch {
     return null
   }
 }
+
+/** Whether a parser is installed at this moment and loads on this system. */
+export const isParserUsable = (name: ParserName): boolean =>
+  isParserInstalled(name) && loadParser(name) !== null

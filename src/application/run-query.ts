@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 
+import { sumMissingParsers } from "../domain/diagnostics.js"
 import { AliasValidationError, ProjectSearchError } from "../domain/errors.js"
 import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
 import { DEFAULT_ALIAS } from "../domain/query-alias.js"
@@ -10,6 +11,7 @@ import {
   type QueryInput,
   type QueryRequest,
   type QueryResponse,
+  type QueryWarning,
   type SavedQueryOptions,
 } from "../domain/query.js"
 import { clampTopK } from "../lib/config/validation.js"
@@ -126,6 +128,14 @@ export const planQuery = ({ query: text, alias: name, ...options }: QueryInput) 
     })
   })
 
+/** One warning for the parsers that any of the searched projects is missing. */
+const parserWarning = (warnings: readonly QueryWarning[]): readonly QueryWarning[] => {
+  const parsers = sumMissingParsers(
+    warnings.flatMap((warning) => (warning._tag === "ParsersMissing" ? warning.parsers : [])),
+  )
+  return parsers.length > 0 ? [{ _tag: "ParsersMissing", parsers }] : []
+}
+
 /** Search several projects and rank their results together. */
 const queryProjects = (names: readonly string[], { request, base }: QueryPlan) =>
   Effect.gen(function* () {
@@ -177,12 +187,7 @@ const queryProjects = (names: readonly string[], { request, base }: QueryPlan) =
       },
       results: mergeProjects(request, responses).slice(0, top),
       validationErrors: responses.flatMap(({ validationErrors }) => validationErrors),
-      warnings: [
-        ...warnings,
-        ...responses.flatMap((response) =>
-          response.warnings.filter(({ _tag }) => _tag === "ParsersMissing"),
-        ),
-      ],
+      warnings: [...warnings, ...parserWarning(responses.flatMap(({ warnings }) => warnings))],
     } satisfies QueryResponse
   })
 

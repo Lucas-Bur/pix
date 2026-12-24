@@ -658,7 +658,7 @@ export class ParserStore extends Context.Service<
     readonly usable: (names: Iterable<ParserName>) => Effect.Effect<ReadonlySet<ParserName>>
     /** Download a parser. Returns false when a usable one was already installed. */
     readonly install: (name: ParserName) => Effect.Effect<boolean, ParserError>
-    /** Delete a parser. Returns false when it was not installed. */
+    /** Delete all versions of a parser. Returns false when there was none. */
     readonly remove: (name: ParserName) => Effect.Effect<boolean, ParserError>
   }
 >()("ParserStore") {}
