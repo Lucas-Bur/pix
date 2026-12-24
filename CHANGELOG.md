@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.1](https://github.com/Lucas-Bur/pix/compare/pix-v1.5.0...pix-v1.5.1) (2026-12-24)
+
+### Maintenance
+
+- The code that weighs the rankings is split into smaller functions. Search results stay the same. [#279](https://github.com/Lucas-Bur/pix/pull/279)
+
 ## [1.5.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.4.1...pix-v1.5.0) (2026-12-24)
 
 ### Features
