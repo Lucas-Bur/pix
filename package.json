@@ -1,6 +1,6 @@
 {
   "name": "@lucas-bur/pix",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Lightweight local semantic project indexer",
   "keywords": [
     "cli",
