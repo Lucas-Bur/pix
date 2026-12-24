@@ -5,7 +5,7 @@ Current runs use the production SparseEmbedder and IndexStore.
 
 ## Path weights for test files (#205)
 
-Measured on 2026-12-23 with `f2llm-v2-80m` and the test patterns from the [guide](../docs/guide.md#path-weights). The variant
+Measured on 2026-12-23 with `f2llm-v2-80m` and the first 15 patterns of `TEST_PATHS` at that time, for a ranking without signals for whole files. The variant
 `production` was ranked again with each factor, without a reranker. The answer is in production code for 75 queries:
 the 15 `production-code` questions and the 60 queries of the T3 Code corpus, the only one of the six router
 corpora with test files among its chunks. It is in a test file for the 17 `test-code` questions.
@@ -29,6 +29,31 @@ corpora with test files among its chunks. It is in a test file for the 17 `test-
 
 Even 0.95 moved one test answer down, so the default is an empty list. The 17 test questions are too
 few to measure a small loss precisely, and 14 of them contain the word "test".
+
+### Path weights with the current ranking
+
+Measured on 2026-12-24 with `f2llm-v2-80m`, after the signals for whole files (ADR 0033) and the weights adjusted to the
+query (ADR 0034). Both put the right file first more often by themselves, so lower test files gain less than above. A
+query about tests has its answer only in files that `TEST_PATHS` matches. "First 5" counts queries with a right file there.
+
+| Queries                                               |  Factor | Right file first | Right file in the first 5 |
+| ----------------------------------------------------- | ------: | ---------------: | ------------------------: |
+| production, the same 75 as above                      | 1 (off) |               55 |                        72 |
+| production, the same 75 as above                      |     0.9 |               56 |                        72 |
+| tests, the same 17 as above                           | 1 (off) |                9 |                        17 |
+| tests, the same 17 as above                           |     0.9 |                8 |                        17 |
+| production, 356 from six repositories of needed files | 1 (off) |              214 |                       316 |
+| production, 356 from six repositories of needed files |    0.95 |              221 |                       317 |
+| production, 356 from six repositories of needed files |     0.9 |              224 |                       320 |
+| production, 356 from six repositories of needed files |     0.8 |              224 |                       321 |
+| tests, 4 from the same repositories                   | 1 (off) |                4 |                         4 |
+| tests, 4 from the same repositories                   |     0.9 |                4 |                         4 |
+| tests, 4 from the same repositories                   |     0.8 |                3 |                         4 |
+
+The six repositories are django-oscar, trpc, petclinic-ms, nowinandroid, leveldb, and umami. The queries come from 90
+questions in four forms, so they are not independent. The patterns added to `TEST_PATHS` since the first measurement match
+no indexed file of these corpora. In the complete file lists of the benchmark repositories they match 21 more files, all of
+them in `e2e` folders.
 
 ## Signals for whole files
 

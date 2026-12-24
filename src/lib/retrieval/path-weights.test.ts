@@ -1,17 +1,11 @@
-import { readFileSync } from "node:fs"
-
 import { expect, test } from "@effect/vitest"
-import { Schema } from "effect"
 
-import { ConfigSchema, type Config } from "../../domain/config.js"
+import { activePathWeights, type Config } from "../../domain/config.js"
 import { applyPathWeights } from "./path-weights.js"
 
-/** The entry for test files that the guide recommends. */
-const documented = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ pathWeights: ConfigSchema.fields.pathWeights })),
-)(/```json\n(\{\s+"pathWeights"[^`]+)```/u.exec(readFileSync("docs/guide.md", "utf8"))?.[1])
+const lowerTests = activePathWeights({ testFiles: { lower: true, paths: [] }, pathWeights: [] })
 
-const weightOf = (file: string, rules: Config["pathWeights"] = documented.pathWeights) =>
+const weightOf = (file: string, rules: Config["pathWeights"] = lowerTests) =>
   applyPathWeights([{ file, score: 1 }], rules)[0]!.pathWeight
 
 test("a lower weight moves a result down but keeps it", () => {
@@ -54,7 +48,17 @@ test.each([
   "src/UserServiceTest.kt",
   "src/UserServiceTests.java",
   "src/UserServiceIT.java",
-])("the documented patterns lower the test path %s", (file) => {
+  "App.Tests/Helpers.cs",
+  "spec/models/user_spec.rb",
+  "spec/support/login.rb",
+  "src/test_parser.c",
+  "src/parser_unittest.cc",
+  "src/parser/test.rs",
+  "pkg/testdata/input.json",
+  "cypress/support/commands.ts",
+  "web/login.cy.ts",
+  "src/types.test-d.ts",
+])("the patterns for test files lower the test path %s", (file) => {
   expect(weightOf(file)).toBeLessThan(1)
 })
 
@@ -71,6 +75,24 @@ test.each([
   "src/contests/list.py",
   "src/latest/index.ts",
   "api/openapi.spec.yaml",
-])("the documented patterns leave %s alone", (file) => {
+  "spec/openapi.yaml",
+  "docs/spec/index.md",
+  "src/spec/parser.ts",
+  "src/test_utils.ts",
+  "src/contest.rs",
+])("the patterns for test files leave %s alone", (file) => {
   expect(weightOf(file)).toBe(1)
+})
+
+test("patterns of the project count as tests, and its path weights decide after them", () => {
+  const pathWeights = [{ paths: ["test/resources/"], weight: 1 }]
+  const testFiles = { lower: true, paths: ["*.servertest.ts"] }
+  const rules = activePathWeights({ testFiles, pathWeights })
+  expect(weightOf("web/a.servertest.ts")).toBe(1)
+  expect(weightOf("web/a.servertest.ts", rules)).toBeLessThan(1)
+  expect(weightOf("test/a.ts", rules)).toBeLessThan(1)
+  expect(weightOf("test/resources/a.csv", rules)).toBe(1)
+  expect(activePathWeights({ testFiles: { ...testFiles, lower: false }, pathWeights })).toEqual(
+    pathWeights,
+  )
 })

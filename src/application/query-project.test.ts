@@ -157,7 +157,7 @@ it.effect("QueryProject trusts BM25 more when the index knows the words of the q
   )
 })
 
-const LOWER_TESTS = [{ paths: ["*.test.ts"], weight: 0.9 }]
+const LOWER_TESTS = { lower: true, paths: [] }
 
 it.effect("QueryProject picks the reranker shortlist after path weights", () => {
   const spec = makeChunk({ file: "src/parse.test.ts", text: "parse" })
@@ -174,7 +174,7 @@ it.effect("QueryProject picks the reranker shortlist after path weights", () => 
       testLayer({
         contents: {
           ".pix/config.json": makeConfigJson({
-            pathWeights: LOWER_TESTS,
+            testFiles: LOWER_TESTS,
             reranker: { url: "http://127.0.0.1:8091", candidates: 1, managed: false },
           }),
           [spec.file]: spec.text,
@@ -434,7 +434,7 @@ it.effect("QueryProject applies the path weights configured at query time", () =
 
     expect(yield* query()).toEqual(["src/parse.test.ts", "src/parse.ts"])
 
-    yield* store.writeConfig({ ...DEFAULT_CONFIG, pathWeights: LOWER_TESTS })
+    yield* store.writeConfig({ ...DEFAULT_CONFIG, testFiles: LOWER_TESTS })
     expect(yield* query()).toEqual(["src/parse.ts", "src/parse.test.ts"])
     expect(yield* query({ topK: 1 })).toEqual(["src/parse.ts"])
     expect(yield* query({ topK: 1, onlyPaths: ["*.test.ts"] })).toEqual(["src/parse.test.ts"])

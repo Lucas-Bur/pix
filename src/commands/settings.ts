@@ -19,6 +19,7 @@ import {
   unknownPreset,
 } from "../domain/llama-models.js"
 import { ConfigStore, Display } from "../domain/ports.js"
+import { NonEmptyTextSchema } from "../domain/text.js"
 import { reportError } from "../lib/errors/error-format.js"
 
 /** Flags shared by the project settings command and its setup alias. */
@@ -49,6 +50,21 @@ export const setupFlags = {
     Flag.withDescription("Hybrid candidate pool sent to the reranker (1–100, default: 20)"),
     Flag.optional,
   ),
+  lowerTests: Flag.Literals("lower-tests", ["on", "off"]).pipe(
+    Flag.withDescription(
+      "Rank test files a little lower, so they push less production code down (default: off)",
+    ),
+    Flag.optional,
+  ),
+  testPaths: Flag.String("test-path").pipe(
+    Flag.withSchema(NonEmptyTextSchema),
+    Flag.withMetavar("PATTERN"),
+    Flag.withDescription(
+      "Also treat files that match this gitignore-style pattern as tests, and rank test files lower; may be repeated, replaces the saved patterns",
+    ),
+    Flag.atLeast(0),
+    Flag.map((paths) => (paths.length > 0 ? Option.some(paths) : Option.none())),
+  ),
 }
 
 /** Effect CLI inputs mapped to the project settings. */
@@ -64,6 +80,7 @@ const describe = (config: Config) => ({
       ? "managed"
       : "external"
     : null,
+  lowerTests: config.testFiles.lower ? "on" : "off",
   config,
 })
 
@@ -149,6 +166,31 @@ const chooseReranker = (
     }
   })
 
+const askForTests = (current: Config["testFiles"]) =>
+  Effect.gen(function* () {
+    const lower = yield* (yield* Display).select(
+      "Rank of test files",
+      [
+        { value: "off", label: "Same as other files" },
+        { value: "on", label: "A little lower · production code comes first more often" },
+      ],
+      current.lower ? "on" : "off",
+    )
+    return { ...current, lower: lower === "on" }
+  })
+
+/** Patterns switch the lower rank on, unless the same call switches it off. */
+const chooseTests = (
+  { lowerTests, testPaths }: SetupInput,
+  current: Config["testFiles"],
+): Config["testFiles"] => ({
+  lower: Option.match(lowerTests, {
+    onNone: () => Option.isSome(testPaths) || current.lower,
+    onSome: (value) => value === "on",
+  }),
+  paths: Option.getOrElse(testPaths, () => current.paths),
+})
+
 /** Inspect the resolved config used by CLI and MCP. */
 export const showProjectConfig = Effect.gen(function* () {
   const display = yield* Display
@@ -167,7 +209,7 @@ export const showConfigCommand = Command.make("show", {}, () => showProjectConfi
   Command.withDescription("Show the resolved project configuration used by the CLI and MCP"),
 )
 
-/** Select and persist the Dense model and optional reranker. */
+/** Select and persist the Dense model, the optional reranker, and the rank of test files. */
 export const configureProject = (input: SetupInput) =>
   Effect.gen(function* () {
     const display = yield* Display
@@ -188,13 +230,16 @@ export const configureProject = (input: SetupInput) =>
     const reranker = interactive
       ? yield* askForReranker(currentReranker)
       : yield* chooseReranker(input, currentReranker)
-    const config = { ...base, embedder, ...(reranker && { reranker }) }
+    const testFiles = interactive
+      ? yield* askForTests(previous.testFiles)
+      : chooseTests(input, previous.testFiles)
+    const config = { ...base, embedder, testFiles, ...(reranker && { reranker }) }
     yield* store.writeConfig(config)
     const status = describe(config)
     const embeddingsChanged =
       denseSettingsIdentity(previous.embedder) !== denseSettingsIdentity(embedder)
     yield* display.log(
-      `Saved ${config.embedder.model} (${status.denseServerMode} server) and reranker ${status.rerankerMode}.`,
+      `Saved ${config.embedder.model} (${status.denseServerMode} server), reranker ${status.rerankerMode}, and lower rank for tests ${status.lowerTests}.`,
       "success",
     )
     if (embeddingsChanged)
