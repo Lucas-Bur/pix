@@ -1,13 +1,14 @@
 import { Effect, type Layer } from "effect"
 
+import { logQuery } from "../application/log-query.js"
 import {
+  planQuery,
   searchCurrentProject,
   searchesProjects,
   searchProjects,
-  type QueryPlan,
 } from "../application/run-query.js"
 import { Clipboard, Display } from "../domain/ports.js"
-import type { QueryResponse, QueryWarning } from "../domain/query.js"
+import type { QueryInput, QueryResponse, QueryWarning } from "../domain/query.js"
 import { formatMissingParsers } from "../lib/formatting/diagnostics.js"
 import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
 import { formatResult, toQueryOutput } from "../lib/formatting/search-output.js"
@@ -43,30 +44,38 @@ const renderResults = (d: typeof Display.Service, response: QueryResponse): Effe
   })
 
 /**
- * Execute a planned query and present it through the CLI adapter. `projectLayer` is only built to
+ * Run a query, log it, and present it through the CLI adapter. `projectLayer` is only built to
  * search the current project, because it opens its index. A search of other projects leaves the
  * current directory unchanged.
  */
 export const executeQuery = <ROut, E, RIn>(
-  plan: QueryPlan,
+  input: QueryInput,
   copy: boolean,
   projectLayer: Layer.Layer<ROut, E, RIn>,
 ) =>
   Effect.gen(function* () {
     const d = yield* Display
-    const response = yield* d.spinner(
-      "Searching...",
+    const response = yield* logQuery(
+      "cli",
+      input,
       Effect.gen(function* () {
-        if (searchesProjects(plan)) return yield* searchProjects(plan)
-        return yield* searchCurrentProject(plan).pipe(Effect.provide(projectLayer))
+        const plan = yield* planQuery(input)
+        return yield* d.spinner(
+          "Searching...",
+          Effect.gen(function* () {
+            if (searchesProjects(plan)) return yield* searchProjects(plan)
+            return yield* searchCurrentProject(plan).pipe(Effect.provide(projectLayer))
+          }),
+        )
       }),
     )
 
     yield* Effect.forEach(response.warnings, (warning) =>
-      // A new index of the current project already named them before it started.
+      // A new index of the current project already named them before it started. Only a search of
+      // several projects has no root.
       warning._tag === "ParsersMissing" &&
       response.indexRefresh.kind === "full" &&
-      !searchesProjects(plan)
+      response.root !== undefined
         ? Effect.void
         : d.log(formatWarning(warning), "warn"),
     )

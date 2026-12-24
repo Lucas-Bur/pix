@@ -574,4 +574,4 @@ Lookup table that decides how each file extension is processed:
 - In-memory search optimization (mmap for large indexes)
 - `.pixignore` as additional blacklist (research needed)
 - Ranking improvements for query results
-- Alias recommendations from the query log of the MCP server (`src/services/query-log.ts`).
+- Alias recommendations from the query log of the CLI and the MCP server (`src/application/log-query.ts`).

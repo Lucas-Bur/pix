@@ -1,20 +1,21 @@
-import { Cause, Clock, Effect, Exit, Layer, Logger, Schema, Semaphore } from "effect"
+import { Effect, Layer, Logger, Schema, Semaphore } from "effect"
 import { McpServer, Tool, Toolkit } from "effect/ai"
 import * as McpProtocol from "effect/ai/McpProtocol"
 
 import type { IndexProject } from "../application/index-project.js"
+import { logQuery } from "../application/log-query.js"
 import type { QueryProject } from "../application/query-project.js"
 import { runQuery } from "../application/run-query.js"
 import {
   ParserStore,
   ProjectRegistry,
   QueryAliasStore,
-  QueryLog,
+  type QueryLog,
   type ProjectSearch,
 } from "../domain/ports.js"
 import { RegisteredProjectSchema } from "../domain/project.js"
 import type { QueryAlias } from "../domain/query-alias.js"
-import { QueryOutputSchema, QueryRequestSchema, type QueryResponse } from "../domain/query.js"
+import { QueryOutputSchema, QueryRequestSchema } from "../domain/query.js"
 import { errorText, formatError } from "../lib/errors/error-format.js"
 import { NO_PARSERS } from "../lib/formatting/diagnostics.js"
 import { toQueryOutput } from "../lib/formatting/search-output.js"
@@ -82,16 +83,6 @@ const ProjectListTool = Tool.make("project_list", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, false)
 
-/** What a query found, without source text. The channel scores tell why a result was ranked. */
-const describeResponse = ({ root, indexRefresh, warnings, results }: QueryResponse) => ({
-  root,
-  indexRefresh,
-  warnings,
-  results: results.map(
-    ({ text: _text, contextBefore: _before, contextAfter: _after, ...result }) => result,
-  ),
-})
-
 const PixToolkit = Toolkit.make(QueryTool, ProjectListTool)
 
 const queryToolHandlers = <E>(
@@ -99,34 +90,10 @@ const queryToolHandlers = <E>(
 ) =>
   PixToolkit.toLayer(
     Effect.gen(function* () {
-      const projects = yield* Effect.context<QueryAliasStore | ProjectRegistry>()
+      const projects = yield* Effect.context<QueryAliasStore | ProjectRegistry | QueryLog>()
       const search = yield* makeRestartable(Layer.build(searchLayer))
       const server = yield* McpServer.McpServer
       const { list } = yield* ProjectRegistry
-      const queryLog = yield* QueryLog
-      /** Record a query with its result, also when it failed or the host gave up waiting. */
-      const logged = <E2, R>(
-        input: Tool.Parameters<typeof QueryTool>,
-        run: Effect.Effect<QueryResponse, E2, R>,
-      ) =>
-        Effect.flatMap(Clock.currentTimeMillis, (start) =>
-          Effect.onExit(run, (exit) =>
-            Effect.flatMap(Clock.currentTimeMillis, (end) =>
-              queryLog.append({
-                project: process.cwd(),
-                request: input,
-                durationMs: end - start,
-                ...(Exit.isSuccess(exit)
-                  ? describeResponse(exit.value)
-                  : {
-                      error: Cause.hasInterruptsOnly(exit.cause)
-                        ? "interrupted"
-                        : errorText(formatError(Cause.squash(exit.cause))),
-                    }),
-              }),
-            ),
-          ),
-        )
       // Searches change the index and need models, so they run one at a time.
       const querySemaphore = yield* Semaphore.make(1)
       return {
@@ -136,8 +103,8 @@ const queryToolHandlers = <E>(
             { noContent: true, maxCharacters: MAX_CHARACTERS },
           ).pipe(
             (run) => Effect.flatMap(search.get, (context) => Effect.provideContext(run, context)),
+            (run) => logQuery("mcp", { includeText, ...input }, run),
             Effect.provideContext(projects),
-            (run) => logged({ includeText, ...input }, run),
             Effect.map(toQueryOutput),
             Effect.mapError(
               (error) => new QueryToolError({ message: errorText(formatError(error)) }),
