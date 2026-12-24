@@ -1,11 +1,16 @@
 import { describe, expect, it } from "@effect/vitest"
 import Kotlin from "@tree-sitter-grammars/tree-sitter-kotlin"
 import Parser from "tree-sitter"
+import C from "tree-sitter-c"
+import CSharp from "tree-sitter-c-sharp"
+import Cpp from "tree-sitter-cpp"
 import Go from "tree-sitter-go"
 import Java from "tree-sitter-java"
 import Python from "tree-sitter-python"
 import TypeScript from "tree-sitter-typescript"
 
+import { cSharpMapKind } from "./c-sharp.js"
+import { cMapKind, cppMapKind } from "./c.js"
 import { goMapKind } from "./go.js"
 import { extractIdentifiers as extractFromChunks } from "./identifier-extractor.js"
 import { javaMapKind } from "./java.js"
@@ -236,6 +241,77 @@ func NewCart() *Cart { return &Cart{} }`
       { name: "Load", kind: "function", chunkIndex: 0 },
       { name: "Add", kind: "function", chunkIndex: 0 },
       { name: "NewCart", kind: "function", chunkIndex: 0 },
+    ])
+  })
+
+  it("extracts C names from pointers, parameters, and prototypes, but not from uses of a type", () => {
+    const parser = new Parser()
+    parser.setLanguage(C)
+    const source = `#define MAX(a, b) ((a) > (b) ? (a) : (b))
+struct queue { struct node *head; };
+typedef void (*close_cb)(int status);
+int queue_push(struct queue *q, int value);
+static struct node *find(struct queue *q) { return q->head; }
+enum mode { RUN_ONCE = 1 };`
+    expect(extractIdentifiers(parser, cMapKind, source)).toEqual([
+      { name: "MAX", kind: "function", chunkIndex: 0 },
+      { name: "queue", kind: "type", chunkIndex: 0 },
+      { name: "head", kind: "value", chunkIndex: 0 },
+      { name: "close_cb", kind: "type", chunkIndex: 0 },
+      { name: "queue_push", kind: "value", chunkIndex: 0 },
+      { name: "find", kind: "function", chunkIndex: 0 },
+      { name: "mode", kind: "type", chunkIndex: 0 },
+      { name: "RUN_ONCE", kind: "value", chunkIndex: 0 },
+    ])
+  })
+
+  it("extracts C++ classes, members, and definitions outside of their class", () => {
+    const parser = new Parser()
+    parser.setLanguage(Cpp)
+    const source = `namespace db {
+class Table;
+class Reader : public Table {
+ public:
+  ~Reader();
+  virtual const Slice& Get(const Key& key) const = 0;
+};
+}
+const Slice& db::Reader::Get(const Key& key) const { return empty; }
+using Callback = std::function<void()>;
+template <class T> T* Clone(T* value) { return value; }`
+    expect(extractIdentifiers(parser, cppMapKind, source).map(({ name }) => name)).toEqual([
+      "Reader",
+      "~Reader",
+      "Get",
+      "Get",
+      "Callback",
+      "Clone",
+    ])
+  })
+
+  it("extracts C# types, members, and local functions", () => {
+    const parser = new Parser()
+    parser.setLanguage(CSharp)
+    const source = `namespace Shop;
+public record Item(int Id);
+public class Cart(IStore store) : ICart {
+  private readonly int _limit = 10;
+  public string Name { get; set; }
+  public Cart() {}
+  public async Task<int> AddAsync(Item item) { int Next() { return 1; } return Next(); }
+}
+enum State { Open, Paid }`
+    expect(extractIdentifiers(parser, cSharpMapKind, source).map(({ name }) => name)).toEqual([
+      "Item",
+      "Cart",
+      "_limit",
+      "Name",
+      "Cart",
+      "AddAsync",
+      "Next",
+      "State",
+      "Open",
+      "Paid",
     ])
   })
 

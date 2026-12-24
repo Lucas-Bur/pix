@@ -1,5 +1,8 @@
 import Kotlin from "@tree-sitter-grammars/tree-sitter-kotlin"
 import Parser from "tree-sitter"
+import C from "tree-sitter-c"
+import CSharp from "tree-sitter-c-sharp"
+import Cpp from "tree-sitter-cpp"
 import Go from "tree-sitter-go"
 import Java from "tree-sitter-java"
 import Python from "tree-sitter-python"
@@ -8,6 +11,8 @@ import TypeScript from "tree-sitter-typescript"
 
 import type { IdentifierKind } from "../domain/identifier.js"
 import { identityProcessor, skipProcessor, type FileProcessor } from "./config/processors.js"
+import { cSharpMapKind } from "./parsing/c-sharp.js"
+import { cMapKind, cppMapKind } from "./parsing/c.js"
 import { goMapKind } from "./parsing/go.js"
 import { javaMapKind } from "./parsing/java.js"
 import { kotlinMapKind } from "./parsing/kotlin.js"
@@ -56,13 +61,22 @@ const GO_PARSER = createParser(Go)
 /** Tree-sitter parser pre-configured with the Kotlin grammar. */
 const KOTLIN_PARSER = createParser(Kotlin)
 
+/** Tree-sitter parser pre-configured with the C grammar. */
+const C_PARSER = createParser(C)
+
+/** Tree-sitter parser pre-configured with the C++ grammar. Also for .h, which C and C++ share. */
+const CPP_PARSER = createParser(Cpp)
+
+/** Tree-sitter parser pre-configured with the C# grammar. */
+const C_SHARP_PARSER = createParser(CSharp)
+
 /**
  * Default mapping of file extension -> behavior. Used as the base for `buildExtensionRegistry` and
  * as the single place to add a new language (one entry per file extension, one parser per
  * language).
  *
- * TypeScript, Python, Rust, Java, Kotlin, and Go extensions have pre-configured parsers. Other code
- * extensions carry null until a tree-sitter grammar is installed and wired in.
+ * TypeScript, Python, Rust, Java, Kotlin, Go, C, C++, and C# extensions have pre-configured
+ * parsers. Other code extensions carry null until a tree-sitter grammar is installed and wired in.
  */
 const DEFAULT_EXTENSION_REGISTRY: Record<string, ExtensionEntry> = {
   // TypeScript-flavored. tree-sitter-typescript exposes two separate grammars:
@@ -82,15 +96,15 @@ const DEFAULT_EXTENSION_REGISTRY: Record<string, ExtensionEntry> = {
   ".kt": { processor: identityProcessor, parser: KOTLIN_PARSER, mapKind: kotlinMapKind },
   ".kts": { processor: identityProcessor, parser: KOTLIN_PARSER, mapKind: kotlinMapKind },
   ".go": { processor: identityProcessor, parser: GO_PARSER, mapKind: goMapKind },
+  ".c": { processor: identityProcessor, parser: C_PARSER, mapKind: cMapKind },
+  ".cpp": { processor: identityProcessor, parser: CPP_PARSER, mapKind: cppMapKind },
+  ".h": { processor: identityProcessor, parser: CPP_PARSER, mapKind: cppMapKind },
+  ".hpp": { processor: identityProcessor, parser: CPP_PARSER, mapKind: cppMapKind },
+  ".cc": { processor: identityProcessor, parser: CPP_PARSER, mapKind: cppMapKind },
+  ".cxx": { processor: identityProcessor, parser: CPP_PARSER, mapKind: cppMapKind },
+  ".hh": { processor: identityProcessor, parser: CPP_PARSER, mapKind: cppMapKind },
+  ".cs": { processor: identityProcessor, parser: C_SHARP_PARSER, mapKind: cSharpMapKind },
   // Other code -- parser: null until a tree-sitter package is added
-  ".c": { processor: identityProcessor, parser: null },
-  ".cpp": { processor: identityProcessor, parser: null },
-  ".h": { processor: identityProcessor, parser: null },
-  ".hpp": { processor: identityProcessor, parser: null },
-  ".cc": { processor: identityProcessor, parser: null },
-  ".cxx": { processor: identityProcessor, parser: null },
-  ".hh": { processor: identityProcessor, parser: null },
-  ".cs": { processor: identityProcessor, parser: null },
   ".fs": { processor: identityProcessor, parser: null },
   ".vb": { processor: identityProcessor, parser: null },
   ".rb": { processor: identityProcessor, parser: null },

@@ -22,7 +22,7 @@ shared extension registry for parser dispatch.
   included and tokenizer truncation disabled.
 - Cut between child nodes that have a structure of their own. Comments, decorators, and attributes
   belong to the declaration after them.
-- Support TypeScript, JavaScript, TSX, JSX, Python, Rust, Java, Kotlin, and Go.
+- Support TypeScript, JavaScript, TSX, JSX, Python, Rust, Java, Kotlin, Go, C, C++, and C#. `.h` files use the C++ grammar.
 - Split the file along its child nodes until every part fits, then along source lines, then at
   whitespace and punctuation. Afterwards greedily join adjacent parts up to the limit. An unsplittable
   leaf is skipped and reported rather than aborting the index refresh.

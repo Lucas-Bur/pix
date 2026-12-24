@@ -29,7 +29,7 @@ Adopt [tree-sitter](https://tree-sitter.github.io/tree-sitter/) as the parsing e
 
 The dependency is installed in `dependencies` (not `devDependencies`) because `pix index` invokes the parser at runtime. The native binary is platform-specific (linux-x64, linux-arm64, darwin-x64, darwin-arm64, win32-x64, win32-ia32) and shipped via the package's `prebuilds/` directory — users do not need a C++ toolchain to install pix.
 
-Identifier extraction started with the **TypeScript grammar**, including JavaScript, TSX, and JSX extensions. Python, Rust, Java, Kotlin, and Go followed, each with its own package and `mapKind` table. The extension registry lists the supported extensions.
+Identifier extraction started with the **TypeScript grammar**, including JavaScript, TSX, and JSX extensions. Python, Rust, Java, Kotlin, Go, C, C++, and C# followed, each with its own package and `mapKind` table. The extension registry lists the supported extensions.
 
 Identifier extraction is implemented in `src/lib/parsing/identifier-extractor.ts` as a pure function: `extractIdentifiers(parser, mapKind, text, chunks) → readonly Identifier[]`. `text` is the complete file, and `chunkIndex` in the result is a position in `chunks`. The per-language `mapKind` table (e.g. `typescriptMapKind` in `src/lib/parsing/typescript.ts`) maps tree-sitter node types onto the language-agnostic `IdentifierKind` vocabulary. The Effect port is `IdentifierExtractor` with one method, `extractIdentifiers(file, text, chunks) → Effect<readonly Identifier[]>`.
 
