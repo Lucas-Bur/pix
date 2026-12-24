@@ -1,6 +1,7 @@
 import { expect, test } from "@effect/vitest"
 
 import type { ProjectQueryResponse } from "../../domain/query.js"
+import { BASE_WEIGHTS } from "../../domain/retrieval.js"
 import { mergeProjects } from "./merge-projects.js"
 
 type Result = ProjectQueryResponse["results"][number]
@@ -43,6 +44,20 @@ test("the best result of an unrelated project does not win by its fused score", 
     [3, "/unrelated", "a.md"],
     [4, "/unrelated", "b.md"],
   ])
+})
+
+test("the weights that the projects chose for the query decide between their results", () => {
+  const byDense = result("dense.md", 1, 0.9, { channels: { dense: 0.9, bm25: 1 } })
+  const byWords = result("words.md", 1, 0.8, { channels: { dense: 0.8, bm25: 9 } })
+  const first = (bm25: number) =>
+    locations(
+      [response("/a", [byDense]), response("/b", [byWords])].map((project) => ({
+        ...project,
+        weights: { ...BASE_WEIGHTS, bm25 },
+      })),
+    )[0]?.[2]
+  expect(first(0.1)).toBe("dense.md")
+  expect(first(5)).toBe("words.md")
 })
 
 test("reranker scores define the order when every project has them", () => {

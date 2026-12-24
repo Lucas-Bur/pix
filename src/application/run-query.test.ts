@@ -8,9 +8,10 @@ import { defaultEmbedderLayer, testLayer } from "../../tests/test-utils/testLaye
 import { ModelLoadError } from "../domain/errors.js"
 import { Embedder, IndexStore, ProjectRegistry, ProjectSearch } from "../domain/ports.js"
 import type { QueryRequest } from "../domain/query.js"
+import { BASE_WEIGHTS } from "../domain/retrieval.js"
 import { ScannerLive } from "../services/scanner.js"
 import { SqliteIndexStoreBase } from "../services/sqlite-index-store.js"
-import { runQuery } from "./run-query.js"
+import { queryCurrentProject, runQuery } from "./run-query.js"
 
 it.effect("runQuery skips the full snapshot until a file changes", () =>
   Effect.gen(function* () {
@@ -63,6 +64,15 @@ it.effect("runQuery refreshes the index and returns ranked results", () =>
     expect(response.indexRefresh.kind).toBe("none")
     expect(response.results).toHaveLength(1)
     expect(response.results[0].text).toBeNull()
+  }).pipe(Effect.provide(testLayer({ contents: indexFixtures, indexSeed }))),
+)
+
+it.effect("a project returns the weights of its query for the merge with other projects", () =>
+  Effect.gen(function* () {
+    const { weights } = yield* queryCurrentProject({ query: "test", noContent: true })
+
+    expect(Object.keys(weights ?? {})).toEqual(Object.keys(BASE_WEIGHTS))
+    expect(weights).not.toEqual(BASE_WEIGHTS)
   }).pipe(Effect.provide(testLayer({ contents: indexFixtures, indexSeed }))),
 )
 

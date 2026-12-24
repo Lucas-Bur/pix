@@ -27,6 +27,7 @@ import {
   PRODUCTION_ROUTER_CONFIG,
   type ChannelRankings,
   type FileRankings,
+  type RankingWeights,
 } from "../domain/retrieval.js"
 import { buildChunkValidationErrors } from "../lib/config/validation.js"
 import { contentHash } from "../lib/content-hash.js"
@@ -38,7 +39,6 @@ import {
   buildQueryTermCoverage,
   buildRoutingEvidence,
   productionWeights,
-  type RoutingEvidence,
 } from "../lib/retrieval/evidence-router.js"
 import { fuseWithFiles } from "../lib/retrieval/fuse-with-files.js"
 import { groupByFile } from "../lib/retrieval/group-by-file.js"
@@ -69,7 +69,7 @@ export const filterResults = <T extends Pick<ProjectSearchResult, "file">>(
 
 const fuseResults = (
   rankings: ChannelRankings,
-  evidence: RoutingEvidence,
+  weights: RankingWeights,
   config: EvidenceRouterConfig,
   fileRankings: FileRankings,
   entryMap: Map<number, ChunkMetadata>,
@@ -87,7 +87,7 @@ const fuseResults = (
     }
   }
   const results: RankedResult[] = []
-  const fused = fuseWithFiles(rankings, productionWeights(evidence), config, {
+  const fused = fuseWithFiles(rankings, weights, config, {
     rankings: fileRankings,
     fileOf: (chunkIndex) => entryMap.get(chunkIndex)?.file,
   })
@@ -232,19 +232,23 @@ const make = Effect.gen(function* () {
         dense,
         sparse,
       }
-      if (Object.values(rankings).every((list) => list.length === 0)) return []
-      const evidence = buildRoutingEvidence(
-        queryText,
-        rankings,
-        buildQueryTermCoverage(queryText, bm25Index, identifierIndex),
+      if (Object.values(rankings).every((list) => list.length === 0))
+        return { weights: undefined, results: [] }
+      const weights = productionWeights(
+        buildRoutingEvidence(
+          queryText,
+          rankings,
+          buildQueryTermCoverage(queryText, bm25Index, identifierIndex),
+        ),
       )
-      return fuseResults(
+      const results = fuseResults(
         rankings,
-        evidence,
+        weights,
         PRODUCTION_ROUTER_CONFIG,
         { importNames: rankImportNames(queryText, importNames), fileStart },
         new Map(entries.map((entry) => [entry.index, entry])),
       )
+      return { weights, results }
     })
 
   /** Put the first candidates in the order of the reranker. The others stay behind them. */
@@ -284,7 +288,7 @@ const make = Effect.gen(function* () {
       const validationErrors = buildChunkValidationErrors(data.malformedLines)
       if (data.entries.length === 0) return { dense, results: [], validationErrors }
 
-      const results = yield* rankChunks(queryText, data)
+      const { weights, results } = yield* rankChunks(queryText, data)
       const weighted = applyPathWeights(filterResults(results, options), config.pathWeights)
       const settings = activeReranker(config)
       const ranked = settings ? yield* rerank(settings, queryText, weighted) : weighted
@@ -302,6 +306,7 @@ const make = Effect.gen(function* () {
           )
       return {
         dense,
+        ...(weights && { weights }),
         results: hydrated.map((result, index) => ({ ...result, rank: index + 1 })),
         validationErrors,
       }

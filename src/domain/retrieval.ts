@@ -164,7 +164,18 @@ export type SignalCoefficients = Readonly<
 >
 
 /** One value for every channel and file signal. */
-export type RankingWeights = Readonly<Record<ChannelName | FileSignalName, number>>
+export const RankingWeightsSchema = Schema.Struct({
+  identity: Schema.Finite,
+  camelcase: Schema.Finite,
+  bm25: Schema.Finite,
+  dense: Schema.Finite,
+  sparse: Schema.Finite,
+  importNames: Schema.Finite,
+  fileStart: Schema.Finite,
+})
+
+/** One value for every channel and file signal. */
+export type RankingWeights = typeof RankingWeightsSchema.Type
 
 /**
  * Weights before the signals of a query adjust them. The weight of a file signal is on the scale of

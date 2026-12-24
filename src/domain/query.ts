@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { ChunkValidationErrorSchema } from "./errors.js"
 import { NonNegativeIntSchema, PositiveIntSchema } from "./numeric.js"
 import { ExcludedRepositoriesSchema } from "./repositories.js"
-import { ChannelScoresSchema } from "./retrieval.js"
+import { ChannelScoresSchema, RankingWeightsSchema } from "./retrieval.js"
 
 const Int = Schema.Int
 
@@ -274,6 +274,8 @@ export const ProjectQueryResponseSchema = Schema.Struct({
   root: Schema.String,
   /** Configured name and full identity of the Dense model. */
   dense: Schema.Struct({ model: Schema.String, identity: Schema.String }),
+  /** Weights of the rankings for this query. Missing when no ranking had a result. */
+  weights: Schema.optional(RankingWeightsSchema),
   results: Schema.Array(ProjectQueryResultSchema),
 })
 
