@@ -36,6 +36,7 @@ A simpler change was tested as well: BM25 times 2, Sparse and the start of the f
 
 - Queries like "Find the error class exposed for Schema failures" can get worse, because files that repeat the words
   move up. On the old questions, fd loses 2.4 points and effect-v4 loses 1.9.
-- With Qwen3 and Bekko there is no measurable gain. The new questions were only measured with F2LLM.
+- With Qwen3 the gain is smaller: 1.4 points on the new questions, and none on the old ones. A question without keywords
+  loses 0.8 points there. Bekko has no measurable gain on the old questions and was not measured with the new ones.
 - The signals and the normalization of the scores are part of the fit. A change to either needs a new fit.
 - `vp run bench:retrieval:router-fit` repeats the fit with all questions of the benchmark.

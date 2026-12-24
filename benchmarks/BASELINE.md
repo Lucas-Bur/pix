@@ -214,8 +214,8 @@ the default.
 
 **Questions.** 180 new questions about 12 repositories, each asked as a question, as keywords, as a guessed name, and as
 all three together. An answer has one or more parts. All parts are needed, and each part can name several files of which
-one is enough. The guesses came from an agent that saw neither the code nor the answers. The questions and answers are
-not in this repository yet.
+one is enough. The guesses came from an agent that saw neither the code nor the answers. They are in
+`benchmarks/corpus/needed-files`.
 
 **Objective.** 30 % share of needed files in the first 5, 15 % all needed files in the first 5, 25 % share in the first
 10, 20 % NDCG@20 of the chunks, and 10 % a needed file in first place. The percentages are a choice, not a measurement.
@@ -238,6 +238,42 @@ The last row was measured once, after the rule for acceptance was set. Its 95 % 
 
 Other Dense models use the same values without a fit of their own. On the old queries, the objective changes by -0.1
 points for Qwen3, -0.3 for Bekko, and 1.7 for Jina, none of them outside the noise.
+
+The table comes from a prototype. `vp run bench:retrieval:router-fit` is the same method without duplicate signals, so it
+has 77 instead of 87 parameters. With all 21 repositories and 1,139 queries, it gains 2.2 points on a repository that is
+left out of its fit (standard error 0.6, worst -3.0 on fd). The shipped values gain 2.5, but 16 of the 21 were in their fit.
+More repositories did not lead to better values, so the shipped ones stay.
+
+**Qwen3 with the new questions.** The shipped values gain 1.4 points (95 % interval 0.3 to 2.4) for 660 queries about 11 of
+the 12 repositories. langfuse was not measured. F2LLM gains 3.5 on the same repositories.
+
+| Qwen3, new questions         | Objective |
+| ---------------------------- | --------: |
+| keywords                     |       2.6 |
+| question, keywords, and name |       2.0 |
+| guessed name                 |       1.8 |
+| question alone               |      -0.8 |
+
+Most of it is the first place, which rises by 3.5 points, while the share of files in the first 5 rises by 0.6. Over all
+20 repositories, a fit with the rankings of Qwen3 gains 0.3 to 0.5 points on a repository left out, and the shipped values
+gain 0.8 (standard error 0.5). Separate values for Qwen3 are therefore not worth it.
+
+### Tuning for one project
+
+A project could get its own coefficients: start from a fit without this project, and fit again with questions about it.
+Tested on each of the 16 repositories with 5-fold validation, F2LLM, points of the objective against the shared values:
+
+| Fitted per project | Penalty for leaving the shared values | Mean gain | Standard error | Worst repository |
+| ------------------ | ------------------------------------: | --------: | -------------: | ---------------: |
+| constants only     |                                  0.01 |      -0.2 |            0.3 |             -3.3 |
+| constants only     |                                   0.3 |       0.0 |            0.1 |             -0.8 |
+| all values         |                                  0.01 |      -0.4 |            0.4 |             -3.3 |
+| all values         |                                   0.3 |      -0.2 |            0.2 |             -3.1 |
+
+A repository had 4 to 23 questions for its fit, most had 12. With 3, 6, or 10 questions the result is the same. Fitting and
+measuring on the same questions of the 14 larger repositories is the upper limit for this many questions, and it gains
+only 1.2 points with constants and 2.6 with all values. The shared fit already gains 1.5 on repositories that it has not
+seen. pix therefore has no tuning per project.
 
 ### Wording of the query
 
