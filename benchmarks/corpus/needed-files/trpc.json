@@ -1,0 +1,411 @@
+{
+  "schemaVersion": 2,
+  "id": "trpc",
+  "repository": "https://github.com/trpc/trpc.git",
+  "revision": "cc244082da130563811707d8d3bd0bbfef1c99dd",
+  "language": "TypeScript",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": [
+    "packages/server/src/vendor/",
+    "packages/tests/server/websockets.test.ts",
+    "pnpm-lock.yaml",
+    "skills-lock.json",
+    "www/v10/",
+    "www/v9/"
+  ],
+  "extensions": [
+    ".css",
+    ".html",
+    ".js",
+    ".json",
+    ".md",
+    ".mjs",
+    ".prisma",
+    ".sh",
+    ".sql",
+    ".toml",
+    ".ts",
+    ".tsx",
+    ".txt",
+    ".yaml",
+    ".yml"
+  ],
+  "questions": [
+    {
+      "id": "trpc-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which payload format is assumed when an AWS gateway event arrives without saying which version it is?",
+        "searchPhrase": "API gateway event payload version default 1.0 lambda",
+        "identifier": "getPayloadFormatVersion"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/server/src/adapters/aws-lambda/getPlanner.ts",
+            "text": "function determinePayloadFormat(event: LambdaEvent): string {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-2",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the codemod tool avoid reading the wrong repository when it is started from inside a git hook?",
+        "searchPhrase": "codemod git hook GIT_DIR environment variables unset",
+        "identifier": "GIT_DIR"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/upgrade/src/lib/git.ts",
+            "text": "export function isolatedGitEnv(): NodeJS.ProcessEnv {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What stops a submitted form field with a huge numeric index from allocating an enormous mostly empty list?",
+        "searchPhrase": "formdata array index limit sparse object nested",
+        "identifier": "formDataToObject"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/server/src/unstable-core-do-not-import/http/formDataToObject.ts",
+            "text": "function isArrayIndex(key: string, length: number) {"
+          },
+          {
+            "file": "packages/server/src/unstable-core-do-not-import/http/formDataToObject.test.ts",
+            "text": "an index far past the end makes an object, not a sparse array"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Why is a letter put in front of the commit hash when naming the preview packages published between two releases?",
+        "searchPhrase": "canary preview release version commit sha prefix semver",
+        "identifier": "preview_version"
+      },
+      "parts": [
+        [
+          {
+            "file": "tooling/release/src/version.ts",
+            "text": "export function canaryVersion(opts: {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "When several nested server component boundaries stream prefetched queries to the browser, what prevents the same query being transferred twice?",
+        "searchPhrase": "hydration streaming dehydrate query already sent set",
+        "identifier": "HydrationBoundary"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/tanstack-react-query/src/internals/hydration.ts",
+            "text": "export function dehydrateUnsent(queryClient: QueryClient): DehydratedState {"
+          },
+          {
+            "file": "packages/tanstack-react-query/src/internals/HydrateClient.tsx",
+            "text": "already sent is skipped, so nesting them is fine."
+          },
+          {
+            "file": "www/v11/docs/client/tanstack-react-query/handles.md",
+            "text": "It sends each query once per request, so a nested server component can load more handles"
+          },
+          {
+            "file": "www/v11/docs/client/tanstack-react-query/server-components.md",
+            "text": "creates one that sends each query once per request."
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "While generating the API description from TypeScript types, how is it decided that a procedure takes a file or binary body instead of JSON?",
+        "searchPhrase": "openapi generate binary octet-stream multipart file input schema",
+        "identifier": "isBinaryInput"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/openapi/src/generate.ts",
+            "text": "function getInputContentType(type: Type | null): string | null {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-7",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "What generic error does a caller receive if the user-supplied function that shapes errors itself throws?",
+        "searchPhrase": "errorFormatter throws internal server error fallback",
+        "identifier": "getErrorShape"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/server/src/adapters/node-http/nodeHTTPRequestHandler.ts",
+            "text": "const fallbackErrorShape: TRPCErrorShape = {"
+          },
+          {
+            "file": "packages/server/src/adapters/ws.ts",
+            "text": "const fallbackErrorShape: TRPCErrorShape = {"
+          },
+          {
+            "file": "packages/server/src/unstable-core-do-not-import/http/resolveResponse.ts",
+            "text": "const fallbackErrorShape: TRPCErrorShape = {"
+          },
+          {
+            "file": "packages/tests/server/adapters/nodeHTTPExceptionHandler.test.ts",
+            "text": "a throwing errorFormatter gets an error response"
+          },
+          {
+            "file": "packages/tests/server/errorFormatterThrows.test.ts",
+            "text": "a throwing errorFormatter fails only its own call over httpBatchStreamLink"
+          },
+          {
+            "file": "packages/tests/server/websocketsThrowingCallbacks.test.ts",
+            "text": "an errorFormatter that throws is reported, and the request gets a fallback error"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Where do the sample servers refuse socket connections opened by web pages from a foreign site?",
+        "searchPhrase": "websocket server origin check verifyClient allowed origins",
+        "identifier": "verifyClient"
+      },
+      "parts": [
+        [
+          {
+            "file": "examples/fastify-server/src/server/server.ts",
+            "text": "callback(!origin || allowedOrigins.includes(origin), 403);"
+          },
+          {
+            "file": "examples/standalone-server/src/server.ts",
+            "text": "callback(!origin || allowedOrigins.includes(origin), 403);"
+          },
+          {
+            "file": "examples/next-prisma-websockets-starter/src/server/wsOrigin.ts",
+            "text": "return !!origin && allowedOrigins.includes(origin);"
+          },
+          {
+            "file": "examples/next-websockets-encoder/src/server/wsOrigin.ts",
+            "text": "return !!origin && allowedOrigins.includes(origin);"
+          },
+          {
+            "file": "examples/next-prisma-websockets-starter/src/server/prodServer.ts",
+            "text": "callback(isAllowedOrigin(origin), 403),"
+          },
+          {
+            "file": "examples/next-prisma-websockets-starter/src/server/wssDevServer.ts",
+            "text": "callback(isAllowedOrigin(origin), 403),"
+          },
+          {
+            "file": "examples/next-websockets-encoder/src/server/prodServer.ts",
+            "text": "callback(isAllowedOrigin(origin), 403),"
+          },
+          {
+            "file": "examples/next-websockets-encoder/src/server/wssDevServer.ts",
+            "text": "callback(isAllowedOrigin(origin), 403),"
+          },
+          {
+            "file": "examples/next-prisma-websockets-starter/src/app/api/trpc-ws/route.ts",
+            "text": "if (!isAllowedOrigin(req.headers.get('origin') ?? undefined)) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-9",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Where do we test whether a value is a submitted form payload without crashing on runtimes that lack that global class?",
+        "searchPhrase": "isFormData typeof FormData undefined instanceof",
+        "identifier": "isFormData"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/client/src/links/loggerLink.ts",
+            "text": "if (typeof FormData === 'undefined') {"
+          },
+          {
+            "file": "packages/next/src/app-dir/shared.ts",
+            "text": "if (typeof FormData === 'undefined') {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-10",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How are authentication values handed over in the first message after a socket opens, and how does the server read them before building the context?",
+        "searchPhrase": "websocket connectionParams first message createContext auth",
+        "identifier": "connectionParams"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/client/src/links/wsLink/wsClient/utils.ts",
+            "text": "export async function buildConnectionMessage("
+          },
+          {
+            "file": "packages/client/src/links/wsLink/wsClient/wsConnection.ts",
+            "text": "if (this.urlOptions.connectionParams) {"
+          },
+          {
+            "file": "www/v11/docs/server/websockets.md",
+            "text": "This will be sent as the first message when the client establishes a WebSocket connection."
+          }
+        ],
+        [
+          {
+            "file": "packages/server/src/adapters/ws.ts",
+            "text": "const connectionParams = parseConnectionParamsFromUnknown(msg.data);"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-11",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "If too many calls are combined into one HTTP request, how does the client split them and where does the server reject oversized ones?",
+        "searchPhrase": "batch max URL length maxItems split maxBatchSize",
+        "identifier": "maxBatchSize"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/client/src/links/httpBatchLink.ts",
+            "text": "if (batchOps.length > maxItems) {"
+          },
+          {
+            "file": "packages/client/src/links/httpBatchStreamLink.ts",
+            "text": "if (batchOps.length > maxItems) {"
+          },
+          {
+            "file": "packages/client/src/internals/dataLoader.ts",
+            "text": "function groupItems(items: BatchItem<TKey, TValue>[]) {"
+          },
+          {
+            "file": "www/v11/docs/client/links/httpBatchLink.md",
+            "text": "This splits large batches into multiple HTTP requests automatically"
+          }
+        ],
+        [
+          {
+            "file": "packages/server/src/unstable-core-do-not-import/http/contentType.ts",
+            "text": "paths.length > maxBatchSize"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-12",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "In the chat sample with several rooms, how does someone stay shown as typing while still writing, and disappear shortly after stopping?",
+        "searchPhrase": "isTyping channel throttle timeout subscription chat",
+        "identifier": "whoIsTyping"
+      },
+      "parts": [
+        [
+          {
+            "file": "examples/tanstack-start-sse-chat/src/routes/channels/-components/chat.tsx",
+            "text": "isTypingTimeout.current = setTimeout(send, 1000);"
+          }
+        ],
+        [
+          {
+            "file": "examples/tanstack-start-sse-chat/src/server/routers/channel.ts",
+            "text": "if (now - value.lastTyped.getTime() > 3e3) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-13",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "In the Next.js App Router integration, how do query results get stored in the framework's data cache and how are they invalidated for one procedure?",
+        "searchPhrase": "next app dir cache tag revalidateTag unstable_cache",
+        "identifier": "experimental_nextCacheLink"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/next/src/app-dir/links/nextCache.ts",
+            "text": "return unstable_cache(callProc, path.split('.'), {"
+          },
+          {
+            "file": "packages/next/src/app-dir/links/nextHttp.ts",
+            "text": "tags: cacheTags,"
+          }
+        ],
+        [
+          {
+            "file": "packages/next/src/app-dir/server.ts",
+            "text": "if (action === 'revalidate') {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-14",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Which database migration makes the channel, author and body of a chat message mandatory after they had been optional?",
+        "searchPhrase": "migration alter table message not null channel author",
+        "identifier": "Message"
+      },
+      "parts": [
+        [
+          {
+            "file": "examples/tanstack-start-sse-chat/src/server/db/migrations/0001_wet_tarantula.sql",
+            "text": "ALTER COLUMN \"channel_id\" SET NOT NULL"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "trpc-15",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Do the automated dependency update pull requests also move the sample projects to new major versions?",
+        "searchPhrase": "renovate config examples major updates disabled",
+        "identifier": "packageRules"
+      },
+      "parts": [
+        [
+          {
+            "file": ".github/renovate.json",
+            "text": "Examples get minor and patch updates only; move them across majors by hand"
+          }
+        ]
+      ]
+    }
+  ]
+}

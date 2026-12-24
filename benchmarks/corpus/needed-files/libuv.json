@@ -1,0 +1,336 @@
+{
+  "schemaVersion": 2,
+  "id": "libuv",
+  "repository": "https://github.com/libuv/libuv.git",
+  "revision": "4e523004849ad0463cea2de98094636b4aa71ef5",
+  "language": "C",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": [],
+  "extensions": [
+    ".bat",
+    ".c",
+    ".cmake",
+    ".h",
+    ".js",
+    ".md",
+    ".py",
+    ".rst",
+    ".sh",
+    ".txt",
+    ".yaml",
+    ".yml",
+    "Makefile"
+  ],
+  "questions": [
+    {
+      "id": "libuv-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How many worker threads may be occupied by slow jobs such as name lookups before the remaining ones are kept free for other work?",
+        "searchPhrase": "threadpool slow I/O work threshold half threads",
+        "identifier": "slow_work_thread_threshold"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/threadpool.c",
+            "text": "return (nthreads + 1) / 2;"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-2",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which Linux kernels and network filesystem make us abandon in-kernel file copying after a permission error because of a known kernel bug?",
+        "searchPhrase": "copy_file_range EPERM CIFS kernel version bug fallback",
+        "identifier": "uv__fs_copy_file_range"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/unix/fs.c",
+            "text": "static int uv__is_buggy_cephfs(int fd) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "On Windows, how do we force end-of-stream on a named pipe we already shut down when the other side keeps its end open?",
+        "searchPhrase": "named pipe eof timer shutdown Windows",
+        "identifier": "eof_timer"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/win/pipe.c",
+            "text": "static void eof_timer_cb(uv_timer_t* timer) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Where are Windows console arrow, Home and F1 to F12 key presses, with Shift or Ctrl, mapped to terminal escape sequences?",
+        "searchPhrase": "Windows tty console VK_F1 key vt100 escape sequence",
+        "identifier": "get_vt100_fn_key"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/win/tty.c",
+            "text": "static const char* get_vt100_fn_key(DWORD code, char shift, char ctrl,"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does a Unix server avoid spinning on pending incoming connections when the process has run out of file descriptors?",
+        "searchPhrase": "EMFILE accept reserve file descriptor close server",
+        "identifier": "uv__emfile_trick"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/unix/stream.c",
+            "text": "static int uv__emfile_trick(uv_loop_t* loop, int accept_fd) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the test harness on Unix wait for spawned test programs with a deadline and kill those that hang?",
+        "searchPhrase": "test runner wait process timeout kill waitpid",
+        "identifier": "process_wait"
+      },
+      "parts": [
+        [
+          {
+            "file": "test/runner-unix.c",
+            "text": "int process_wait(process_info_t* vec, int n, int timeout) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-7",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "If another thread notifies the event loop several times before it reacts, does the callback run once or once per notification?",
+        "searchPhrase": "async send coalesced callback calls documentation",
+        "identifier": "uv_async_send"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/uv-common.c",
+            "text": "while (!uv__pending_cas(&handle->pending, &current, current + 3))"
+          },
+          {
+            "file": "docs/src/async.rst",
+            "text": "libuv will coalesce calls to :c:func:`uv_async_send`, that is, not every"
+          },
+          {
+            "file": "docs/src/guide/threads.rst",
+            "text": "multiple calls to ``uv_async_send`` and invoke your callback only once. The"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How can a program keep file descriptors or handles it received from its own parent from leaking into the children it launches?",
+        "searchPhrase": "disable stdio inheritance inherited file descriptors close-on-exec",
+        "identifier": "uv_disable_stdio_inheritance"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/unix/core.c",
+            "text": "void uv_disable_stdio_inheritance(void) {"
+          },
+          {
+            "file": "src/win/process-stdio.c",
+            "text": "void uv_disable_stdio_inheritance(void) {"
+          },
+          {
+            "file": "docs/src/process.rst",
+            "text": ".. c:function:: void uv_disable_stdio_inheritance(void)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-9",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "On the microcontroller port, whose network stack lacks connected datagram sockets, how are packets from senders other than the chosen peer handled?",
+        "searchPhrase": "lwip FreeRTOS connected UDP recvmsg filter peer address",
+        "identifier": "uv__udp_recvmsg"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/rtos/freertos-udp.c",
+            "text": "/* FreeRTOS-Plus-TCP doesn't have connected sockets, emulate them. */"
+          },
+          {
+            "file": "docs/src/freertos.rst",
+            "text": "makes libuv remember the peer address. Libuv then sends to that address and"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-10",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "When a Windows laptop resumes from sleep, how is that noticed and how do all running event loops get unblocked?",
+        "searchPhrase": "Windows power resume suspend notification wake loops",
+        "identifier": "uv__system_resume_callback"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/win/detect-wakeup.c",
+            "text": "static ULONG CALLBACK uv__system_resume_callback(PVOID Context,"
+          }
+        ],
+        [
+          {
+            "file": "src/win/core.c",
+            "text": "void uv__wake_all_loops(void) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-11",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "On Windows, how are descriptors beyond the three standard ones packed into a buffer and then handed to a newly launched child?",
+        "searchPhrase": "Windows process stdio buffer CRT lpReserved2 handles inherit",
+        "identifier": "uv__stdio_create"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/win/process-stdio.c",
+            "text": "int uv__stdio_create(uv_loop_t* loop,"
+          }
+        ],
+        [
+          {
+            "file": "src/win/process.c",
+            "text": "startup.StartupInfo.lpReserved2 = (BYTE*) child_stdio_buffer;"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-12",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does a host name with non-ASCII characters get converted to punycode before it is passed to the system's DNS resolver?",
+        "searchPhrase": "idna toascii punycode hostname getaddrinfo",
+        "identifier": "uv__idna_toascii"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/unix/getaddrinfo.c",
+            "text": "rc = uv__idna_toascii(hostname,"
+          },
+          {
+            "file": "src/win/getaddrinfo.c",
+            "text": "rc = uv__idna_toascii(node,"
+          }
+        ],
+        [
+          {
+            "file": "src/idna.c",
+            "text": "ssize_t uv__idna_toascii(const char* s, const char* se, char* d, char* de) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-13",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "After a Linux process duplicates itself, how does the child repair its inherited event loop, including signal delivery and active file watches?",
+        "searchPhrase": "loop fork child reinit signal inotify epoll",
+        "identifier": "uv_loop_fork"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/unix/loop.c",
+            "text": "int uv_loop_fork(uv_loop_t* loop) {"
+          }
+        ],
+        [
+          {
+            "file": "src/unix/signal.c",
+            "text": "int uv__signal_loop_fork(uv_loop_t* loop) {"
+          }
+        ],
+        [
+          {
+            "file": "src/unix/linux.c",
+            "text": "static int uv__inotify_fork(uv_loop_t* loop, struct watcher_list* root) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-14",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Which data race report in glibc is deliberately ignored as a false alarm when tests run under the race detector?",
+        "searchPhrase": "tsan suppressions glibc race false positive",
+        "identifier": "tsan_suppressions"
+      },
+      "parts": [
+        [
+          {
+            "file": "tsansupp.txt",
+            "text": "race:pthread_barrier_destroy"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "libuv-15",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "How does continuous integration run the test suite on an emulated Android phone, including copying the binaries and fixtures over?",
+        "searchPhrase": "android emulator workflow adb push test binaries fixtures",
+        "identifier": "android-emulator-runner"
+      },
+      "parts": [
+        [
+          {
+            "file": ".github/workflows/CI-unix.yml",
+            "text": "uses: reactivecircus/android-emulator-runner@"
+          }
+        ]
+      ]
+    }
+  ]
+}

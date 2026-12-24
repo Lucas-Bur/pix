@@ -71,6 +71,29 @@ export const QuestionTypeManifestSchema = Schema.Struct({
   ),
 })
 
+/**
+ * Manifest of `benchmarks/corpus/needed-files`: questions whose answer can need several files. The
+ * router is fitted with them, see `benchmarks/retrieval/router-fit`.
+ */
+export const NeededFilesManifestSchema = Schema.Struct({
+  ...CorpusManifestSchema.fields,
+  questions: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      /** `any`: several files answer it alone. `multi`: it needs several files. `other`: no code. */
+      type: Schema.Literals(["single", "any", "multi", "other"]),
+      /** The keywords and the name are guesses of an agent that saw neither code nor answers. */
+      queries: Schema.Struct({
+        naturalQuestion: Schema.String,
+        searchPhrase: Schema.String,
+        identifier: Schema.String,
+      }),
+      /** All parts are needed. Of the places within one part, any one is enough. */
+      parts: Schema.NonEmptyArray(Schema.NonEmptyArray(GoldTextSchema)),
+    }),
+  ),
+})
+
 /** Decoded question-type manifest. */
 export type QuestionTypeManifest = typeof QuestionTypeManifestSchema.Type
 
@@ -89,6 +112,8 @@ export type BenchmarkManifest = Omit<CorpusManifest, "questions"> & {
     Omit<CorpusManifest["questions"][number], "queries" | "groundTruth"> & {
       readonly queries: Partial<typeof QueryFormsSchema.Type>
       readonly groundTruth: readonly GoldTarget[]
+      /** Groups of `groundTruth`, of which each needs one hit. Without it, every target is needed. */
+      readonly parts?: readonly (readonly GoldTarget[])[]
     }
   >
 }

@@ -36,6 +36,7 @@ import {
   describeGoldTarget,
   fileRecallAt,
   goldTargetRanks,
+  neededFiles,
   groupedFiles,
   normalizedDiscountedCumulativeGain,
   recallAt,
@@ -247,8 +248,10 @@ const buildModelSamples = (
         targets,
         chunks: corpus.chunks,
         termCoverage,
+        fileRankings: fileRankingsByQuery[queryIndex]!,
       }
       modelSamples.push(sample)
+      const needed = neededFiles(question)
       for (const variant of RETRIEVAL_VARIANTS) {
         const variantStartedAt = performance.now()
         const ranked =
@@ -290,13 +293,13 @@ const buildModelSamples = (
           successAt10: successAt(ranked, targets, 10),
           successAt20: successAt(ranked, targets, 20),
           reciprocalRank: reciprocalRank(ranked, targets),
-          fileRecallAt1: fileRecallAt(files, question.groundTruth, 1),
-          fileRecallAt5: fileRecallAt(files, question.groundTruth, 5),
-          fileRecallAt10: fileRecallAt(files, question.groundTruth, 10),
-          fileRecallAt20: fileRecallAt(files, question.groundTruth, 20),
-          fileSuccessAt5: fileRecallAt(files, question.groundTruth, 5) === 1,
-          fileSuccessAt10: fileRecallAt(files, question.groundTruth, 10) === 1,
-          fileSuccessAt20: fileRecallAt(files, question.groundTruth, 20) === 1,
+          fileRecallAt1: fileRecallAt(files, needed, 1),
+          fileRecallAt5: fileRecallAt(files, needed, 5),
+          fileRecallAt10: fileRecallAt(files, needed, 10),
+          fileRecallAt20: fileRecallAt(files, needed, 20),
+          fileSuccessAt5: fileRecallAt(files, needed, 5) === 1,
+          fileSuccessAt10: fileRecallAt(files, needed, 10) === 1,
+          fileSuccessAt20: fileRecallAt(files, needed, 20) === 1,
           goldRanks: goldTargetRanks(ranked, targets),
           contextRecall: Object.fromEntries(
             CONTEXT_BUDGETS.map((budget) => [
@@ -510,7 +513,13 @@ const collectRepositoryMeasurements = (
             `${question.id} has unresolved gold targets: ${unresolved.map(describeGoldTarget).join(", ")}`,
           ),
         )
-      targetsByQuestion.push(targets)
+      let start = 0
+      targetsByQuestion.push(
+        question.parts?.map(
+          ({ length }) =>
+            new Set(targets.slice(start, (start += length)).flatMap((chunks) => [...chunks])),
+        ) ?? targets,
+      )
     }
 
     const queries = manifest.questions.flatMap((question, questionIndex) =>

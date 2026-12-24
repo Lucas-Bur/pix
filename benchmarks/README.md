@@ -107,6 +107,34 @@ These questions never reach the router. `loadCorpusManifests` reads only the 90 
 `benchmarks/corpus`, so folds, fitting, objectives, guardrails and promotion work on the same
 questions as before.
 
+### Needed files
+
+`benchmarks/corpus/needed-files` has 180 questions about 12 repositories. An answer has one or more `parts`. All parts are
+needed, and each part can name several places of which one is enough. The file metrics count a part as found when any of
+its files is listed. `type` says what the question tests: one place (`single`), several that each answer it (`any`), two or
+three files that are needed together (`multi`), or no program code (`other`).
+
+The questions have three written forms: a question, keywords, and a likely name. Keywords and name are guesses of an agent
+that saw neither the code nor the answers, so a wrong name is part of the test. The loader builds the fourth form,
+`agentTask`, from all three in one text, the way the MCP server asks agents to write a query.
+
+| Repository                                                                                           | Language              | License             |
+| ---------------------------------------------------------------------------------------------------- | --------------------- | ------------------- |
+| [Apollo](https://github.com/apolloconfig/apollo)                                                     | Java                  | Apache-2.0          |
+| [Django Oscar](https://github.com/django-oscar/django-oscar)                                         | Python                | BSD-3-Clause        |
+| [eShop](https://github.com/dotnet/eShop)                                                             | C#                    | MIT                 |
+| [Exposed](https://github.com/JetBrains/Exposed)                                                      | Kotlin                | Apache-2.0          |
+| [Full Stack FastAPI Template](https://github.com/fastapi/full-stack-fastapi-template)                | Python and TypeScript | MIT                 |
+| [Langfuse](https://github.com/langfuse/langfuse), without its `ee` directories                       | TypeScript            | MIT                 |
+| [LevelDB](https://github.com/google/leveldb)                                                         | C++                   | BSD-3-Clause        |
+| [libuv](https://github.com/libuv/libuv)                                                              | C                     | MIT, docs CC BY 4.0 |
+| [Now in Android](https://github.com/android/nowinandroid)                                            | Kotlin                | Apache-2.0          |
+| [Spring Petclinic Microservices](https://github.com/spring-petclinic/spring-petclinic-microservices) | Java                  | Apache-2.0          |
+| [tRPC](https://github.com/trpc/trpc)                                                                 | TypeScript            | MIT                 |
+| [Umami](https://github.com/umami-software/umami)                                                     | TypeScript            | MIT                 |
+
+The manifests quote at most one line per answer, name the file, and pin the revision.
+
 #### Grep baseline
 
 The variant `grep` answers "would a text search have found it?" with the same chunks and metrics. It
@@ -144,6 +172,18 @@ vp run bench:retrieval:question-types
 The first run took about four minutes on a laptop GPU, later runs almost two minutes because the index
 is cached. It writes `benchmarks/results/question-types-*.json` and a Markdown report with the quality
 by type and the rank of the answer for each question. `PIX_BENCH_MODELS` selects the model.
+
+Fit the coefficients of the router to all questions of the three directories:
+
+```bash
+vp run bench:retrieval:router-fit
+```
+
+Collecting the rankings needs an embedding model and takes most of the time. The fit itself takes about a minute. The
+report in `benchmarks/results/router-fit-*.md` has the gain on each repository when it was left out of the fit, the gain
+of the shipped coefficients, and the new values. The command changes no source file: compare the values, then copy them to
+`SIGNAL_COEFFICIENTS`. A decision needs repositories that no fit has seen, because all 12 above were already used.
+`PIX_BENCH_REPOS` selects repositories and `PIX_BENCH_MODELS` the model.
 
 Use the smallest profile that provides the evidence needed for the current change:
 
@@ -511,7 +551,7 @@ time, and peak RSS. Compare staged racing with the same scoring core and holdout
 
 - `Recall@5/10/20/50`: fraction of authored gold targets represented by at least one returned chunk.
 - `Success@10/20`: whether all authored targets for the question are represented.
-- `File R@1/5/10/20`: fraction of distinct gold files among the first K files. The ranked chunks pass
+- `File R@1/5/10/20`: fraction of distinct gold files, or of needed parts, among the first K files. The ranked chunks pass
   through `groupByFile`, the same function that groups product results, so the first K entries are K
   distinct files.
 - `File S@5/10/20`: whether every distinct gold file is among the first K files.

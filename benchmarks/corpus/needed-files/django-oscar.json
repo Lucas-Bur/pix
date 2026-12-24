@@ -1,0 +1,351 @@
+{
+  "schemaVersion": 2,
+  "id": "django-oscar",
+  "repository": "https://github.com/django-oscar/django-oscar.git",
+  "revision": "4890ee2a01465c6a4cf0b69302081606b1ee9eac",
+  "language": "Python",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": ["package-lock.json"],
+  "extensions": [
+    ".html",
+    ".js",
+    ".json",
+    ".md",
+    ".py",
+    ".rst",
+    ".scss",
+    ".sh",
+    ".toml",
+    ".txt",
+    ".yaml",
+    ".yml",
+    "Dockerfile",
+    "Makefile"
+  ],
+  "questions": [
+    {
+      "id": "django-oscar-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "When a basket line already has a discount, how is it decided how many of its items another non-combinable promotion may still use?",
+        "searchPhrase": "basket line available quantity exclusive offer consumed discount",
+        "identifier": "quantity_available_for_offer"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/apps/basket/utils.py",
+            "text": "def available(self, offer=None) -> int:"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-2",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Where are existing customer-entered line option values rewritten from Python literals or plain strings so that the column can hold JSON?",
+        "searchPhrase": "migration line attribute value literal_eval json",
+        "identifier": "convert_option_values_to_json"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/apps/order/migrations/0012_convert_to_valid_json.py",
+            "text": "val = literal_eval(at.value)"
+          },
+          {
+            "file": "src/oscar/apps/basket/migrations/0010_convert_to_valid_json.py",
+            "text": "val = literal_eval(at.value)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-3",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does the back-in-stock mail warn customers to act quickly when more people are waiting than units are available?",
+        "searchPhrase": "product alert email back in stock hurry limited",
+        "identifier": "ProductAlert"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/apps/customer/alerts/utils.py",
+            "text": "hurry_mode = num_in_stock is not None and alerts.count() > num_in_stock"
+          },
+          {
+            "file": "docs/source/ref/apps/customer.rst",
+            "text": "to ``True`` if the number of active alerts for a product is greater than the"
+          },
+          {
+            "file": "tests/functional/customer/test_alert.py",
+            "text": "# Two alerts, 1 item in stock. Hurry mode should be set."
+          }
+        ],
+        [
+          {
+            "file": "src/oscar/templates/oscar/communication/emails/commtype_product_alert_body.html",
+            "text": "Beware that the amount of items in stock is limited."
+          },
+          {
+            "file": "src/oscar/templates/oscar/communication/emails/commtype_product_alert_body.txt",
+            "text": "Beware that the amount of items in stock is limited."
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How is the delivery charge computed when a parcel weighs more than the largest configured weight tier?",
+        "searchPhrase": "weight based shipping charge bands top band",
+        "identifier": "WeightBased"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/apps/shipping/abstract_models.py",
+            "text": "quotient, remaining_weight = divmod(weight, top_band.upper_limit)"
+          },
+          {
+            "file": "tests/integration/shipping/test_model_method.py",
+            "text": "# for weight 100.01 kg we should get charge 302 USD:"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which markup renders the header dropdown that previews the cart contents with thumbnails, quantities, total and a checkout button?",
+        "searchPhrase": "mini basket dropdown header template thumbnails checkout",
+        "identifier": "mini_basket"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/templates/oscar/basket/partials/basket_quick.html",
+            "text": "<ul class=\"basket-mini-item list-unstyled\">"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-6",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Which SQL stores a flattened mapping from every product to its categories including all parent categories, for fast lookups on PostgreSQL?",
+        "searchPhrase": "category hierarchy materialized view product recursive ancestors postgres",
+        "identifier": "product_category_hierarchy"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/apps/catalogue/migrations/0030_auto_20250217_1247.py",
+            "text": "CREATE MATERIALIZED VIEW IF NOT EXISTS catalogue_product_category_hierarchy AS"
+          },
+          {
+            "file": "docs/source/howto/improved_offer_performance.rst",
+            "text": "The materialized view is defined with the following SQL:"
+          },
+          {
+            "file": "tests/_site/apps/catalogue/migrations/0030_auto_20250217_1247.py",
+            "text": "CREATE MATERIALIZED VIEW IF NOT EXISTS catalogue_product_category_hierarchy AS"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-7",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does the shop remember which items a visitor looked at in the browser, and what markup shows that list to them?",
+        "searchPhrase": "recently viewed products cookie history template",
+        "identifier": "recently_viewed_products"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/apps/customer/history.py",
+            "text": "cls.cookie_name, json.dumps(updated_ids), **cls.cookie_kwargs"
+          }
+        ],
+        [
+          {
+            "file": "src/oscar/templates/oscar/customer/history/recently_viewed_products.html",
+            "text": "{% with products_sliced=products|slice:\":6\" %}"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Which client-side script disables a clicked submit button and swaps its label for a progress text unless the form is invalid?",
+        "searchPhrase": "data-loading-text submit button disable form invalid javascript",
+        "identifier": "loadingText"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/static_src/oscar/js/oscar/ui.js",
+            "text": "$btn_or_input.addClass(d).attr(d, d).prop(d, true);"
+          },
+          {
+            "file": "src/oscar/static_src/oscar/js/oscar/dashboard.js",
+            "text": "$btn_or_input.addClass(d).attr(d, d).prop(d, true);"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-9",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Is there a job that deletes back-in-stock notification requests which visitors never verified by email, after a day by default?",
+        "searchPhrase": "management command cleanup unconfirmed product alerts",
+        "identifier": "oscar_cleanup_alerts"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/management/commands/oscar_cleanup_alerts.py",
+            "text": "status=ProductAlert.UNCONFIRMED, date_created__lt=threshold_date"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-10",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How do staff upload a file of article numbers to include in or exclude from a promotion's product selection, and how is it processed?",
+        "searchPhrase": "range product upload file SKU UPC excluded included",
+        "identifier": "RangeProductFileUpload"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/apps/dashboard/ranges/views.py",
+            "text": "products = upload.process(TextIOWrapper(f, encoding=request.encoding))"
+          },
+          {
+            "file": "src/oscar/apps/dashboard/ranges/forms.py",
+            "text": "label=_(\"File of SKUs or UPCs\"),"
+          }
+        ],
+        [
+          {
+            "file": "src/oscar/apps/offer/abstract_models.py",
+            "text": "all_ids = set(self.extract_ids(file_obj))"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-11",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How is the amount to charge for part of an order calculated without billing units again that were already settled earlier?",
+        "searchPhrase": "payment event quantities order lines amount already paid",
+        "identifier": "calculate_payment_event_subtotal"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/apps/order/processing.py",
+            "text": "def calculate_payment_event_subtotal(self, event_type, lines, line_quantities):"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-12",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Which template sends the purchase with its transaction number, tax, shipping and individual items to the web tracking service after checkout?",
+        "searchPhrase": "google analytics ecommerce transaction addItem order template",
+        "identifier": "tracking"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/templates/oscar/partials/google_analytics_transaction.html",
+            "text": "gtag('event', 'purchase', {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-13",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Where can I restrict an additional checkout fee so that it only applies to certain payment methods such as PayPal?",
+        "searchPhrase": "surcharge applicator payment method applicable paypal",
+        "identifier": "SurchargeApplicator"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/apps/checkout/applicator.py",
+            "text": "def is_applicable(self, surcharge, basket, **kwargs):"
+          },
+          {
+            "file": "docs/source/howto/how_to_configure_surcharges.rst",
+            "text": "def is_applicable(self, surcharge, basket, **kwargs):"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-14",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "What opens and closes a warning when inventory drops under the configured minimum, and where can staff list those warnings filtered by state?",
+        "searchPhrase": "stock alert low stock threshold open closed dashboard",
+        "identifier": "StockAlert"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/apps/partner/receivers.py",
+            "text": "if stockrecord.is_below_threshold and not alert:"
+          }
+        ],
+        [
+          {
+            "file": "src/oscar/apps/dashboard/catalogue/views.py",
+            "text": "class StockAlertListView(generic.ListView):"
+          },
+          {
+            "file": "src/oscar/templates/oscar/dashboard/catalogue/stockalert_list.html",
+            "text": "{% url 'dashboard:stock-alert-list' %}?status=Closed"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "django-oscar-15",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which account page template lets a customer buy a single item from a past purchase again, or says it can no longer be bought?",
+        "searchPhrase": "order history line reorder button no longer available",
+        "identifier": "order_detail"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/oscar/templates/oscar/customer/order/order_detail.html",
+            "text": "{% trans 'Not available anymore' %}"
+          }
+        ]
+      ]
+    }
+  ]
+}

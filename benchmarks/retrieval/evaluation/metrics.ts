@@ -1,7 +1,7 @@
 import type { Chunk } from "../../../src/domain/chunk.js"
 import type { RankedChunk } from "../../../src/domain/ports.js"
 import { groupByFile } from "../../../src/lib/retrieval/group-by-file.js"
-import type { GoldTarget } from "../corpus/manifest.js"
+import type { BenchmarkManifest, GoldTarget } from "../corpus/manifest.js"
 import { binaryNdcgAt } from "./metrics-core.mjs"
 
 /** Indexed identifiers retained per chunk so gold symbols can be matched exactly. */
@@ -109,15 +109,26 @@ export const groupedFiles = (
     limit,
   ).map(({ file }) => file)
 
-/** Fraction of distinct gold files among the first K grouped files. */
+/** Files that a question needs. Of the files within one set, any one is enough. */
+export const neededFiles = ({
+  groundTruth,
+  parts,
+}: Pick<
+  BenchmarkManifest["questions"][number],
+  "groundTruth" | "parts"
+>): readonly ReadonlySet<string>[] =>
+  parts
+    ? parts.map((part) => new Set(part.map(({ file }) => file)))
+    : [...new Set(groundTruth.map(({ file }) => file))].map((file) => new Set([file]))
+
+/** Fraction of the needed files among the first K grouped files. */
 export const fileRecallAt = (
   files: readonly string[],
-  gold: readonly GoldTarget[],
+  needed: readonly ReadonlySet<string>[],
   k: number,
 ): number => {
-  const returned = new Set(files.slice(0, k))
-  const goldFiles = [...new Set(gold.map(({ file }) => file))]
-  return goldFiles.filter((file) => returned.has(file)).length / goldFiles.length
+  const returned = files.slice(0, k)
+  return needed.filter((part) => returned.some((file) => part.has(file))).length / needed.length
 }
 
 /** Deterministic context-token estimate used when no agent-model tokenizer is involved. */

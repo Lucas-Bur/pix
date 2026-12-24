@@ -9,6 +9,7 @@ import {
   type BenchmarkManifest,
   CorpusManifestSchema,
   type CorpusManifest,
+  NeededFilesManifestSchema,
   type QuestionTypeManifest,
   QuestionTypeManifestSchema,
 } from "./manifest.js"
@@ -71,6 +72,27 @@ export const loadQuestionTypeManifests = (): Effect.Effect<
   readonly QuestionTypeManifest[],
   Error
 > => loadManifests("benchmarks/corpus/question-types", QuestionTypeManifestSchema)
+
+/** Load the questions about needed files. The fourth query form joins the other three. */
+export const loadNeededFilesManifests = (): Effect.Effect<readonly BenchmarkManifest[], Error> =>
+  Effect.map(
+    loadManifests("benchmarks/corpus/needed-files", NeededFilesManifestSchema),
+    (manifests) =>
+      manifests.map((manifest) => ({
+        ...manifest,
+        questions: manifest.questions.map(({ id, type, queries, parts }) => ({
+          id,
+          category: type,
+          difficulty: "medium",
+          queries: {
+            ...queries,
+            agentTask: `${queries.naturalQuestion} ${queries.searchPhrase} \`${queries.identifier}\``,
+          },
+          groundTruth: parts.flat(),
+          parts,
+        })),
+      })),
+  )
 
 /** Clone or refresh one benchmark repository and check out its pinned revision. */
 export const prepareRepository = (manifest: BenchmarkManifest): Effect.Effect<string, Error> =>

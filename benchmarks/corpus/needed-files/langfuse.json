@@ -1,0 +1,376 @@
+{
+  "schemaVersion": 2,
+  "id": "langfuse",
+  "repository": "https://github.com/langfuse/langfuse.git",
+  "revision": "6e96cfb3bb70f01f0e02550ae960cca9917d9f4b",
+  "language": "TypeScript",
+  "size": "large",
+  "includeRoots": ["packages/shared/", "web/src/", "worker/"],
+  "excludePaths": [
+    "packages/shared/scripts/seeder/utils/framework-traces/beeai-2025-08-01.json",
+    "packages/shared/scripts/seeder/utils/nested_json.json",
+    "packages/shared/src/server/ee/",
+    "packages/shared/src/server/otel/OtelIngestionProcessor.ts",
+    "packages/shared/src/server/repositories/events.ts",
+    "packages/shared/src/server/transcript/__tests__/fixtures/trace/vercel-ai-sdk-docs-tool-loop.ts",
+    "packages/shared/src/utils/normalized-io/conventions/providers/openai/__tests__/",
+    "packages/shared/src/utils/normalized-io/conventions/providers/pydantic-ai/__tests__/",
+    "web/src/__tests__/json-utils.clienttest.ts",
+    "web/src/__tests__/server/ai-gateway-control-plane.servertest.ts",
+    "web/src/__tests__/server/api/otel/",
+    "web/src/__tests__/server/mcp-tools-read.servertest.ts",
+    "web/src/__tests__/server/queryBuilder.servertest.ts",
+    "web/src/__tests__/server/repositories/event-repository.servertest.ts",
+    "web/src/ee/",
+    "web/src/pages/api/public/otel/otlp-proto/generated/",
+    "worker/src/__tests__/chatml/framework-traces/beeai-2025-08-01.trace.json",
+    "worker/src/__tests__/chatml/framework-traces/csharp-agent-with-gemini-2026-03-09.trace.json",
+    "worker/src/constants/default-model-prices.json",
+    "worker/src/ee/"
+  ],
+  "extensions": [
+    ".css",
+    ".js",
+    ".json",
+    ".md",
+    ".mdx",
+    ".mjs",
+    ".prisma",
+    ".sh",
+    ".sql",
+    ".toml",
+    ".ts",
+    ".tsx",
+    ".txt",
+    "Dockerfile"
+  ],
+  "questions": [
+    {
+      "id": "langfuse-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which placeholder user ids, like anonymous or null, are treated as no user when we export events to Mixpanel?",
+        "searchPhrase": "Mixpanel distinct_id anonymous null user ids ignore",
+        "identifier": "INVALID_USER_IDS"
+      },
+      "parts": [
+        [
+          {
+            "file": "worker/src/features/mixpanel/transformers.ts",
+            "text": "const MIXPANEL_BAD_DISTINCT_IDS = new Set(["
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-2",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How do we make sure a project's PostHog or Mixpanel sync is not enqueued twice for the same time window?",
+        "searchPhrase": "analytics integration schedule job id deduplication PostHog Mixpanel",
+        "identifier": "jobId"
+      },
+      "parts": [
+        [
+          {
+            "file": "worker/src/features/posthog/handlePostHogIntegrationSchedule.ts",
+            "text": "jobId: `${projectId}-${lastSyncAt?.toISOString() ?? \"\"}`"
+          },
+          {
+            "file": "worker/src/features/mixpanel/handleMixpanelIntegrationSchedule.ts",
+            "text": "jobId: `${integration.projectId}-${integration.lastSyncAt?.toISOString() ?? \"\"}`"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-3",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "When a teammate is tagged in a comment, how does that end up as an email, from saving the comment to sending the message?",
+        "searchPhrase": "comment mention notification email queue worker",
+        "identifier": "sendCommentMentionEmail"
+      },
+      "parts": [
+        [
+          {
+            "file": "web/src/server/api/routers/comments.ts",
+            "text": "await notificationQueue.add(QueueJobs.NotificationJob, {"
+          }
+        ],
+        [
+          {
+            "file": "worker/src/features/notifications/commentMentionHandler.ts",
+            "text": "export async function handleCommentMentionNotification("
+          }
+        ],
+        [
+          {
+            "file": "packages/shared/src/server/services/email/commentMention/sendCommentMentionEmail.ts",
+            "text": "export const sendCommentMentionEmail = async ({"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-4",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Which database change stretched the vertical position and height of widgets in already saved dashboards by a factor of three?",
+        "searchPhrase": "migration dashboard widgets definition y y_size multiply 3",
+        "identifier": "dashboard_widget_height"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/shared/prisma/migrations/20250519145128_resize_dashboard_y_axis_components/migration.sql",
+            "text": "/* Triple y and y_size in dashboards.definition->'widgets' */"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "After a model provider rate limits an evaluation, how do all workers stop calling that same model and key for a while?",
+        "searchPhrase": "rate limit 429 evaluation cooldown redis model key",
+        "identifier": "evalRateLimitCooldown"
+      },
+      "parts": [
+        [
+          {
+            "file": "worker/src/features/evaluation/llmConnectionCooldown.ts",
+            "text": "export async function withLLMConnectionCooldown<T>("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Where does the browser remember the last few dashboards a user opened in a project?",
+        "searchPhrase": "recent dashboards local storage project",
+        "identifier": "useRecentDashboards"
+      },
+      "parts": [
+        [
+          {
+            "file": "web/src/features/recent-views/useRecentViews.ts",
+            "text": "function addRecentView(views: RecentView[], view: RecentView) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-7",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "What is the largest CSV file somebody can import into a dataset through the UI, and where is that enforced?",
+        "searchPhrase": "dataset CSV upload max file size MB",
+        "identifier": "MAX_FILE_SIZE_BYTES"
+      },
+      "parts": [
+        [
+          {
+            "file": "web/src/features/datasets/components/UploadDatasetCsv.tsx",
+            "text": "export const MAX_FILE_SIZE_BYTES = 1024 * 1024 * 1 * 10; // 10MB"
+          },
+          {
+            "file": "web/src/features/datasets/hooks/useCsvImport.ts",
+            "text": "if (csvFile.size > MAX_FILE_SIZE_BYTES) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-8",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does removing a project cut off its API keys immediately while its traces, media and database row are erased later in the background?",
+        "searchPhrase": "project delete queue invalidate API keys worker",
+        "identifier": "projectDeleteProcessor"
+      },
+      "parts": [
+        [
+          {
+            "file": "web/src/features/projects/server/projectService.ts",
+            "text": "private async softDeleteAndUnlinkGateway(params: DeleteProjectParams) {"
+          }
+        ],
+        [
+          {
+            "file": "worker/src/queues/projectDelete.ts",
+            "text": "export const projectDeleteProcessor: Processor = async ("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-9",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are client-supplied ids that contain slashes or are too long turned into valid object storage paths without two ids colliding?",
+        "searchPhrase": "sanitize id S3 object key path hash truncate",
+        "identifier": "encodeObjectKey"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/shared/src/server/services/safeBlobKeySegment.ts",
+            "text": "export function safeBlobKeySegment("
+          },
+          {
+            "file": "web/src/__tests__/server/unit/blobStorageKey.servertest.ts",
+            "text": "it(\"maps forbidden-char-only inputs to distinct outputs\""
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-10",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "ClickHouse Cloud schema upgrades fail because a sleeping service never confirms the change; how can we wait for active replicas only?",
+        "searchPhrase": "ClickHouse migration alter_sync replication active replicas wait",
+        "identifier": "alter_sync"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/shared/clickhouse/migrations/README.md",
+            "text": "wait for active replicas only. ClickHouse Cloud needs this when a warehouse"
+          },
+          {
+            "file": "packages/shared/clickhouse/scripts/prepare-migrations.mjs",
+            "text": "const replicaSyncEnvVar = \"CLICKHOUSE_MIGRATION_REPLICA_SYNC\";"
+          },
+          {
+            "file": "packages/shared/AGENTS.md",
+            "text": "(wait for active replicas only) with `CLICKHOUSE_MIGRATION_REPLICA_SYNC=3`"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-11",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the trace waterfall shrink long idle stretches between spans while still leaving room for the duration labels?",
+        "searchPhrase": "trace timeline compress idle gaps spans label width",
+        "identifier": "compressTimeline"
+      },
+      "parts": [
+        [
+          {
+            "file": "web/src/features/traces/components/TraceTimeline/components/Timeline/fns/buildTimeCompression.ts",
+            "text": "const DURATION_LABEL_BUFFER_PX = 48;"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-12",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does a newly created or relabeled prompt version trigger the customer's configured automations, from the change being published to matching their filters?",
+        "searchPhrase": "prompt version change event automation trigger filter queue",
+        "identifier": "promptVersionChangeProcessor"
+      },
+      "parts": [
+        [
+          {
+            "file": "web/src/features/prompts/server/promptChangeEventSourcing.ts",
+            "text": "export const promptChangeEventSourcing = async ("
+          }
+        ],
+        [
+          {
+            "file": "worker/src/features/entityChange/promptVersionProcessor.ts",
+            "text": "export const promptVersionProcessor = async ("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-13",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Which setting lets individual cloud projects keep the old v3 behaviour after everyone else has been switched off?",
+        "searchPhrase": "v3 legacy project ids allowlist env",
+        "identifier": "LEGACY_V3_PROJECT_IDS"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/shared/src/env.ts",
+            "text": "LANGFUSE_V4_CUTOFF_EXEMPT_PROJECT_IDS: z"
+          },
+          {
+            "file": "web/src/env.mjs",
+            "text": "LANGFUSE_V4_CUTOFF_EXEMPT_PROJECT_IDS: z"
+          },
+          {
+            "file": "worker/src/env.ts",
+            "text": "LANGFUSE_V4_CUTOFF_EXEMPT_PROJECT_IDS: z"
+          },
+          {
+            "file": "web/src/features/public-api/server/v4Cutoff.ts",
+            "text": "exemptProjectIds: env.LANGFUSE_V4_CUTOFF_EXEMPT_PROJECT_IDS,"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-14",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "If alerting a project's Slack or webhook channels about a failed export or blocked evaluator breaks, do its admins still get an email?",
+        "searchPhrase": "notification delivery failure fallback email project admins",
+        "identifier": "sendFallbackEmail"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/shared/src/server/notifications/dispatchProjectNotification.ts",
+            "text": "export async function dispatchProjectNotification({"
+          },
+          {
+            "file": "packages/shared/src/server/notifications/dispatchProjectNotification.test.ts",
+            "text": "it(\"still sends admin emails when the channel dispatch throws\""
+          }
+        ]
+      ]
+    },
+    {
+      "id": "langfuse-15",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How do files a user adds to a support request get from the form in the browser into the external ticket system?",
+        "searchPhrase": "support form attachments upload ticket thread",
+        "identifier": "uploadSupportAttachment"
+      },
+      "parts": [
+        [
+          {
+            "file": "web/src/features/support-chat/ConnectedSupportFormSection.tsx",
+            "text": "const res = await fetch(\"/api/support/upload-attachments\", {"
+          }
+        ],
+        [
+          {
+            "file": "web/src/pages/api/support/upload-attachments.ts",
+            "text": "validatedFiles.map((file) =>"
+          }
+        ],
+        [
+          {
+            "file": "web/src/features/support-chat/pylon/pylonClient.ts",
+            "text": "export async function uploadPylonAttachment("
+          }
+        ]
+      ]
+    }
+  ]
+}

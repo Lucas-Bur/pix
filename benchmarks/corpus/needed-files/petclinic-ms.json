@@ -1,0 +1,341 @@
+{
+  "schemaVersion": 2,
+  "id": "petclinic-ms",
+  "repository": "https://github.com/spring-petclinic/spring-petclinic-microservices.git",
+  "revision": "f0520b15fdff4b6eb46b7fdcc43b5c53e38aa105",
+  "language": "Java",
+  "size": "small",
+  "includeRoots": [""],
+  "excludePaths": ["spring-petclinic-api-gateway/src/main/resources/static/css/petclinic.css"],
+  "extensions": [
+    ".css",
+    ".html",
+    ".java",
+    ".js",
+    ".json",
+    ".md",
+    ".mjs",
+    ".properties",
+    ".scss",
+    ".sh",
+    ".sql",
+    ".txt",
+    ".xml",
+    ".yaml",
+    ".yml",
+    "Dockerfile"
+  ],
+  "questions": [
+    {
+      "id": "petclinic-ms-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What keeps a calendar day sent by the backend from showing up shifted by one in the browser because of the time zone?",
+        "searchPhrase": "date timezone offset http interceptor format frontend",
+        "identifier": "parseLocalDate"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/utils/dates.js",
+            "text": "// Parsing a date-only string with Date would turn it into midnight UTC."
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-2",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does a new appointment for an animal travel from the browser form through the proxy until it is stored?",
+        "searchPhrase": "visit form post gateway visits service save",
+        "identifier": "VisitResource"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/VisitsPage.js",
+            "text": "...jsonRequest('POST', {"
+          }
+        ],
+        [
+          {
+            "file": "spring-petclinic-api-gateway/src/main/resources/application.yml",
+            "text": "- Path=/api/visit/**"
+          }
+        ],
+        [
+          {
+            "file": "spring-petclinic-visits-service/src/main/java/org/springframework/samples/petclinic/visits/web/VisitResource.java",
+            "text": "return visitRepository.save(visit);"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which Kubernetes setup makes the appointments backend start only after the backend owning the animals table is reachable when MySQL is used?",
+        "searchPhrase": "visits deployment initContainer wait for customers service mysql",
+        "identifier": "initContainers"
+      },
+      "parts": [
+        [
+          {
+            "file": "charts/petclinic/templates/services-deployment.yaml",
+            "text": "{{- $waitFor = append $waitFor \"customersService\" }}"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-4",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Where do we attach the same application label to every metric a backend reports?",
+        "searchPhrase": "micrometer common tags application meter registry customizer",
+        "identifier": "MetricsConfig"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/config/MetricConfig.java",
+            "text": "commonTags(\"application\", \"petclinic\")"
+          },
+          {
+            "file": "spring-petclinic-visits-service/src/main/java/org/springframework/samples/petclinic/visits/config/MetricConfig.java",
+            "text": "commonTags(\"application\", \"petclinic\")"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-5",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Which database rule stops the same veterinarian from being linked to the same field of expertise twice?",
+        "searchPhrase": "vet_specialties unique vet_id specialty_id schema",
+        "identifier": "vet_specialties"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-vets-service/src/main/resources/db/mysql/schema.sql",
+            "text": "UNIQUE (vet_id,specialty_id)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Where are freshly computed AI embeddings of the veterinarians written to a temporary file that only its owner can access?",
+        "searchPhrase": "vector store vets temp file permissions owner save",
+        "identifier": "VectorStoreController"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java",
+            "text": "PosixFilePermissions.fromString(\"rwx------\")"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-7",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "When a user asks the AI assistant to register an animal for somebody, which steps run until the record is saved in the owning backend?",
+        "searchPhrase": "AI chat tool add pet owner customers service",
+        "identifier": "addPetToOwner"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/PetclinicTools.java",
+            "text": "return petclinicAiProvider.addPetToOwner(ownerId, petRequest);"
+          }
+        ],
+        [
+          {
+            "file": "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIDataProvider.java",
+            "text": ".uri(CUSTOMERS_SERVICE_URL + \"/owners/{ownerId}/pets\", ownerId)"
+          }
+        ],
+        [
+          {
+            "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+            "text": "@PostMapping(\"/owners/{ownerId}/pets\")"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-8",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Reloading the browser on a deep link should return the single-page app, but backend calls and health endpoints must not. Where is that decided?",
+        "searchPhrase": "SPA fallback index.html gateway route api actuator exclude",
+        "identifier": "SpaFallbackFilter"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/ApiGatewayApplication.java",
+            "text": ".and(RequestPredicates.path(\"/api/**\").negate())"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-9",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are server calls that are still running cancelled when the user leaves a screen in the web frontend?",
+        "searchPhrase": "cancel pending requests route change takeUntil destroy AbortController",
+        "identifier": "cancelPendingRequests"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/utils/useRequest.js",
+            "text": "onUnmounted(() => {"
+          },
+          {
+            "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/utils/useSubmission.js",
+            "text": "onUnmounted(() => {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-10",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the frontend avoid showing a failure message from an earlier action after the user has already moved on to something else?",
+        "searchPhrase": "clear error message route change notification service",
+        "identifier": "clearError"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/state/errors.js",
+            "text": "if (expectedContext !== undefined && expectedContext !== errorContext) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-11",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "Under which condition is the list of veterinarians served from memory instead of the database, and which endpoint uses that?",
+        "searchPhrase": "vets cacheable production profile endpoint",
+        "identifier": "showResourcesVetList"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/system/CacheConfig.java",
+            "text": "@Profile(\"production\")"
+          }
+        ],
+        [
+          {
+            "file": "spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/web/VetResource.java",
+            "text": "@Cacheable(\"vets\")"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-12",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "How does the browser know which files to load for the third-party JavaScript libraries, since the frontend has no bundler?",
+        "searchPhrase": "importmap webjars script index.html angular",
+        "identifier": "importmap"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-api-gateway/src/main/resources/static/index.html",
+            "text": "<script type=\"importmap\">"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-13",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Where is it checked that the phone number of a pet owner consists only of digits, twelve at most?",
+        "searchPhrase": "owner telephone digits validation max 12",
+        "identifier": "telephone"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/model/Owner.java",
+            "text": "@Digits(fraction = 0, integer = 12)"
+          },
+          {
+            "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/OwnerRequest.java",
+            "text": "@Digits(fraction = 0, integer = 12)"
+          },
+          {
+            "file": "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/PetclinicTools.java",
+            "text": "@Digits(fraction = 0, integer = 12) String telephone"
+          },
+          {
+            "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/OwnerFormPage.js",
+            "text": "pattern=\"[0-9]{1,12}\""
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-14",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "When starting everything locally without containers for the backends, what aborts the startup if one process dies before it becomes healthy?",
+        "searchPhrase": "run local script wait health process died exit",
+        "identifier": "wait_for_health"
+      },
+      "parts": [
+        [
+          {
+            "file": "scripts/run_all.sh",
+            "text": "if ! kill -0 \"$(cat \"target/${name}.pid\")\" 2>/dev/null; then"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "petclinic-ms-15",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does the server refuse an animal born in the future, and where is the matching explanation for the user produced?",
+        "searchPhrase": "birthDate PastOrPresent validation message error handler",
+        "identifier": "birthDate"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetRequest.java",
+            "text": "@PastOrPresent LocalDate birthDate"
+          }
+        ],
+        [
+          {
+            "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/PetFormPage.js",
+            "text": "The pet could not be saved. Birth date must be today or earlier."
+          }
+        ]
+      ]
+    }
+  ]
+}

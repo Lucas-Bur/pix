@@ -1,0 +1,314 @@
+{
+  "schemaVersion": 2,
+  "id": "leveldb",
+  "repository": "https://github.com/google/leveldb.git",
+  "revision": "29465588d3dfdc80fba5e198037582b8fdb5dd60",
+  "language": "C++",
+  "size": "small",
+  "includeRoots": [""],
+  "excludePaths": [],
+  "extensions": [".c", ".cc", ".h", ".html", ".md", ".txt", ".yml"],
+  "questions": [
+    {
+      "id": "leveldb-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What fraction of the process's open file descriptor limit may be used for files opened only for reading?",
+        "searchPhrase": "max open files rlimit read-only limiter",
+        "identifier": "MaxOpenFiles"
+      },
+      "parts": [
+        [
+          {
+            "file": "util/env_posix.cc",
+            "text": "g_open_read_only_file_limit = rlim.rlim_cur / 5;"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-2",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Above what size does a memory request for in-memory write data get its own chunk instead of sharing the current one?",
+        "searchPhrase": "arena allocate fallback block size quarter",
+        "identifier": "AllocateFallback"
+      },
+      "parts": [
+        [
+          {
+            "file": "util/arena.cc",
+            "text": "if (bytes > kBlockSize / 4) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "When rebuilding a damaged database, where are the processed or unreadable old files moved instead of being deleted?",
+        "searchPhrase": "repair lost directory archive file rename",
+        "identifier": "ArchiveFile"
+      },
+      "parts": [
+        [
+          {
+            "file": "db/repair.cc",
+            "text": "new_dir.append(\"/lost\");"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How do the plain C bindings hand a failure message to the caller when an earlier message is still stored there?",
+        "searchPhrase": "C API errptr save error free strdup",
+        "identifier": "SaveError"
+      },
+      "parts": [
+        [
+          {
+            "file": "db/c.cc",
+            "text": "static bool SaveError(char** errptr, const Status& s) {"
+          },
+          {
+            "file": "include/leveldb/c.h",
+            "text": "On failure, leveldb frees the old value of *errptr and"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How do the tests simulate a power failure by cutting files back to the last position that was flushed durably to disk?",
+        "searchPhrase": "fault injection env drop unsynced data truncate",
+        "identifier": "FaultInjectionTestEnv"
+      },
+      "parts": [
+        [
+          {
+            "file": "db/fault_injection_test.cc",
+            "text": "return Truncate(filename_, sync_pos);"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are median and tail latency values estimated from bucketed benchmark timings, including interpolation inside a bucket?",
+        "searchPhrase": "histogram percentile bucket interpolation median",
+        "identifier": "Histogram"
+      },
+      "parts": [
+        [
+          {
+            "file": "util/histogram.cc",
+            "text": "double Histogram::Percentile(double p) const {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-7",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "What happens in the write-ahead log when too few bytes remain in a block to hold another record header?",
+        "searchPhrase": "log writer block trailer zero padding header size",
+        "identifier": "AddRecord"
+      },
+      "parts": [
+        [
+          {
+            "file": "db/log_writer.cc",
+            "text": "// Fill the trailer (literal below relies on kHeaderSize being 7)"
+          },
+          {
+            "file": "doc/log_format.md",
+            "text": "Any leftover bytes here form the trailer, which must consist entirely of zero"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How is an info log message written when it is too long for the fixed-size stack memory used on the first formatting attempt?",
+        "searchPhrase": "logger stack buffer dynamic allocation vsnprintf Logv",
+        "identifier": "PosixLogger"
+      },
+      "parts": [
+        [
+          {
+            "file": "util/posix_logger.h",
+            "text": "dynamic_buffer_size = buffer_offset + 2;"
+          },
+          {
+            "file": "util/windows_logger.h",
+            "text": "dynamic_buffer_size = buffer_offset + 2;"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-9",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How can a key be replaced by a shorter one that still sorts before a given upper bound, to keep index blocks small?",
+        "searchPhrase": "shortest separator comparator index key bytewise",
+        "identifier": "FindShortestSeparator"
+      },
+      "parts": [
+        [
+          {
+            "file": "util/comparator.cc",
+            "text": "void FindShortestSeparator(std::string* start,"
+          },
+          {
+            "file": "include/leveldb/comparator.h",
+            "text": "// If *start < limit, changes *start to a short string in [start,limit)."
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-10",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does scanning many entries with an iterator eventually trigger a compaction of files whose key ranges overlap?",
+        "searchPhrase": "iterator read sampling seek compaction overlap",
+        "identifier": "RecordReadSample"
+      },
+      "parts": [
+        [
+          {
+            "file": "db/db_iter.cc",
+            "text": "while (bytes_until_read_sampling_ < bytes_read) {"
+          }
+        ],
+        [
+          {
+            "file": "db/db_impl.cc",
+            "text": "if (versions_->current()->RecordReadSample(key)) {"
+          }
+        ],
+        [
+          {
+            "file": "db/version_set.cc",
+            "text": "bool Version::RecordReadSample(Slice internal_key) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-11",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "Where are filters built for each 2KB range of a sorted table, and where do point lookups use them to skip data blocks?",
+        "searchPhrase": "filter block builder bloom base 2KB KeyMayMatch",
+        "identifier": "FilterBlockReader"
+      },
+      "parts": [
+        [
+          {
+            "file": "table/filter_block.cc",
+            "text": "void FilterBlockBuilder::GenerateFilter() {"
+          }
+        ],
+        [
+          {
+            "file": "table/table.cc",
+            "text": "!filter->KeyMayMatch(handle.offset(), k)) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-12",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "After a metadata change creates a new manifest, what decides to make it the active one, and how is the pointer to it swapped atomically?",
+        "searchPhrase": "manifest CURRENT file rename temp LogAndApply",
+        "identifier": "SetCurrentFile"
+      },
+      "parts": [
+        [
+          {
+            "file": "db/version_set.cc",
+            "text": "s = SetCurrentFile(env_, dbname_, manifest_file_number_);"
+          }
+        ],
+        [
+          {
+            "file": "db/filename.cc",
+            "text": "s = env->RenameFile(tmp, CurrentFileName(dbname));"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-13",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How are keys stored as a difference to the preceding key inside a table block, and how is the full key rebuilt on reading?",
+        "searchPhrase": "shared prefix length restart points block entry delta",
+        "identifier": "BlockBuilder"
+      },
+      "parts": [
+        [
+          {
+            "file": "table/block_builder.cc",
+            "text": "while ((shared < min_length) && (last_key_piece[shared] == key[shared])) {"
+          }
+        ],
+        [
+          {
+            "file": "table/block.cc",
+            "text": "key_.append(p, non_shared);"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-14",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Which build settings turn off C++ exceptions when compiling with GCC or Clang?",
+        "searchPhrase": "CMake fno-exceptions compiler flags disable exceptions",
+        "identifier": "CMAKE_CXX_FLAGS"
+      },
+      "parts": [
+        [
+          {
+            "file": "CMakeLists.txt",
+            "text": "${CMAKE_CXX_FLAGS} -fno-exceptions"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "leveldb-15",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "How much do synchronous writes slow down on an ext4 file system compared with ext3, for this store and its competitors?",
+        "searchPhrase": "benchmark synchronous writes ext3 ext4 SQLite performance",
+        "identifier": "SynchronousWrites"
+      },
+      "parts": [
+        [
+          {
+            "file": "doc/benchmark.html",
+            "text": "Synchronous writes are much slower under"
+          }
+        ]
+      ]
+    }
+  ]
+}

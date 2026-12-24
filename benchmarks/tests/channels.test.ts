@@ -15,6 +15,7 @@ import { grepTerms, rankGrep } from "../retrieval/evaluation/grep.js"
 import {
   contextRecallAtBudget,
   fileRecallAt,
+  neededFiles,
   groupedFiles,
   normalizedDiscountedCumulativeGain,
   recallAt,
@@ -433,10 +434,14 @@ describe("retrieval benchmark fixture", () => {
       { file: "src/a.ts", symbol: "second" },
       { file: "src/b.ts", symbol: "third" },
     ]
+    const needed = neededFiles({ groundTruth: gold })
 
     expect(groupedFiles(ranked, fileChunks, 2)).toEqual(["src/a.ts", "src/b.ts"])
-    expect(fileRecallAt(groupedFiles(ranked, fileChunks, 20), gold, 1)).toBe(0.5)
-    expect(fileRecallAt(groupedFiles(ranked, fileChunks, 20), gold, 2)).toBe(1)
+    expect(fileRecallAt(groupedFiles(ranked, fileChunks, 20), needed, 1)).toBe(0.5)
+    expect(fileRecallAt(groupedFiles(ranked, fileChunks, 20), needed, 2)).toBe(1)
+    // Of the places in one part, any one is enough.
+    const either = neededFiles({ groundTruth: gold, parts: [[gold[0]!, gold[2]!]] })
+    expect(fileRecallAt(groupedFiles(ranked, fileChunks, 20), either, 1)).toBe(1)
     // The chunk list still needs four results to reach the second file.
     expect(recallAt(ranked, [new Set([3])], 3)).toBe(0)
   })
