@@ -174,10 +174,10 @@ OpenCode uses another layout in `~/.config/opencode/config.json`:
 
 ### Query log
 
-`pix query` and `pix mcp` write each query to a file per day in `~/.cache/pix/queries`, one JSON object per line. `client` is `cli` or `mcp`. The object also has the arguments, the duration, and the files found with their lines and the score of each ranking, or the error. The log contains no source text, stays on this machine, and is deleted after 30 days. `PIX_QUERY_LOG=off` turns it off, and a path moves it.
+`pix query` and `pix mcp` write each query to a file per day in `~/.cache/pix/queries`, one JSON object per line. `client` is `cli` or `mcp`. The object also has the arguments, the duration, and the files found with their lines and scores, or the error. Only searches of a single project have the score of each ranking. A query that takes its text from an alias has just the name of the alias. The log contains no source text, stays on this machine, and is deleted after 30 days. `PIX_QUERY_LOG=off` turns it off, and a path moves it.
 
 This lists the questions of all days with the first file found:
 
 ```bash
-jq -r '[.time, .request.query, .results[0].file // .error] | @tsv' ~/.cache/pix/queries/*.jsonl
+jq -r '[.time, .request.query // .request.alias, .results[0].file // .error] | @tsv' ~/.cache/pix/queries/*.jsonl
 ```

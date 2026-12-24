@@ -55,17 +55,19 @@ export const executeQuery = <ROut, E, RIn>(
 ) =>
   Effect.gen(function* () {
     const d = yield* Display
-    const response = yield* d.spinner(
-      "Searching...",
-      logQuery(
-        "cli",
-        input,
-        Effect.gen(function* () {
-          const plan = yield* planQuery(input)
-          if (searchesProjects(plan)) return yield* searchProjects(plan)
-          return yield* searchCurrentProject(plan).pipe(Effect.provide(projectLayer))
-        }),
-      ),
+    const response = yield* logQuery(
+      "cli",
+      input,
+      Effect.gen(function* () {
+        const plan = yield* planQuery(input)
+        return yield* d.spinner(
+          "Searching...",
+          Effect.gen(function* () {
+            if (searchesProjects(plan)) return yield* searchProjects(plan)
+            return yield* searchCurrentProject(plan).pipe(Effect.provide(projectLayer))
+          }),
+        )
+      }),
     )
 
     yield* Effect.forEach(response.warnings, (warning) =>

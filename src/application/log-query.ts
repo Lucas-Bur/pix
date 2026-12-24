@@ -15,8 +15,9 @@ const describeResponse = ({ root, indexRefresh, warnings, results }: QueryRespon
 })
 
 /**
- * Record a query with its result, also when it failed or the caller gave up waiting. `client` tells
- * the searches of agents over MCP from those on the command line.
+ * Record a query with its result, also when it failed or was interrupted. Ctrl-C during the spinner
+ * of the CLI ends the process at once and leaves no entry. `client` tells the searches of agents
+ * over MCP from those on the command line.
  */
 export const logQuery = <E, R>(
   client: "cli" | "mcp",

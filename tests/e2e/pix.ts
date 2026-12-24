@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process"
 import { once } from "node:events"
-import { cp, mkdtemp, realpath, rm } from "node:fs/promises"
+import { cp, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { createInterface } from "node:readline"
@@ -100,5 +100,19 @@ export const openFixture = async (name: string) => {
     return { send, receive, close }
   }
 
-  return { root, run, json, query, startMcp }
+  /** Entries that pix wrote to the query log. */
+  const readQueryLog = async (): Promise<readonly unknown[]> => {
+    const log = join(directory, "cache/queries")
+    const days = await Promise.all(
+      (await readdir(log)).sort().map((file) => readFile(join(log, file), "utf8")),
+    )
+    return days.flatMap((day) =>
+      day
+        .trim()
+        .split("\n")
+        .map((line): unknown => JSON.parse(line)),
+    )
+  }
+
+  return { root, run, json, query, startMcp, readQueryLog }
 }

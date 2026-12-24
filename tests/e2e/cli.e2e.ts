@@ -126,6 +126,21 @@ it("splits files again after their parser was installed", async () => {
   expect(await json("index")).toMatchObject({ refresh: "none", diagnostics: [] })
 })
 
+it("logs a search of other projects once", async () => {
+  const { root, json, readQueryLog } = await openFixture("ts-docs")
+
+  await json("query", "how to roll back a release", "--root", ".")
+
+  // The search runs in a pix process of its own, which must not log it again.
+  expect(await readQueryLog()).toEqual([
+    expect.objectContaining({
+      client: "cli",
+      request: { query: "how to roll back a release", roots: ["."] },
+      results: expect.arrayContaining([expect.objectContaining({ root })]),
+    }),
+  ])
+})
+
 it("reports invalid arguments as JSON", async () => {
   const { run } = await openFixture("ts-docs")
 

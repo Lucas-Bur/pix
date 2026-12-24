@@ -372,9 +372,11 @@ it.effect("pix query names missing parsers once while it creates the index", () 
 
 it.effect("pix query logs what was asked and found, without source text", () => {
   const entries: object[] = []
+  const { ref, layer: displayLayer } = silentDisplay()
   const layer = testLayer({
     contents: indexFixtures,
     indexSeed,
+    displayLayer,
     queryLogLayer: Layer.succeed(QueryLog, {
       append: (entry) => Effect.sync(() => void entries.push(entry)),
     }),
@@ -397,5 +399,10 @@ it.effect("pix query logs what was asked and found, without source text", () => 
       }),
     ])
     expect(entries[0]).not.toHaveProperty("results.0.text")
+    // The unknown alias fails before the search starts.
+    const searches = (yield* Ref.get(ref)).filter(
+      (entry) => entry._tag === "spinner" && entry.message === "Searching...",
+    )
+    expect(searches).toHaveLength(1)
   }).pipe(Effect.provide(layer))
 })
