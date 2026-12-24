@@ -37,6 +37,7 @@ import { rankCamelCase } from "../lib/retrieval/camelcase.js"
 import {
   buildQueryTermCoverage,
   buildRoutingEvidence,
+  learnedWeightFactors,
   type RoutingEvidence,
 } from "../lib/retrieval/evidence-router.js"
 import { groupByFile } from "../lib/retrieval/group-by-file.js"
@@ -86,10 +87,13 @@ const fuseResults = (
     }
   }
   const results: RankedResult[] = []
-  const fused = routeAndFuse(rankings, evidence, config, {
-    rankings: fileRankings,
-    fileOf: (chunkIndex) => entryMap.get(chunkIndex)?.file,
-  })
+  const fused = routeAndFuse(
+    rankings,
+    evidence,
+    config,
+    { rankings: fileRankings, fileOf: (chunkIndex) => entryMap.get(chunkIndex)?.file },
+    learnedWeightFactors(evidence),
+  )
   for (const { chunkIndex, score } of fused) {
     const entry = entryMap.get(chunkIndex)
     if (!entry) continue

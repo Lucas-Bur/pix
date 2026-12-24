@@ -130,10 +130,12 @@ init, incremental index, self-refreshing query, status, reset, and explicit embe
 
 ### Query Routing
 
-The router sets the weight of each ranking before fusion. Production uses the same constant weights for every
-query and Dense model (`PRODUCTION_ROUTER_CONFIG`, ADR-0032). The router can also adjust weights by signals such
-as score geometry, term coverage, and query length. Their influence is zero in production; the benchmark's router
-search still covers them.
+The router sets the weight of each ranking before fusion. It starts from the base weights in
+`PRODUCTION_ROUTER_CONFIG` (ADR-0032) and multiplies each weight by a factor from `learnedWeightFactors`. The factor
+depends on signals of the query, such as term coverage, agreement of the channels, and query length. The fitted values
+are in `SIGNAL_COEFFICIENTS` (ADR-0034) and apply to every Dense model. Results of several projects are fused again
+with the base weights alone. The influences in `PRODUCTION_ROUTER_CONFIG` are zero and only used by the router search of
+the benchmark.
 
 ### File Signal
 

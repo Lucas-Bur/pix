@@ -1,10 +1,14 @@
 import type { IdentifierIndexMaps } from "../../domain/identifier-index.js"
 import type { Bm25Index } from "../../domain/ports.js"
 import {
+  QUERY_SIGNAL_NAMES,
+  SIGNAL_COEFFICIENTS,
   type ChannelName,
   type ChannelRankings,
   type ChannelWeights,
   type EvidenceRouterParameters,
+  type QuerySignalName,
+  type WeightName,
 } from "../../domain/retrieval.js"
 import { splitIdentifier } from "../parsing/split-identifier.js"
 import { rankIdentity } from "./identity.js"
@@ -415,5 +419,44 @@ export const routeWithEvidence = (
     bm25: weight("bm25"),
     dense: weight("dense"),
     sparse: weight("sparse"),
+  }
+}
+
+/** Factor for the base weight of each channel and file signal. */
+export type WeightFactors = Readonly<Record<WeightName, number>>
+
+/** Adjust the weights to one query by the fitted coefficients. */
+export const learnedWeightFactors = (evidence: RoutingEvidence): WeightFactors => {
+  const factor = (name: WeightName): number => {
+    const own = name === "importNames" || name === "fileStart" ? undefined : evidence.channels[name]
+    const signals: Readonly<Record<QuerySignalName, number>> = {
+      identifierLikelihood: evidence.identifierLikelihood,
+      queryLength: evidence.queryLengthSignal,
+      denseConfidence: evidence.denseConfidence.confidence,
+      bm25Coverage: evidence.termCoverage.bm25Idf,
+      camelcaseCoverage: evidence.termCoverage.camelcase,
+      identityCoverage: evidence.termCoverage.identity,
+      bm25DenseAgreement: evidence.pairwiseAgreement.bm25Dense,
+      denseSparseAgreement: evidence.pairwiseAgreement.denseSparse,
+      ownSeparation: own?.scoreSeparation ?? 0,
+      ownAgreement: own?.pairwiseAgreement ?? 0,
+      ownGeometry: own?.scoreGeometry.confidence ?? 0,
+    }
+    const { constant, signals: coefficients } = SIGNAL_COEFFICIENTS[name]
+    return Math.exp(
+      QUERY_SIGNAL_NAMES.reduce(
+        (sum, signal, index) => sum + coefficients[index]! * signals[signal],
+        constant,
+      ),
+    )
+  }
+  return {
+    identity: factor("identity"),
+    camelcase: factor("camelcase"),
+    bm25: factor("bm25"),
+    dense: factor("dense"),
+    sparse: factor("sparse"),
+    importNames: factor("importNames"),
+    fileStart: factor("fileStart"),
   }
 }

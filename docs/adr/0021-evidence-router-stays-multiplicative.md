@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Superseded for production by [ADR 0034](./0034-weights-adjusted-to-the-query.md). The router search of the benchmark still
+uses the multiplicative form.
 
 ## Context
 

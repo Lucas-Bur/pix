@@ -206,6 +206,39 @@ these weights, so the values are optimistic. "Training" is the range over models
 No 95% interval of a held-out gain excludes zero. The search finds better values for known queries, and they do not carry over to
 other repositories. The production weights stay.
 
+### Fit with harder questions and gradient descent
+
+The search above was repeated with 480 queries from eight more repositories and another objective. This time the router
+helped on repositories it was not fitted to, and [ADR 0034](../docs/adr/0034-weights-adjusted-to-the-query.md) made it
+the default.
+
+**Questions.** 180 new questions about 12 repositories, each asked as a question, as keywords, as a guessed name, and as
+all three together. An answer has one or more parts. All parts are needed, and each part can name several files of which
+one is enough. The guesses came from an agent that saw neither the code nor the answers. The questions and answers are
+not in this repository yet.
+
+**Objective.** 30 % share of needed files in the first 5, 15 % all needed files in the first 5, 25 % share in the first
+10, 20 % NDCG@20 of the chunks, and 10 % a needed file in first place. The percentages are a choice, not a measurement.
+
+**Fit.** The fused score is a weighted sum, so the gradient of a smoothed objective is known. L-BFGS needs about 40
+steps for 87 parameters. Leaving out each of 16 repositories once takes 1 to 2 seconds. CMA-ES needed 20,000
+evaluations per fit. Twelve random starts, a temperature schedule, and Adam with a cyclic step size gave the same result
+within the standard error. The shipped values are the mean of 40 fits to resampled repositories and questions.
+
+Points against the constant weights, with F2LLM:
+
+| Repositories                                   | Queries | Objective | Files in first 5 | Files in first 10 | First place | Worst repository |
+| ---------------------------------------------- | ------: | --------: | ---------------: | ----------------: | ----------: | ---------------: |
+| each of 16 left out of its fit                 |     839 |       1.5 |              0.9 |               0.8 |         3.4 |             -2.4 |
+| langfuse, not in the fit                       |      60 |       6.4 |              6.1 |              10.3 |         1.7 |                - |
+| trpc, django-oscar, petclinic-ms, eshop, final |     240 |       3.3 |              3.6 |               2.2 |         5.0 |             -0.3 |
+
+The last row was measured once, after the rule for acceptance was set. Its 95 % interval for the objective is 0.9 to
+5.9. The new questions gain more than the old 419 queries, which gain 0.5 points and lose up to 2.4 on fd.
+
+Other Dense models use the same values without a fit of their own. On the old queries, the objective changes by -0.1
+points for Qwen3, -0.3 for Bekko, and 1.7 for Jina, none of them outside the noise.
+
 ### Wording of the query
 
 149 intents from nine repositories. An LLM saw only the natural question and wrote keywords and a likely name without

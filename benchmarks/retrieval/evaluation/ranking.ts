@@ -12,6 +12,7 @@ import { rankBm25 } from "../../../src/lib/retrieval/bm25.js"
 import { rankCamelCase } from "../../../src/lib/retrieval/camelcase.js"
 import {
   buildRoutingEvidence,
+  learnedWeightFactors,
   type QueryTermCoverage,
   routeWithEvidence,
 } from "../../../src/lib/retrieval/evidence-router.js"
@@ -115,16 +116,19 @@ export const fuseProduction = (
   fileRankings: FileRankings,
   termCoverage: QueryTermCoverage,
   chunks: PreparedCorpus["chunks"],
-): readonly RankedChunk[] =>
-  applyPathWeights(
+): readonly RankedChunk[] => {
+  const evidence = buildRoutingEvidence(query, rankings, termCoverage)
+  return applyPathWeights(
     routeAndFuse(
       rankings,
-      buildRoutingEvidence(query, rankings, termCoverage),
+      evidence,
       PRODUCTION_ROUTER_CONFIG,
       { rankings: fileRankings, fileOf: (chunkIndex) => chunks[chunkIndex]?.file },
+      learnedWeightFactors(evidence),
     ).map((ranked) => ({ ...ranked, file: chunks[ranked.chunkIndex]!.file })),
     DEFAULT_CONFIG.pathWeights,
   )
+}
 
 /** Fuse precomputed channel rankings with equal weights or the historical RRF routing. */
 export const fuseVariant = (

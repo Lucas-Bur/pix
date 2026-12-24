@@ -74,6 +74,7 @@ export const mergeProjects = (
       (left, right) => right.score - left.score,
     )
   }
+  // Without weight factors, which need the term coverage of an index.
   const merged = routeAndFuse(
     rankings,
     buildRoutingEvidence(query, rankings),

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes ADR-0025. Deviates from the promotion gate in ADR-0023.
+Accepted. ADR-0034 adjusts these weights to each query. Supersedes ADR-0025. Deviates from the promotion gate in ADR-0023.
 
 ## Context
 

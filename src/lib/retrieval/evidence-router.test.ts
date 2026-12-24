@@ -2,11 +2,13 @@ import { expect, it } from "vitest"
 
 import {
   PRODUCTION_ROUTER_CONFIG,
+  QUERY_SIGNAL_NAMES,
+  SIGNAL_COEFFICIENTS,
   type ChannelCoefficients,
   type ChannelRankings,
   type EvidenceRouterConfig,
 } from "../../domain/retrieval.js"
-import { buildRoutingEvidence, routeWithEvidence } from "./evidence-router.js"
+import { buildRoutingEvidence, learnedWeightFactors, routeWithEvidence } from "./evidence-router.js"
 
 const zeroCoefficients: ChannelCoefficients = {
   identity: 0,
@@ -67,4 +69,23 @@ it("does not route unavailable channels and applies bounded influences", () => {
   expect(Object.values(weights).every((weight) => Number.isFinite(weight) && weight >= 0)).toBe(
     true,
   )
+})
+
+it("has one coefficient per signal", () => {
+  for (const { signals } of Object.values(SIGNAL_COEFFICIENTS))
+    expect(signals).toHaveLength(QUERY_SIGNAL_NAMES.length)
+})
+
+it("trusts BM25 more against Dense when the index knows the words of the query", () => {
+  const ratio = (bm25Idf: number) => {
+    const factors = learnedWeightFactors(
+      buildRoutingEvidence("find the target", emptyRankings, {
+        bm25Idf,
+        identity: 0,
+        camelcase: 0,
+      }),
+    )
+    return factors.bm25 / factors.dense
+  }
+  expect(ratio(1) / ratio(0)).toBeCloseTo(Math.exp(1.06 + 0.6))
 })
