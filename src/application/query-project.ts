@@ -1,6 +1,6 @@
 import { Array, Context, Effect, Layer, Option } from "effect"
 
-import { activeReranker, denseModelIdentity } from "../domain/config.js"
+import { activeReranker, denseModelIdentity, type Config } from "../domain/config.js"
 import {
   ModelMismatchError,
   NoIndexError,
@@ -18,7 +18,7 @@ import {
   Reranker,
   SparseEmbedder,
 } from "../domain/ports.js"
-import type { ChunkMetadata, SearchOptions, SearchResponse } from "../domain/ports.js"
+import type { ChunkMetadata, SearchData, SearchOptions, SearchResponse } from "../domain/ports.js"
 import type { EnclosingDeclaration, ProjectSearchResult } from "../domain/query.js"
 import {
   CHANNEL_NAMES,
@@ -194,49 +194,30 @@ const make = Effect.gen(function* () {
       })
     })
 
-  const queryProject = (
-    queryText: string,
-    options?: SearchOptions,
-  ): Effect.Effect<
-    SearchResponse,
-    | AllConfigErrors
-    | AllEmbedderErrors
-    | AllStoreErrors
-    | NoIndexError
-    | VectorDecodeError
-    | ModelMismatchError
-  > =>
+  /** Read the settings of a query and check that the index was built with the same Dense model. */
+  const readQueryConfig = Effect.gen(function* () {
+    const status = yield* store.getStatus
+    if (status.model === "") {
+      return yield* new NoIndexError({ message: "No index found. Run pix index first." })
+    }
+    const config = yield* configStore.readConfig
+    yield* checkDenseSettings(config.embedder, embedder.settingsIdentity)
+    const denseModel = denseModelIdentity(config.embedder)
+    if (denseModel !== status.model) {
+      return yield* new ModelMismatchError({ configModel: denseModel, indexModel: status.model })
+    }
+    return { config, dense: { model: config.embedder.model, identity: denseModel } }
+  })
+
+  /** Rank all chunks by every channel and fuse the rankings, best first. */
+  const rankChunks = (queryText: string, data: SearchData) =>
     Effect.gen(function* () {
-      const status = yield* store.getStatus
-      if (status.model === "") {
-        return yield* new NoIndexError({ message: "No index found. Run pix index first." })
-      }
-      const config = yield* configStore.readConfig
-      yield* checkDenseSettings(config.embedder, embedder.settingsIdentity)
-      const denseModel = denseModelIdentity(config.embedder)
-      if (denseModel !== status.model) {
-        return yield* new ModelMismatchError({
-          configModel: denseModel,
-          indexModel: status.model,
-        })
-      }
-      const dense = { model: config.embedder.model, identity: denseModel }
-      const { entries, bm25Index, identifierIndex, importNames, malformedLines } =
-        yield* store.loadSearchData
-      if (entries.length === 0) {
-        return {
-          dense,
-          results: [],
-          validationErrors: buildChunkValidationErrors(malformedLines),
-        }
-      }
+      const { entries, bm25Index, identifierIndex, importNames } = data
       const [embedding, sparseQuery] = yield* Effect.all(
         [embedder.embed(queryText), sparseEmbedder.tokenizeQuery(queryText)],
         { concurrency: 2 },
       )
-
-      const lexicalRanks = rankBm25(queryText, bm25Index)
-      const [denseRanks, sparseRanks, fileStart] = yield* Effect.all(
+      const [dense, sparse, fileStart] = yield* Effect.all(
         [
           store.searchDense(embedding),
           store.searchSparse(sparseQuery),
@@ -244,79 +225,85 @@ const make = Effect.gen(function* () {
         ],
         { concurrency: 3 },
       )
-      const identityRanks = rankIdentity(queryText, identifierIndex)
-      const camelcaseRanks = rankCamelCase(queryText, identifierIndex)
-
-      const entryMap = new Map(entries.map((e) => [e.index, e]))
-      // Only pass channels that produced hits -- otherwise their weight still
-      // gets included in the sum that normalizes the score, and absent channels
-      // would lower it even when BM25 + Dense had strong matches.
       const rankings = {
-        identity: identityRanks,
-        camelcase: camelcaseRanks,
-        bm25: lexicalRanks,
-        dense: denseRanks,
-        sparse: sparseRanks,
+        identity: rankIdentity(queryText, identifierIndex),
+        camelcase: rankCamelCase(queryText, identifierIndex),
+        bm25: rankBm25(queryText, bm25Index),
+        dense,
+        sparse,
       }
+      if (Object.values(rankings).every((list) => list.length === 0)) return []
       const evidence = buildRoutingEvidence(
         queryText,
         rankings,
         buildQueryTermCoverage(queryText, bm25Index, identifierIndex),
       )
-      const results = Object.values(rankings).some((list) => list.length > 0)
-        ? fuseResults(
-            rankings,
-            evidence,
-            PRODUCTION_ROUTER_CONFIG,
-            { importNames: rankImportNames(queryText, importNames), fileStart },
-            entryMap,
-          )
-        : []
-      const weighted = applyPathWeights(filterResults(results, options), config.pathWeights)
+      return fuseResults(
+        rankings,
+        evidence,
+        PRODUCTION_ROUTER_CONFIG,
+        { importNames: rankImportNames(queryText, importNames), fileStart },
+        new Map(entries.map((entry) => [entry.index, entry])),
+      )
+    })
 
+  /** Put the first candidates in the order of the reranker. The others stay behind them. */
+  const rerank = <T extends RankedResult>(
+    settings: NonNullable<Config["reranker"]>,
+    queryText: string,
+    results: readonly T[],
+  ) =>
+    Effect.gen(function* () {
+      const shortlist = results.slice(0, settings.candidates)
+      const sources = yield* Effect.forEach(shortlist, (result) => loadSource(result, 0))
+      const available = sources.flatMap(({ text }, index) =>
+        text === null ? [] : [{ text, result: shortlist[index]! }],
+      )
+      // A single match needs its score as well, to be comparable to matches of other projects.
+      if (available.length === 0) return results
+      const order = yield* reranker.rank(
+        settings,
+        queryText,
+        available.map(({ text }) => text),
+      )
+      let next = 0
+      return [
+        ...shortlist.map((result, index) => {
+          if (sources[index]?.text === null) return result
+          const { index: candidate, score: rerankScore } = order[next++]!
+          return { ...available[candidate]!.result, rerankScore }
+        }),
+        ...results.slice(shortlist.length),
+      ]
+    })
+
+  const queryProject = (queryText: string, options?: SearchOptions) =>
+    Effect.gen(function* () {
+      const { config, dense } = yield* readQueryConfig
+      const data = yield* store.loadSearchData
+      const validationErrors = buildChunkValidationErrors(data.malformedLines)
+      if (data.entries.length === 0) return { dense, results: [], validationErrors }
+
+      const results = yield* rankChunks(queryText, data)
+      const weighted = applyPathWeights(filterResults(results, options), config.pathWeights)
       const settings = activeReranker(config)
-      const ranked = yield* Effect.gen(function* () {
-        if (!settings) return weighted
-        const shortlist = weighted.slice(0, settings.candidates)
-        const sources = yield* Effect.forEach(shortlist, (result) => loadSource(result, 0))
-        const available = sources.flatMap(({ text }, index) =>
-          text === null ? [] : [{ text, result: shortlist[index]! }],
-        )
-        // A single match needs its score as well, to be comparable to matches of other projects.
-        if (available.length === 0) return weighted
-        const order = yield* reranker.rank(
-          settings,
-          queryText,
-          available.map(({ text }) => text),
-        )
-        let next = 0
-        return [
-          ...shortlist.map((result, index) => {
-            if (sources[index]?.text === null) return result
-            const { index: candidate, score: rerankScore } = order[next++]!
-            return { ...available[candidate]!.result, rerankScore }
-          }),
-          ...weighted.slice(shortlist.length),
-        ]
-      })
+      const ranked = settings ? yield* rerank(settings, queryText, weighted) : weighted
 
       const topK = Math.max(0, Math.floor(options?.topK ?? ranked.length))
-      const finalResults = yield* addDeclarations(
+      const located = yield* addDeclarations(
         options?.groupByFile ? groupByFile(ranked, topK) : ranked.slice(0, topK),
       )
-
-      const hydratedResults = options?.noContent
-        ? finalResults
-        : yield* Effect.forEach(finalResults, (result) =>
+      const hydrated = options?.noContent
+        ? located
+        : yield* Effect.forEach(located, (result) =>
             loadSource(result, options?.contextLines ?? 0).pipe(
               Effect.map((source) => ({ ...result, ...source })),
             ),
           )
-
       return {
         dense,
-        results: hydratedResults.map((result, index) => ({ ...result, rank: index + 1 })),
-        validationErrors: buildChunkValidationErrors(malformedLines),
+        results: hydrated.map((result, index) => ({ ...result, rank: index + 1 })),
+        validationErrors,
       }
     })
 
