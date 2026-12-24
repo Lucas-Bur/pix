@@ -151,8 +151,17 @@ export const QUERY_SIGNAL_NAMES = [
 /** Signals that describe the ranking of the channel whose weight is adjusted, each from 0 to 1. */
 export const OWN_SIGNAL_NAMES = ["ownSeparation", "ownAgreement", "ownGeometry"] as const
 
-type QueryCoefficients = Readonly<Record<(typeof QUERY_SIGNAL_NAMES)[number], number>>
-type OwnCoefficients = Readonly<Record<(typeof OWN_SIGNAL_NAMES)[number], number>>
+/** Name of one signal that describes the whole query. */
+export type QuerySignalName = (typeof QUERY_SIGNAL_NAMES)[number]
+
+/** Name of one signal that describes the ranking of a channel. */
+export type OwnSignalName = (typeof OWN_SIGNAL_NAMES)[number]
+
+/** Constant and coefficients of each weight. File signals have no signals of their own. */
+export type SignalCoefficients = Readonly<
+  Record<ChannelName, Readonly<Record<"constant" | QuerySignalName | OwnSignalName, number>>> &
+    Record<FileSignalName, Readonly<Record<"constant" | QuerySignalName, number>>>
+>
 
 /** One value for every channel and file signal. */
 export type RankingWeights = Readonly<Record<ChannelName | FileSignalName, number>>
@@ -176,10 +185,7 @@ export const BASE_WEIGHTS: RankingWeights = {
  * sum(coefficient * signal))`. Fitted by gradient descent on 16 repositories and checked on others,
  * see ADR-0034. Do not edit single values, because they only fit together.
  */
-export const SIGNAL_COEFFICIENTS: Readonly<
-  Record<ChannelName, { readonly constant: number } & QueryCoefficients & OwnCoefficients> &
-    Record<FileSignalName, { readonly constant: number } & QueryCoefficients>
-> = {
+export const SIGNAL_COEFFICIENTS: SignalCoefficients = {
   identity: {
     constant: -0.13,
     identifierLikelihood: 0.15,

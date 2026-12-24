@@ -59,7 +59,8 @@ const profileConfig = (profile: BenchmarkProfile): BenchmarkSearchConfig => {
   }
 }
 
-const selectValues = (value: string | undefined): ReadonlySet<string> | null =>
+/** Split a comma-separated environment variable. Null when it is not set. */
+export const selectValues = (value: string | undefined): ReadonlySet<string> | null =>
   value
     ? new Set(
         value

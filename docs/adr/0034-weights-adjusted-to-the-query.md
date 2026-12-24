@@ -38,4 +38,4 @@ A simpler change was tested as well: BM25 times 2, Sparse and the start of the f
   move up. On the old questions, fd loses 2.4 points and effect-v4 loses 1.9.
 - With Qwen3 and Bekko there is no measurable gain. The new questions were only measured with F2LLM.
 - The signals and the normalization of the scores are part of the fit. A change to either needs a new fit.
-- The program for the fit and the new questions are not in the repository yet.
+- `vp run bench:retrieval:router-fit` repeats the fit with all questions of the benchmark.

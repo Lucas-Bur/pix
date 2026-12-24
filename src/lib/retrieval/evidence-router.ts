@@ -10,6 +10,8 @@ import {
   type ChannelWeights,
   type EvidenceRouterParameters,
   type FileSignalName,
+  type OwnSignalName,
+  type QuerySignalName,
   type RankingWeights,
 } from "../../domain/retrieval.js"
 import { splitIdentifier } from "../parsing/split-identifier.js"
@@ -424,18 +426,31 @@ export const routeWithEvidence = (
   }
 }
 
+/** Signals of the whole query, in the names that the coefficients use. */
+export const querySignals = (evidence: RoutingEvidence): Record<QuerySignalName, number> => ({
+  identifierLikelihood: evidence.identifierLikelihood,
+  queryLength: evidence.queryLengthSignal,
+  denseConfidence: evidence.denseConfidence.confidence,
+  bm25Coverage: evidence.termCoverage.bm25Idf,
+  camelcaseCoverage: evidence.termCoverage.camelcase,
+  identityCoverage: evidence.termCoverage.identity,
+  bm25DenseAgreement: evidence.pairwiseAgreement.bm25Dense,
+  denseSparseAgreement: evidence.pairwiseAgreement.denseSparse,
+})
+
+/** Signals of the ranking of one channel, in the names that the coefficients use. */
+export const ownSignals = (
+  { channels }: RoutingEvidence,
+  channel: ChannelName,
+): Record<OwnSignalName, number> => ({
+  ownSeparation: channels[channel].scoreSeparation,
+  ownAgreement: channels[channel].pairwiseAgreement,
+  ownGeometry: channels[channel].scoreGeometry.confidence,
+})
+
 /** Weights of a product query: the base weights, adjusted by the fitted coefficients. */
 export const productionWeights = (evidence: RoutingEvidence): RankingWeights => {
-  const query = {
-    identifierLikelihood: evidence.identifierLikelihood,
-    queryLength: evidence.queryLengthSignal,
-    denseConfidence: evidence.denseConfidence.confidence,
-    bm25Coverage: evidence.termCoverage.bm25Idf,
-    camelcaseCoverage: evidence.termCoverage.camelcase,
-    identityCoverage: evidence.termCoverage.identity,
-    bm25DenseAgreement: evidence.pairwiseAgreement.bm25Dense,
-    denseSparseAgreement: evidence.pairwiseAgreement.denseSparse,
-  }
+  const query = querySignals(evidence)
   const queryExponent = (name: ChannelName | FileSignalName): number => {
     const coefficients = SIGNAL_COEFFICIENTS[name]
     return QUERY_SIGNAL_NAMES.reduce(
@@ -444,12 +459,7 @@ export const productionWeights = (evidence: RoutingEvidence): RankingWeights => 
     )
   }
   const channelWeight = (name: ChannelName): number => {
-    const channel = evidence.channels[name]
-    const own = {
-      ownSeparation: channel.scoreSeparation,
-      ownAgreement: channel.pairwiseAgreement,
-      ownGeometry: channel.scoreGeometry.confidence,
-    }
+    const own = ownSignals(evidence, name)
     const coefficients = SIGNAL_COEFFICIENTS[name]
     const exponent = OWN_SIGNAL_NAMES.reduce(
       (sum, signal) => sum + coefficients[signal] * own[signal],
