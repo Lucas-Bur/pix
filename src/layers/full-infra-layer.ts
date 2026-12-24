@@ -6,6 +6,7 @@ import { ContentExtractorLive } from "../services/content-extractor.js"
 import { EmbeddingCacheLive } from "../services/embedding-cache.js"
 import { IdentifierExtractorLive } from "../services/identifier-extractor.js"
 import { LlamaRerankerLive } from "../services/llama-reranker.js"
+import { ParserStoreLive } from "../services/parser-store.js"
 import { ProjectRegistryLive } from "../services/project-registry.js"
 import { ProjectSearchLive } from "../services/project-search.js"
 import { ScannerLive } from "../services/scanner.js"
@@ -26,4 +27,5 @@ export const FullInfraLayer = Layer.mergeAll(
   ContentExtractorLive.pipe(Layer.provide(NodeServices.layer)),
   ChunkerLive.pipe(Layer.provide(NodeServices.layer)),
   IdentifierExtractorLive,
+  ParserStoreLive,
 )

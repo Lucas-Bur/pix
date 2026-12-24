@@ -15,6 +15,7 @@ import type {
   DiskFullError,
   InteractiveError,
   NoIndexError,
+  ParserError,
   ProjectSearchError,
   StoreError,
   ModelLoadError,
@@ -34,6 +35,7 @@ import type {
   StoredChunk,
 } from "./index-data.js"
 import type { ModelServerStatus } from "./model-server.js"
+import type { ParserName } from "./parsers.js"
 import type { RegisteredProject } from "./project.js"
 import type { QueryAlias } from "./query-alias.js"
 import type {
@@ -634,11 +636,32 @@ export interface DisplayService {
     options: ReadonlyArray<SelectOption<string>>,
     defaultValue?: string,
   ) => Effect.Effect<string, InteractiveError>
+  /** Interactive prompt for any number of options. `selected` is checked at the start. */
+  readonly multiSelect: (
+    message: string,
+    options: ReadonlyArray<SelectOption<string>>,
+    selected: readonly string[],
+  ) => Effect.Effect<readonly string[], InteractiveError>
   readonly json: (data: unknown) => Effect.Effect<void>
 }
 
 /** Port for all CLI output — human interactive, JSON, and file audit trail. */
 export class Display extends Context.Service<Display, DisplayService>()("Display") {}
+
+/** Port for the parsers that the user installed for all projects. */
+export class ParserStore extends Context.Service<
+  ParserStore,
+  {
+    /** Parsers that the user installed, without loading them. */
+    readonly installed: Effect.Effect<ReadonlySet<ParserName>>
+    /** Those of the given parsers that are installed and load on this system. */
+    readonly usable: (names: Iterable<ParserName>) => Effect.Effect<ReadonlySet<ParserName>>
+    /** Download a parser. Returns false when a usable one was already installed. */
+    readonly install: (name: ParserName) => Effect.Effect<boolean, ParserError>
+    /** Delete all versions of a parser. Returns false when there was none. */
+    readonly remove: (name: ParserName) => Effect.Effect<boolean, ParserError>
+  }
+>()("ParserStore") {}
 
 /** Background process that keeps llama.cpp models loaded for all pix processes of the user. */
 export class ModelServer extends Context.Service<

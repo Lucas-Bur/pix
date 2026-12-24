@@ -10,6 +10,14 @@ Lexical retrieval algorithm scoring chunks by term frequency × inverse document
 
 Pre-computed BM25 statistics stored as schema-validated JSON inside `.pix/index.db`: average chunk length, per-term document frequencies, per-chunk term frequencies, per-chunk lengths. Built during `pix index` and deleted on `pix reset`.
 
+### Parser
+
+Tree-sitter grammar that the user installs with `pix parser` for all projects. `src/domain/parsers.ts` pins the npm
+packages, the port `ParserStore` installs and removes them, and `loadParser` in `src/lib/parsing/load-parser.ts` loads
+their native modules. The extension registry names the grammar of each file type. A file without its parser is split
+along lines, and its diagnostic names the `parser`. The next refresh after an installation processes these files again.
+Tests copy all parsers from the dev dependencies (`tests/test-utils/install-parsers.ts`). See ADR-0035.
+
 ### Chunk
 
 A piece of source code produced by the chunker. The chunks of a file cover all of its text except
@@ -413,6 +421,7 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 - `pix query ["<text>"] [--alias NAME] [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
 - `pix project list|name` — List indexed projects, or name the current one for `--project` and `--root`. `pix project query` is internal, see Search Across Projects
+- `pix parser [list|add|remove]` — Choose the installed parsers in a menu, or by name for agents and scripts
 - `pix status` — Show index statistics and diagnostics. Like `pix reset`, it leaves a directory without an index unchanged
 - `pix reset` — Delete the active SQLite index snapshot, in the main checkout also the base for new worktrees. The shared embedding cache stays
 - `pix cache clear` — Delete the embeddings shared by all projects.

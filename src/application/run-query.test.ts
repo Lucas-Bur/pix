@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer, Ref } from "effect"
 import { FileSystem } from "effect/FileSystem"
+import { vi } from "vitest"
 
 import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
@@ -143,7 +144,7 @@ const projectsLayer = (requests: QueryRequest[], identities: Readonly<Record<str
             contextAfter: null,
           })),
           validationErrors: [],
-          warnings: [],
+          warnings: [{ _tag: "ParsersMissing", parsers: [{ parser: "go", files: 2 }] }],
         })
       },
     }),
@@ -191,6 +192,10 @@ it.effect("runQuery searches every root once and ranks the results together", ()
     expect(response.results[0]).toMatchObject({ rank: 1, root: "/notes", file: "1.md" })
     expect(response.results).toHaveLength(2)
     expect(response.results[1]!.text).toContain(" [...]")
+    expect(response.warnings).toContainEqual({
+      _tag: "ParsersMissing",
+      parsers: [{ parser: "go", files: 4 }],
+    })
   }).pipe(Effect.provide(projectsLayer(requests, {})))
 })
 
@@ -210,6 +215,39 @@ it.effect("runQuery fails when a pattern matches no repository", () =>
       testLayer({
         projectRegistryLayer: Layer.mock(ProjectRegistry, { resolve: () => Effect.succeed([]) }),
       }),
+    ),
+  ),
+)
+
+it.effect("runQuery names each missing parser once", () =>
+  Effect.gen(function* () {
+    const query = runQuery({ query: "anything" })
+    expect((yield* query).warnings).toEqual([
+      { _tag: "ParsersMissing", parsers: [{ parser: "typescript", files: 1 }] },
+    ])
+    expect((yield* query).warnings).toEqual([])
+
+    const fs = yield* FileSystem
+    yield* fs.writeFileString("src/b.ts", "export const b = 1")
+    expect((yield* query).warnings).toEqual([])
+    yield* fs.writeFileString("src/c.py", "c = 1")
+    expect((yield* query).warnings).toEqual([
+      { _tag: "ParsersMissing", parsers: [{ parser: "python", files: 1 }] },
+    ])
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: { ".pix/config.json": makeConfigJson(), "src/a.ts": "export const a = 1" },
+        scannerLayer: ScannerLive,
+      }),
+    ),
+    Effect.provide(
+      Layer.effectDiscard(
+        Effect.acquireRelease(
+          Effect.sync(() => vi.stubEnv("PIX_PARSER_DIR", "/nonexistent")),
+          () => Effect.sync(() => vi.unstubAllEnvs()),
+        ),
+      ),
     ),
   ),
 )

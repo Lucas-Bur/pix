@@ -14,7 +14,9 @@ const chunkedFile = (file: string) => ({
     file,
     text: text.slice(chunk.startOffset, chunk.endOffset),
   })),
-  diagnostics: [{ kind: "parser-fallback" as const, file, message: "No AST parser" }],
+  diagnostics: [
+    { kind: "parser-fallback" as const, file, message: "No AST parser", parser: "go" as const },
+  ],
 })
 
 it("restores chunks and diagnostics for a file with the same content at another path", () => {
@@ -36,7 +38,8 @@ it("separates entries by extension, contract, and content", () => {
     chunkCacheKey("contract", "a.py", "hash"),
     chunkCacheKey("other", "a.ts", "hash"),
     chunkCacheKey("contract", "a.ts", "other"),
+    chunkCacheKey("contract", "a.ts", "hash", true),
   ]
-  expect(new Set(keys).size).toBe(4)
+  expect(new Set(keys).size).toBe(5)
   expect(chunkCacheKey("contract", "dir/b.ts", "hash")).toBe(keys[0])
 })

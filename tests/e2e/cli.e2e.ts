@@ -10,6 +10,7 @@ it("indexes a project, finds an edited file, and rebuilds after a reset", async 
 
   expect(await json("init")).toMatchObject({ success: true, created: true })
   expect(await json("init")).toMatchObject({ success: true, created: false })
+  await json("parser", "add", "typescript")
   expect(await json("index")).toMatchObject({
     refresh: "full",
     files: 3,
@@ -80,6 +81,7 @@ it("searches Go, YAML, German text, and a file with a very long word", async () 
   const { json, query } = await openFixture("mixed")
 
   await json("init")
+  await json("parser", "add", "go")
   expect(await json("index")).toMatchObject({
     refresh: "full",
     files: 4,
@@ -109,6 +111,19 @@ it("searches Go, YAML, German text, and a file with a very long word", async () 
 
   // No file contains this word, which is also a property of every JavaScript object.
   expect((await query("constructor")).validationErrors).toBeUndefined()
+})
+
+it("splits files again after their parser was installed", async () => {
+  const { json, query } = await openFixture("ts-docs")
+
+  expect(await json("index")).toMatchObject({
+    missingParsers: [{ parser: "typescript", files: 2 }],
+  })
+  expect(await json("parser", "add", "typescript")).toMatchObject({ added: ["typescript"] })
+
+  const { indexRefresh } = await query("retry a failed request with growing pauses")
+  expect(indexRefresh).toMatchObject({ kind: "incremental", processedFiles: 2, reusedFiles: 1 })
+  expect(await json("index")).toMatchObject({ refresh: "none", diagnostics: [] })
 })
 
 it("reports invalid arguments as JSON", async () => {

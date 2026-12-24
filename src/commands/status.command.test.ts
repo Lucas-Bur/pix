@@ -4,13 +4,15 @@ import { Effect, Layer, Ref } from "effect"
 import {
   assertCommandError,
   expectJsonEntry,
+  expectLogEntry,
   makeFailingIndexStore,
   runCommand,
 } from "../../tests/test-utils/command.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { DisplayEntry } from "../display/entries.js"
-import { IndexStore } from "../domain/ports.js"
+import type { ParserName } from "../domain/parsers.js"
+import { IndexStore, ParserStore } from "../domain/ports.js"
 import { statusCommand } from "./status.js"
 
 const run = runCommand(statusCommand)
@@ -92,4 +94,37 @@ it.effect("pix status --json with failing IndexStore produces error JSON", () =>
       testLayer({ indexStoreLayer: makeFailingIndexStore("getStatus"), displayLayer: layer }),
     ),
   )
+})
+
+it.effect("pix status names only parsers that are still missing", () => {
+  const { ref, layer } = silentDisplay()
+  const diagnostics = (["go", "rust"] as const).map((parser) => ({
+    kind: "parser-fallback" as const,
+    file: `a.${parser}`,
+    message: "fallback",
+    parser,
+  }))
+  const indexStoreLayer = Layer.mock(IndexStore)({
+    getStatus: Effect.succeed({
+      chunks: 2,
+      files: 2,
+      model: "test-model",
+      lastIndex: 1,
+      totalLines: 2,
+      byteSize: 2,
+      validationErrors: [],
+      diagnostics,
+      devices: {},
+    }),
+  })
+  const parserStoreLayer = Layer.mock(ParserStore, {
+    usable: () => Effect.succeed(new Set<ParserName>(["go"])),
+  })
+  return Effect.gen(function* () {
+    yield* run(["status"])
+    yield* expectJsonEntry(ref, (data) =>
+      expect(data).toMatchObject({ missingParsers: [{ parser: "rust", files: 1 }] }),
+    )
+    yield* expectLogEntry(ref, { severity: "warn", messageIncludes: "Run pix parser add rust" })
+  }).pipe(Effect.provide(testLayer({ indexStoreLayer, parserStoreLayer, displayLayer: layer })))
 })

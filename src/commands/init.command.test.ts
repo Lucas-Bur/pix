@@ -1,14 +1,17 @@
 import { expect, it } from "@effect/vitest"
-import { Effect, Ref } from "effect"
+import { Effect, Layer, Ref } from "effect"
 
 import {
   assertCommandError,
+  expectLogEntry,
   makeFailingConfigStore,
   runCommand,
 } from "../../tests/test-utils/command.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import type { DisplayEntry } from "../display/entries.js"
+import type { ParserName } from "../domain/parsers.js"
+import { ParserStore } from "../domain/ports.js"
 import { initCommand } from "./init.js"
 
 const run = runCommand(initCommand)
@@ -50,4 +53,15 @@ it.effect("pix init --json with failing ConfigStore produces error JSON", () => 
       testLayer({ configStoreLayer: makeFailingConfigStore("readConfig"), displayLayer: layer }),
     ),
   )
+})
+
+it.effect("pix init asks to install parsers when there are none", () => {
+  const { ref, layer } = silentDisplay()
+  const parserStoreLayer = Layer.mock(ParserStore, {
+    installed: Effect.succeed(new Set<ParserName>()),
+  })
+  return Effect.gen(function* () {
+    yield* run(["init"])
+    yield* expectLogEntry(ref, { severity: "warn", messageIncludes: "pix parser" })
+  }).pipe(Effect.provide(testLayer({ displayLayer: layer, parserStoreLayer })))
 })

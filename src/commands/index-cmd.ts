@@ -46,6 +46,7 @@ const emitIndexResult = (d: typeof Display.Service, result: IndexResponse): Effe
       processedFiles: result.processedFiles,
       diagnostics: result.diagnostics,
       devices: result.devices,
+      ...(result.missingParsers.length > 0 && { missingParsers: result.missingParsers }),
       ...(result.excludedRepositories.length > 0 && {
         excludedRepositories: result.excludedRepositories,
       }),

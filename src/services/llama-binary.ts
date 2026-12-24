@@ -1,10 +1,14 @@
 import { execFile } from "node:child_process"
-import { randomUUID } from "node:crypto"
-import { access, mkdir, rename, rm } from "node:fs/promises"
+import { access, rm } from "node:fs/promises"
 import { delimiter, join, resolve } from "node:path"
 import { promisify } from "node:util"
 
-import { ensurePinnedFile, pathExists } from "../lib/pinned-file.js"
+import {
+  ensurePinnedFile,
+  extractArchive,
+  installDirectory,
+  pathExists,
+} from "../lib/pinned-file.js"
 
 const run = promisify(execFile)
 const RELEASE = "b13559"
@@ -105,30 +109,19 @@ const preferredFlavor = async (signal: AbortSignal) => {
 
 const executableName = () => (process.platform === "win32" ? "llama-server.exe" : "llama-server")
 
-const install = async (directory: string, build: Build, signal: AbortSignal) => {
-  const executable = executableName()
-  const temporary = `${directory}.${randomUUID()}.part`
-  await mkdir(temporary)
-  try {
+const install = (directory: string, build: Build, signal: AbortSignal) =>
+  installDirectory(directory, async (temporary) => {
     for (const { file, hash } of build) {
       const archive = join(temporary, file)
       const url = `https://github.com/ggml-org/llama.cpp/releases/download/${RELEASE}/${file}`
       await ensurePinnedFile(archive, url, hash, signal)
-      // Only the tar archives wrap their files in a directory. Windows ships a tar that reads zip.
+      // Only the tar archives wrap their files in a directory.
       const strip = file.endsWith(".zip") ? [] : ["--strip-components=1"]
-      const tar = process.platform === "win32" ? "tar.exe" : "tar"
-      await run(tar, ["-xf", archive, "-C", temporary, ...strip], { windowsHide: true, signal })
+      await extractArchive(archive, temporary, strip, signal)
       await rm(archive, { force: true })
     }
-    await access(join(temporary, executable))
-    // Another pix process may have finished the same installation first.
-    await rename(temporary, directory).catch(async (error: unknown) => {
-      if (!(await pathExists(directory))) throw error
-    })
-  } finally {
-    await rm(temporary, { force: true, recursive: true })
-  }
-}
+    await access(join(temporary, executableName()))
+  })
 
 const unsupportedPlatform = (platform: string) => {
   const intelMac = platform === "darwin-x64"

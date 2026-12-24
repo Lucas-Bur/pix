@@ -8,6 +8,7 @@ import type { DisplayEntry as DisplayEntryType } from "./entries.js"
 export const SilentDisplayLive = (
   ref: Ref.Ref<ReadonlyArray<DisplayEntryType>>,
   selectValue?: string,
+  selectValues?: readonly string[],
 ): Layer.Layer<Display> =>
   Layer.succeed(Display, {
     intro: (title) => Ref.update(ref, (entries) => [...entries, DisplayEntry.intro({ title })]),
@@ -70,6 +71,12 @@ export const SilentDisplayLive = (
         if (defaultValue !== undefined) return defaultValue
         return yield* new InteractiveError({ message: "No default value for select" })
       }),
+
+    multiSelect: (message, options, selected) =>
+      Ref.update(ref, (entries) => [
+        ...entries,
+        DisplayEntry.multiSelect({ message, options: options.map((o) => o.label), selected }),
+      ]).pipe(Effect.as(selectValues ?? selected)),
 
     json: (data) => Ref.update(ref, (entries) => [...entries, DisplayEntry.json({ data })]),
   })

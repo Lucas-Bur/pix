@@ -21,6 +21,12 @@ import { indexCommand } from "./commands/index-cmd.js"
 import { initCommand } from "./commands/init.js"
 import { mcpCommand } from "./commands/mcp.js"
 import {
+  makeParserCommand,
+  parserAddCommand,
+  parserListCommand,
+  parserRemoveCommand,
+} from "./commands/parser.js"
+import {
   makeProjectCommand,
   projectListCommand,
   projectNameCommand,
@@ -39,6 +45,7 @@ const configLayer = loadLayer(() => import("./layers/config-layer.js").then((m) 
 const projectLayer = loadLayer(() =>
   import("./layers/project-layer.js").then((m) => m.ProjectLayer),
 )
+const parserLayer = loadLayer(() => import("./layers/parser-layer.js").then((m) => m.ParserLayer))
 const queryLayer = loadLayer(() => import("./layers/query-layer.js").then((m) => m.QueryLayer))
 const projectSearchLayer = loadLayer(() =>
   import("./layers/project-search-layer.js").then((m) => m.ProjectSearchLayer),
@@ -49,7 +56,11 @@ const rootCommand = Command.make(
   "pix",
   {},
   () => new CliError.ShowHelp({ commandPath: ["pix"], errors: [] }),
-).pipe(Command.withDescription("Local semantic code search for humans and AI agents"))
+).pipe(
+  Command.withDescription(
+    "Local semantic code search for humans and AI agents. After the installation, run pix parser once to install the parsers for your languages",
+  ),
+)
 
 /** Root pix command tree. */
 export const pixCommand = rootCommand.pipe(
@@ -76,6 +87,11 @@ export const pixCommand = rootCommand.pipe(
     makeConfigCommand([showConfigCommand.pipe(Command.provide(configLayer))]).pipe(
       Command.provide(configLayer),
     ),
+    makeParserCommand([
+      parserListCommand.pipe(Command.provide(parserLayer)),
+      parserAddCommand.pipe(Command.provide(parserLayer)),
+      parserRemoveCommand.pipe(Command.provide(parserLayer)),
+    ]).pipe(Command.provide(parserLayer)),
     makeAliasCommand([
       aliasAddCommand.pipe(Command.provide(aliasLayer)),
       aliasListCommand.pipe(Command.provide(aliasLayer)),

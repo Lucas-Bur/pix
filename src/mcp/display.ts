@@ -26,5 +26,7 @@ export const McpDisplayLive = Layer.succeed(Display, {
     defaultValue === undefined
       ? Effect.fail(new InteractiveError({ message: "MCP cannot answer interactive prompts" }))
       : Effect.succeed(defaultValue),
+  multiSelect: () =>
+    Effect.fail(new InteractiveError({ message: "MCP cannot answer interactive prompts" })),
   json: () => Effect.void,
 } satisfies DisplayService)

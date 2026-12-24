@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 
+import { sumMissingParsers } from "../domain/diagnostics.js"
 import { AliasValidationError, ProjectSearchError } from "../domain/errors.js"
 import { ProjectRegistry, ProjectSearch, QueryAliasStore } from "../domain/ports.js"
 import { DEFAULT_ALIAS } from "../domain/query-alias.js"
@@ -10,6 +11,7 @@ import {
   type QueryInput,
   type QueryRequest,
   type QueryResponse,
+  type QueryWarning,
   type SavedQueryOptions,
 } from "../domain/query.js"
 import { clampTopK } from "../lib/config/validation.js"
@@ -57,6 +59,8 @@ export const queryCurrentProject = (input: QueryRequest) =>
       groupByFile: request.groupByFile,
     })
 
+    // Once per language and index, because leaving out a parser can be intended.
+    const parsers = indexResult.newlyMissingParsers
     return {
       root: process.cwd(),
       dense: response.dense,
@@ -73,7 +77,10 @@ export const queryCurrentProject = (input: QueryRequest) =>
       },
       results: response.results,
       validationErrors: response.validationErrors,
-      warnings,
+      warnings: [
+        ...warnings,
+        ...(parsers.length > 0 ? [{ _tag: "ParsersMissing" as const, parsers }] : []),
+      ],
     } satisfies ProjectQueryResponse
   })
 
@@ -120,6 +127,14 @@ export const planQuery = ({ query: text, alias: name, ...options }: QueryInput) 
       base: undefined,
     })
   })
+
+/** One warning for the parsers that any of the searched projects is missing. */
+const parserWarning = (warnings: readonly QueryWarning[]): readonly QueryWarning[] => {
+  const parsers = sumMissingParsers(
+    warnings.flatMap((warning) => (warning._tag === "ParsersMissing" ? warning.parsers : [])),
+  )
+  return parsers.length > 0 ? [{ _tag: "ParsersMissing", parsers }] : []
+}
 
 /** Search several projects and rank their results together. */
 const queryProjects = (names: readonly string[], { request, base }: QueryPlan) =>
@@ -172,7 +187,7 @@ const queryProjects = (names: readonly string[], { request, base }: QueryPlan) =
       },
       results: mergeProjects(request, responses).slice(0, top),
       validationErrors: responses.flatMap(({ validationErrors }) => validationErrors),
-      warnings,
+      warnings: [...warnings, ...parserWarning(responses.flatMap(({ warnings }) => warnings))],
     } satisfies QueryResponse
   })
 

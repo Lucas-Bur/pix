@@ -19,6 +19,7 @@ const errorCodes: Record<string, string> = {
   ModelLoadError: "MODEL_LOAD_ERROR",
   InferenceError: "INFERENCE_ERROR",
   ModelMismatchError: "MODEL_MISMATCH",
+  ParserError: "PARSER_ERROR",
   InteractiveError: "INTERACTIVE_ERROR",
   TokenLimitError: "TOKEN_LIMIT",
   OversizedChunkError: "OVERSIZED_CHUNK",

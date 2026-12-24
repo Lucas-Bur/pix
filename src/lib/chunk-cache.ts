@@ -16,6 +16,7 @@ const CachedChunksSchema = Schema.fromJsonString(
       Schema.Struct({
         kind: IndexDiagnosticSchema.fields.kind,
         message: IndexDiagnosticSchema.fields.message,
+        parser: IndexDiagnosticSchema.fields.parser,
       }),
     ),
   }),
@@ -30,9 +31,22 @@ export interface ChunkedFile {
 /**
  * Cache key for the chunks of one file. `contract` names everything that decides about token
  * counts. The content version is part of the key because a release can change the chunker.
+ * `lacksParser` keeps chunks along lines apart from those of the parser that is not installed yet.
  */
-export const chunkCacheKey = (contract: string, file: string, fileHash: string): string =>
-  ["chunks", INDEX_CONTENT_VERSION, contract, getExtension(file), fileHash].join("\u0000")
+export const chunkCacheKey = (
+  contract: string,
+  file: string,
+  fileHash: string,
+  lacksParser = false,
+): string =>
+  [
+    "chunks",
+    INDEX_CONTENT_VERSION,
+    contract,
+    getExtension(file),
+    fileHash,
+    ...(lacksParser ? ["lines"] : []),
+  ].join("\u0000")
 
 /** Encode boundaries, or `null` for skipped chunks because their message names the file. */
 export const encodeChunks = ({ chunks, diagnostics }: ChunkedFile): Uint8Array | null =>

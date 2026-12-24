@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Since [ADR-0035](0035-parsers-installed-on-request.md), users install the grammars with `pix parser` and they are no dependencies anymore.
 
 ## Context
 

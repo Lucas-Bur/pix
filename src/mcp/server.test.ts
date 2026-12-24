@@ -30,7 +30,14 @@ import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { IndexProject } from "../application/index-project.js"
 import { QueryProject } from "../application/query-project.js"
 import { ConfigValidationError } from "../domain/errors.js"
-import { ProjectRegistry, ProjectSearch, QueryAliasStore, QueryLog } from "../domain/ports.js"
+import type { ParserName } from "../domain/parsers.js"
+import {
+  ParserStore,
+  ProjectRegistry,
+  ProjectSearch,
+  QueryAliasStore,
+  QueryLog,
+} from "../domain/ports.js"
 import McpLayer from "../layers/mcp-layer.js"
 import { pixMcpTools, pixMcpStdioLayer } from "./server.js"
 
@@ -568,6 +575,8 @@ it.live("the MCP server serializes overlapping query executions", () =>
             reusedFiles: 0,
             processedFiles: 0,
             diagnostics: [],
+            missingParsers: [],
+            newlyMissingParsers: [],
             devices: {},
             excludedRepositories: [],
           } as const
@@ -602,5 +611,30 @@ it.live("the MCP server serializes overlapping query executions", () =>
     )
 
     expect(yield* Ref.get(maximum)).toBe(1)
+  }),
+)
+
+it.effect("asks to install parsers in the instructions when there are none", () =>
+  Effect.gen(function* () {
+    const parserStoreLayer = Layer.mock(ParserStore, {
+      installed: Effect.succeed(new Set<ParserName>()),
+    })
+    const { send, receive } = yield* startStdioServer(
+      pixMcpStdioLayer("test", defaultApplicationLayer).pipe(
+        Layer.provide(Layer.merge(defaultApplicationLayer, parserStoreLayer)),
+      ),
+    )
+    yield* send({
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "pix-test", version: "1.0.0" },
+      },
+    })
+    expect(yield* receive).toMatchObject({
+      result: { instructions: expect.stringContaining("pix parser add") },
+    })
   }),
 )

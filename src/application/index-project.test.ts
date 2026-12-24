@@ -6,6 +6,7 @@ import { expect, it } from "@effect/vitest"
 import { Effect, Exit, Layer, Option, Ref } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
+import { vi } from "vitest"
 
 import { makeFailingIndexStore } from "../../tests/test-utils/command.js"
 import {
@@ -23,7 +24,8 @@ import type { Config } from "../domain/config.js"
 import type { ChannelDevice } from "../domain/device.js"
 import { StoreError } from "../domain/errors.js"
 import type { IndexContract } from "../domain/index-data.js"
-import { ConfigStore, Embedder, IndexStore, SparseEmbedder } from "../domain/ports.js"
+import type { ParserName } from "../domain/parsers.js"
+import { ConfigStore, Embedder, IndexStore, ParserStore, SparseEmbedder } from "../domain/ports.js"
 import { SPARSE_CONTRACT } from "../domain/sparse.js"
 import { ScannerLive } from "../services/scanner.js"
 import { SqliteIndexStoreBase } from "../services/sqlite-index-store.js"
@@ -1013,3 +1015,126 @@ it.effect("the start of a file is embedded with its path and fits into the model
     Effect.scoped,
   )
 })
+
+it.effect("IndexProject.index splits files again once their parser is installed", () =>
+  Effect.gen(function* () {
+    const parsers = process.env.PIX_PARSER_DIR
+    const empty = mkdtempSync(join(tmpdir(), "pix-no-parsers-"))
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        process.env.PIX_PARSER_DIR = parsers
+        rmSync(empty, { recursive: true, force: true })
+      }),
+    )
+    const index = yield* IndexProject
+    const store = yield* IndexStore
+    const names = Effect.map(store.loadIndexSnapshot(TEST_INDEX_CONTRACT), (snapshot) =>
+      Object.keys(Option.getOrThrow(snapshot).identifierIndex.exact),
+    )
+
+    process.env.PIX_PARSER_DIR = empty
+    const without = yield* index.index()
+    expect(without.diagnostics).toMatchObject([{ file: "src/a.ts", parser: "typescript" }])
+    expect(yield* names).toEqual([])
+    expect((yield* index.index()).refresh).toBe("none")
+
+    process.env.PIX_PARSER_DIR = parsers
+    // Only the refresh of the other files was asked for.
+    expect((yield* index.index({ onlyPaths: ["*.md"] })).refresh).toBe("none")
+    const added = yield* index.index()
+    expect(added).toMatchObject({
+      refresh: "incremental",
+      processedFiles: 1,
+      reusedFiles: 1,
+      diagnostics: [],
+    })
+    expect(yield* names).toContain("retry")
+    expect((yield* index.index()).refresh).toBe("none")
+
+    // Removing a parser keeps what it contributed.
+    process.env.PIX_PARSER_DIR = empty
+    expect((yield* index.index()).refresh).toBe("none")
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfig(),
+          "src/a.ts": "export function retry() {}",
+          "docs/a.md": "# Title",
+        },
+        scannerLayer: ScannerLive,
+      }),
+    ),
+    Effect.scoped,
+  ),
+)
+
+it.effect("IndexProject.index names missing parsers before it starts the models", () => {
+  const { ref, layer } = silentDisplay()
+  let noticesAtStart: readonly unknown[] = []
+  const embedderLayer = Layer.effect(
+    Embedder,
+    Effect.map(Embedder, (embedder) => ({
+      ...embedder,
+      prepare: Effect.map(Ref.get(ref), (entries) => {
+        noticesAtStart = entries.filter(
+          (entry) => entry._tag === "log" && entry.message.includes("pix parser add typescript"),
+        )
+      }),
+    })),
+  ).pipe(Layer.provide(defaultEmbedderLayer))
+  return Effect.gen(function* () {
+    vi.stubEnv("PIX_PARSER_DIR", "/nonexistent")
+    yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()))
+    yield* (yield* IndexProject).index({ brief: true })
+    expect(noticesAtStart).toHaveLength(1)
+
+    const last = Effect.map(Ref.get(ref), (entries) => entries.at(-1))
+    expect((yield* (yield* IndexProject).index()).refresh).toBe("none")
+    expect(yield* last).toMatchObject({ severity: "warn" })
+    yield* (yield* IndexProject).index({ brief: true })
+    expect(
+      (yield* Ref.get(ref)).filter((entry) => "severity" in entry && entry.severity === "warn"),
+    ).toHaveLength(2)
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: fixtures,
+        scannerLayer: ScannerLive,
+        displayLayer: layer,
+        embedderLayer,
+      }),
+    ),
+    Effect.scoped,
+  )
+})
+
+it.effect("IndexProject.index recovers when a parser disappears while it runs", () =>
+  Effect.gen(function* () {
+    const parsers = process.env.PIX_PARSER_DIR
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        process.env.PIX_PARSER_DIR = parsers
+      }),
+    )
+    const index = yield* IndexProject
+    // The store still reports the parser, but the chunker does not find it anymore.
+    process.env.PIX_PARSER_DIR = "/nonexistent"
+    expect((yield* index.index()).diagnostics).toMatchObject([{ parser: "typescript" }])
+
+    process.env.PIX_PARSER_DIR = parsers
+    expect(yield* index.index()).toMatchObject({ processedFiles: 1, diagnostics: [] })
+    expect((yield* index.index()).refresh).toBe("none")
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: { ".pix/config.json": makeConfig(), "src/a.ts": "export function retry() {}" },
+        scannerLayer: ScannerLive,
+        parserStoreLayer: Layer.mock(ParserStore, {
+          usable: () => Effect.succeed(new Set<ParserName>(["typescript"])),
+        }),
+      }),
+    ),
+    Effect.scoped,
+  ),
+)
