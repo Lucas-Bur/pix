@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 2,
+  "id": "nowinandroid",
+  "repository": "https://github.com/android/nowinandroid.git",
+  "revision": "2982e63cb691ad49cd009aab43dc206fee6699c2",
+  "language": "Kotlin",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": ["core/network/src/main/assets/news.json"],
+  "extensions": [
+    ".bat",
+    ".conf",
+    ".json",
+    ".kt",
+    ".kts",
+    ".md",
+    ".properties",
+    ".proto",
+    ".sh",
+    ".toml",
+    ".txt",
+    ".xml",
+    ".yaml",
+    ".yml"
+  ],
+  "questions": [
+    {
+      "id": "nowinandroid-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What happens to the screens opened on top of a tab when the user taps the tab that is already selected?",
+        "searchPhrase": "tab reselected pop back stack top level navigate",
+        "identifier": "navigateToTopLevelDestination"
+      },
+      "parts": [
+        [
+          {
+            "file": "core/navigation/src/main/kotlin/com/google/samples/apps/nowinandroid/core/navigation/Navigator.kt",
+            "text": "if (size > 1) subList(1, size).clear()"
+          },
+          {
+            "file": "core/navigation/src/test/kotlin/com/google/samples/apps/nowinandroid/core/navigation/NavigatorTest.kt",
+            "text": "fun testNavigateTopLevelSingleTop() {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-2",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does a push message from the server lead to a background refresh, from registering for the messages to starting the job?",
+        "searchPhrase": "firebase messaging service topic subscribe sync request worker",
+        "identifier": "SyncNotificationsService"
+      },
+      "parts": [
+        [
+          {
+            "file": "sync/work/src/prod/kotlin/com/google/samples/apps/nowinandroid/sync/status/FirebaseSyncSubscriber.kt",
+            "text": ".subscribeToTopic(SYNC_TOPIC)"
+          }
+        ],
+        [
+          {
+            "file": "sync/work/src/prod/kotlin/com/google/samples/apps/nowinandroid/sync/services/SyncNotificationsService.kt",
+            "text": "if (SYNC_TOPIC_SENDER == message.from) {"
+          }
+        ],
+        [
+          {
+            "file": "sync/work/src/main/kotlin/com/google/samples/apps/nowinandroid/sync/status/WorkManagerSyncManager.kt",
+            "text": "workManager.enqueueUniqueWork("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-3",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Where is a topic combined with the user's saved preferences to tell whether that user follows it?",
+        "searchPhrase": "followable topic isFollowed user data combine",
+        "identifier": "FollowableTopic"
+      },
+      "parts": [
+        [
+          {
+            "file": "core/domain/src/main/kotlin/com/google/samples/apps/nowinandroid/core/domain/GetFollowableTopicsUseCase.kt",
+            "text": "isFollowed = topic.id in userData.followedTopics"
+          },
+          {
+            "file": "core/domain/src/main/kotlin/com/google/samples/apps/nowinandroid/core/domain/GetSearchContentsUseCase.kt",
+            "text": "isFollowed = topic.id in userData.followedTopics"
+          },
+          {
+            "file": "core/model/src/main/kotlin/com/google/samples/apps/nowinandroid/core/model/data/UserNewsResource.kt",
+            "text": "isFollowed = topic.id in userData.followedTopics"
+          },
+          {
+            "file": "feature/topic/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/topic/impl/TopicViewModel.kt",
+            "text": "isFollowed = topicId in followedTopics"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which generated classes are left out when the combined test coverage report is built?",
+        "searchPhrase": "jacoco coverage exclusions Hilt generated classes",
+        "identifier": "coverageExclusions"
+      },
+      "parts": [
+        [
+          {
+            "file": "build-logic/convention/src/main/kotlin/com/google/samples/apps/nowinandroid/Jacoco.kt",
+            "text": "private val coverageExclusions = listOf("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-5",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Where do we strip the advertising identifier permissions that Firebase adds, so that Google Play does not reject the app?",
+        "searchPhrase": "AndroidManifest AD_ID permission tools:node remove",
+        "identifier": "AD_ID"
+      },
+      "parts": [
+        [
+          {
+            "file": "app/src/main/AndroidManifest.xml",
+            "text": "<uses-permission android:name=\"com.google.android.gms.permission.AD_ID\" tools:node=\"remove\"/>"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the app notice while running that the user changed the time zone of the device?",
+        "searchPhrase": "time zone broadcast monitor ACTION_TIMEZONE_CHANGED flow",
+        "identifier": "TimeZoneMonitor"
+      },
+      "parts": [
+        [
+          {
+            "file": "core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/util/TimeZoneMonitor.kt",
+            "text": "if (intent.action != Intent.ACTION_TIMEZONE_CHANGED) return"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-7",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How is it decided which bottom bar items have unread articles, and where is the small dot on their icon drawn?",
+        "searchPhrase": "unread news top level destinations notification dot",
+        "identifier": "topLevelDestinationsWithUnreadResources"
+      },
+      "parts": [
+        [
+          {
+            "file": "app/src/main/kotlin/com/google/samples/apps/nowinandroid/ui/NiaAppState.kt",
+            "text": "val topLevelNavKeysWithUnreadResources: StateFlow<Set<NavKey>> ="
+          }
+        ],
+        [
+          {
+            "file": "app/src/main/kotlin/com/google/samples/apps/nowinandroid/ui/NiaApp.kt",
+            "text": "private fun Modifier.notificationDot(): Modifier ="
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are followed topics that an older app version saved on the device converted to the newer storage format?",
+        "searchPhrase": "DataStore migration followed topic ids proto",
+        "identifier": "FollowedTopicsMigration"
+      },
+      "parts": [
+        [
+          {
+            "file": "core/datastore/src/main/kotlin/com/google/samples/apps/nowinandroid/core/datastore/IntToStringIdsMigration.kt",
+            "text": "internal object IntToStringIdsMigration : DataMigration<UserPreferences> {"
+          },
+          {
+            "file": "core/datastore/src/main/kotlin/com/google/samples/apps/nowinandroid/core/datastore/ListToMapMigration.kt",
+            "text": "internal object ListToMapMigration : DataMigration<UserPreferences> {"
+          },
+          {
+            "file": "core/datastore/src/test/kotlin/com/google/samples/apps/nowinandroid/core/datastore/ListToMapMigrationTest.kt",
+            "text": "fun ListToMapMigration_should_migrate_topic_ids() = runTest {"
+          },
+          {
+            "file": "core/datastore/src/test/kotlin/com/google/samples/apps/nowinandroid/core/datastore/IntToStringIdsMigrationTest.kt",
+            "text": "fun IntToStringIdsMigration_should_migrate_topic_ids() = runTest {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-9",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How long does the scroll thumb stay visible after the user stops scrolling before it fades out?",
+        "searchPhrase": "scrollbar thumb inactive delay fade animation",
+        "identifier": "SCROLLBAR_INACTIVE_TO_DORMANT_TIME_IN_MS"
+      },
+      "parts": [
+        [
+          {
+            "file": "core/designsystem/src/main/kotlin/com/google/samples/apps/nowinandroid/core/designsystem/component/scrollbar/AppScrollbars.kt",
+            "text": "private const val SCROLLBAR_INACTIVE_TO_DORMANT_TIME_IN_MS = 2_000L"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-10",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "Why does the topic picker for new users show up again on the home feed after somebody unfollows their last topic?",
+        "searchPhrase": "onboarding shouldHideOnboarding followed topics empty for you",
+        "identifier": "shouldHideOnboarding"
+      },
+      "parts": [
+        [
+          {
+            "file": "core/datastore/src/main/kotlin/com/google/samples/apps/nowinandroid/core/datastore/NiaPreferencesDataSource.kt",
+            "text": "if (followedTopicIds.isEmpty() && followedAuthorIds.isEmpty()) {"
+          },
+          {
+            "file": "core/datastore/src/test/kotlin/com/google/samples/apps/nowinandroid/core/datastore/NiaPreferencesDataSourceTest.kt",
+            "text": "fun userShouldHideOnboarding_unfollowsLastTopic_shouldHideOnboardingIsFalse() ="
+          },
+          {
+            "file": "core/data/src/test/kotlin/com/google/samples/apps/nowinandroid/core/data/repository/OfflineFirstUserDataRepositoryTest.kt",
+            "text": "fun whenUserCompletesOnboarding_thenRemovesAllInterests_shouldHideOnboardingIsFalse() ="
+          }
+        ],
+        [
+          {
+            "file": "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/ForYouViewModel.kt",
+            "text": "userDataRepository.userData.map { !it.shouldHideOnboarding }"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-11",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which code turns a failed server refresh into a failure result but still lets coroutine cancellation pass through?",
+        "searchPhrase": "runCatching CancellationException rethrow Result failure sync",
+        "identifier": "suspendRunCatching"
+      },
+      "parts": [
+        [
+          {
+            "file": "core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/SyncUtilities.kt",
+            "text": "private suspend fun <T> suspendRunCatching(block: suspend () -> T): Result<T> = try {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-12",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Where are our data model classes declared as stable for Compose, although their module is built without the Compose compiler?",
+        "searchPhrase": "compose compiler stability configuration file model classes",
+        "identifier": "compose_compiler_config"
+      },
+      "parts": [
+        [
+          {
+            "file": "compose_compiler_config.conf",
+            "text": "com.google.samples.apps.nowinandroid.core.model.data.*"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-13",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "What is the difference between the app variant with bundled static content and the one that talks to the real backend?",
+        "searchPhrase": "build flavor demo prod static content README",
+        "identifier": "demo"
+      },
+      "parts": [
+        [
+          {
+            "file": "README.md",
+            "text": "The `demo` flavor uses static local data to allow immediate building and exploring of the UI."
+          },
+          {
+            "file": "build-logic/convention/src/main/kotlin/com/google/samples/apps/nowinandroid/NiaFlavor.kt",
+            "text": "// The content for the app can either come from local static data which is useful for demo"
+          },
+          {
+            "file": "docs/ArchitectureLearningJourney.md",
+            "text": "(when the `prod` build flavor is selected, `demo` builds will use local data)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-14",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does tapping a news notification end up opening that article, from the link in the notification to showing the page?",
+        "searchPhrase": "notification deep link pending intent news resource",
+        "identifier": "DEEP_LINK_URI_PATTERN"
+      },
+      "parts": [
+        [
+          {
+            "file": "core/notifications/src/main/kotlin/com/google/samples/apps/nowinandroid/core/notifications/SystemTrayNotifier.kt",
+            "text": "private fun NewsResource.newsDeepLinkUri() ="
+          }
+        ],
+        [
+          {
+            "file": "app/src/main/kotlin/com/google/samples/apps/nowinandroid/MainActivity.kt",
+            "text": "forYouDeepLinkMatcher.match(DeepLinkRequest(uri.toString()))?.key"
+          }
+        ],
+        [
+          {
+            "file": "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/ForYouScreen.kt",
+            "text": "private fun DeepLinkEffect("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "nowinandroid-15",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which static check complains when somebody starts the name of a unit test with a redundant word, and offers to delete it?",
+        "searchPhrase": "lint detector test method name prefix fix",
+        "identifier": "TestMethodNameDetector"
+      },
+      "parts": [
+        [
+          {
+            "file": "lint/src/main/kotlin/com/google/samples/apps/nowinandroid/lint/TestMethodNameDetector.kt",
+            "text": "private fun PsiMethod.detectPrefix("
+          },
+          {
+            "file": "lint/src/test/kotlin/com/google/samples/apps/nowinandroid/lint/TestMethodNameDetectorTest.kt",
+            "text": "fun `detect prefix`() {"
+          }
+        ]
+      ]
+    }
+  ]
+}

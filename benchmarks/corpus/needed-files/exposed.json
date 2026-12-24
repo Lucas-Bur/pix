@@ -1,0 +1,341 @@
+{
+  "schemaVersion": 2,
+  "id": "exposed",
+  "repository": "https://github.com/JetBrains/Exposed.git",
+  "revision": "6e282810f94495f863b75f51dc0dcd9d56a32573",
+  "language": "Kotlin",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": ["CHANGELOG.md", "docs/api/"],
+  "extensions": [
+    ".bat",
+    ".gradle",
+    ".html",
+    ".json",
+    ".kt",
+    ".kts",
+    ".md",
+    ".properties",
+    ".sh",
+    ".sql",
+    ".toml",
+    ".txt",
+    ".xml",
+    ".yaml",
+    ".yml",
+    "Dockerfile"
+  ],
+  "questions": [
+    {
+      "id": "exposed-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "When generated migration scripts use incrementing version numbers, how is the next number derived from existing files while keeping their zero padding?",
+        "searchPhrase": "migration script version prefix next number pad zeros",
+        "identifier": "nextVersion"
+      },
+      "parts": [
+        [
+          {
+            "file": "exposed-plugin-core/src/main/kotlin/org/jetbrains/exposed/v1/plugin/core/migration/VersionFormat.kt",
+            "text": "private fun VersionFormat.findNextMajor("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-2",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How is just the clock time cut out of a stored text timestamp on SQLite, ignoring any trailing UTC marker or offset?",
+        "searchPhrase": "SQLite time substring text timestamp strip offset",
+        "identifier": "TimeFunction"
+      },
+      "parts": [
+        [
+          {
+            "file": "exposed-core/src/main/kotlin/org/jetbrains/exposed/v1/core/vendors/SQLiteDialect.kt",
+            "text": "override fun <T> time(expr: Expression<T>, queryBuilder: QueryBuilder)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the build switch to an alternative Docker socket on ARM machines when starting database containers for tests?",
+        "searchPhrase": "docker compose socket ARM colima gradle test container",
+        "identifier": "dockerSocket"
+      },
+      "parts": [
+        [
+          {
+            "file": "buildSrc/src/main/kotlin/org/jetbrains/exposed/gradle/TestDbDsl.kt",
+            "text": "if (isArm && db.colima) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which algorithm walks the foreign keys of a set of tables to find out whether they reference each other in a loop?",
+        "searchPhrase": "table references cycle detection depth-first search graph",
+        "identifier": "checkCycle"
+      },
+      "parts": [
+        [
+          {
+            "file": "exposed-core/src/main/kotlin/org/jetbrains/exposed/v1/core/TableDepthGraph.kt",
+            "text": "fun hasCycle(): Boolean {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "When a price is read from its separate number and currency columns, where are both combined into one object, returning null if either is missing?",
+        "searchPhrase": "money composite column amount currency null MonetaryAmount",
+        "identifier": "CompositeMoneyColumnType"
+      },
+      "parts": [
+        [
+          {
+            "file": "exposed-money/src/main/kotlin/org/jetbrains/exposed/v1/money/CompositeMoneyColumn.kt",
+            "text": "if (amountVal == null || currencyVal == null) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "If a reactive connection goes through a connection pool, how is the real database vendor behind it still recognized?",
+        "searchPhrase": "R2DBC connection pool unwrap factory metadata dialect",
+        "identifier": "ConnectionPool"
+      },
+      "parts": [
+        [
+          {
+            "file": "exposed-r2dbc/src/main/kotlin/org/jetbrains/exposed/v1/r2dbc/ConnectionFactoryOptionsUtils.kt",
+            "text": "?.takeUnless { it == \"pool\" }"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-7",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "When Spring suspends an outer transaction that is not the most recent one, how is it later put back at its original position?",
+        "searchPhrase": "spring transaction manager suspend resume stack position",
+        "identifier": "SuspendedObject"
+      },
+      "parts": [
+        [
+          {
+            "file": "spring-transaction/src/main/kotlin/org/jetbrains/exposed/v1/spring/transaction/SpringTransactionManager.kt",
+            "text": "private fun TransactionsHolder.storeTransaction(transaction: Transaction, depth: Int) {"
+          },
+          {
+            "file": "spring7-transaction/src/main/kotlin/org/jetbrains/exposed/v1/spring7/transaction/SpringTransactionManager.kt",
+            "text": "private fun TransactionsHolder.storeTransaction(transaction: Transaction, depth: Int) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are newly created entities split into insert batches when some reference unsaved rows of the same table or set different columns?",
+        "searchPhrase": "batch insert new entities flush self reference columns",
+        "identifier": "flushInserts"
+      },
+      "parts": [
+        [
+          {
+            "file": "exposed-dao/src/main/kotlin/org/jetbrains/exposed/v1/dao/EntityCache.kt",
+            "text": "private fun partitionEntitiesForInsert("
+          },
+          {
+            "file": "exposed-dao-r2dbc/src/main/kotlin/org/jetbrains/exposed/v1/dao/r2dbc/EntityCache.kt",
+            "text": "private fun partitionEntitiesForInsert("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-9",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "In the broker example, which endpoint records a buy or sell order after checking that the client, instrument and optional portfolio exist?",
+        "searchPhrase": "broker sample create trade order route instrument portfolio",
+        "identifier": "createTrade"
+      },
+      "parts": [
+        [
+          {
+            "file": "samples/exposed-jdbc-dao-sample/src/main/kotlin/org/jetbrains/exposed/samples/broker/jdbc/routes/TradeRoutes.kt",
+            "text": "val trade = Trade.new {"
+          },
+          {
+            "file": "samples/exposed-r2dbc-dao-sample/src/main/kotlin/org/jetbrains/exposed/samples/broker/r2dbc/routes/TradeRoutes.kt",
+            "text": "val trade = Trade.newSuspend {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-10",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "In the issue tracker example, which endpoint removes a comment, and where does this also refresh the last-modified time of its parent issue?",
+        "searchPhrase": "issue tracker sample delete comment route updatedAt",
+        "identifier": "deleteComment"
+      },
+      "parts": [
+        [
+          {
+            "file": "samples/exposed-ktor-r2dbc/src/main/kotlin/domain/comment/CommentRoutes.kt",
+            "text": "val success = commentService.removeComment(id)"
+          }
+        ],
+        [
+          {
+            "file": "samples/exposed-ktor-r2dbc/src/main/kotlin/domain/comment/CommentRepository.kt",
+            "text": "where = { issueKeysMatch(parentProjectId, parentIssueNumber) }"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-11",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does the Maven goal for migration scripts collect the project's compiled classpath, and how is that searched for table definitions?",
+        "searchPhrase": "Maven plugin generate migrations mojo classpath scan tables",
+        "identifier": "GenerateMigrationsMojo"
+      },
+      "parts": [
+        [
+          {
+            "file": "exposed-maven-plugin/src/main/kotlin/org/jetbrains/exposed/v1/maven/plugin/GenerateMigrationsMojo.kt",
+            "text": "get() = project.runtimeClasspathElements"
+          }
+        ],
+        [
+          {
+            "file": "exposed-plugin-core/src/main/kotlin/org/jetbrains/exposed/v1/plugin/core/migration/MigrationGenerator.kt",
+            "text": "private fun URLClassLoader.getClassesInPackages("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-12",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "With JDBC, what writes unsaved entity changes to the database before a select runs, and how does every transaction pick up that hook?",
+        "searchPhrase": "flush entity cache before select statement interceptor",
+        "identifier": "EntityLifecycleInterceptor"
+      },
+      "parts": [
+        [
+          {
+            "file": "exposed-dao/src/main/kotlin/org/jetbrains/exposed/v1/dao/EntityLifecycleInterceptor.kt",
+            "text": "private fun Transaction.flushEntities(query: AbstractQuery<*>) {"
+          }
+        ],
+        [
+          {
+            "file": "exposed-jdbc/src/main/kotlin/org/jetbrains/exposed/v1/jdbc/JdbcTransaction.kt",
+            "text": "val globalInterceptors = arrayListOf<GlobalStatementInterceptor>()"
+          },
+          {
+            "file": "documentation-website/Writerside/topics/Statement-Interceptors.md",
+            "text": "Exposed uses the Java SPI ServiceLoader to discover and load any implementations of this interface."
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-13",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "Which operator checks that a JSON column includes a given value, and how is it turned into Postgres syntax with the needed binary casts?",
+        "searchPhrase": "json contains operator postgres jsonb cast @>",
+        "identifier": "JsonContainsOp"
+      },
+      "parts": [
+        [
+          {
+            "file": "exposed-json/src/main/kotlin/org/jetbrains/exposed/v1/json/JsonConditions.kt",
+            "text": "currentDialect.functionProvider.jsonContains(target, candidate, path, jsonType, queryBuilder)"
+          },
+          {
+            "file": "documentation-website/Writerside/topics/json-and-jsonb-types.md",
+            "text": "To check whether a JSON expression contains a value, use the"
+          }
+        ],
+        [
+          {
+            "file": "exposed-core/src/main/kotlin/org/jetbrains/exposed/v1/core/vendors/PostgreSQL.kt",
+            "text": "append(\" @> \", candidate)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-14",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Which container image and host port does the local PostgreSQL test database use, so that embedding similarity search works?",
+        "searchPhrase": "docker compose postgres pgvector image port",
+        "identifier": "pgvector"
+      },
+      "parts": [
+        [
+          {
+            "file": "buildScripts/docker/docker-compose-postgres.yml",
+            "text": "image: pgvector/pgvector:pg18"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "exposed-15",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "With R2DBC, what must I do before editing an entity that was loaded in an earlier transaction, and why can that not happen automatically?",
+        "searchPhrase": "R2DBC DAO attach entity new transaction suspend update",
+        "identifier": "attach"
+      },
+      "parts": [
+        [
+          {
+            "file": "documentation-website/Writerside/topics/dao-crud-operations.md",
+            "text": "With R2DBC, property delegate setters cannot suspend, so the entity is not re-registered"
+          },
+          {
+            "file": "documentation-website/Writerside/topics/migrating-from-jdbc-to-r2dbc-dao.md",
+            "text": "To reuse entities across transactions, call the `attach()` function before modifying"
+          },
+          {
+            "file": "exposed-dao-r2dbc/src/main/kotlin/org/jetbrains/exposed/v1/dao/r2dbc/EntityClass.kt",
+            "text": "suspend fun attach(entity: Entity<ID>, force: Boolean = false) {"
+          },
+          {
+            "file": "exposed-dao-r2dbc-tests/src/test/kotlin/org/jetbrains/exposed/v1/dao/r2dbc/tests/shared/EntityCacheTests.kt",
+            "text": "(setValue is non-suspend so it cannot auto-load like JDBC does)."
+          }
+        ]
+      ]
+    }
+  ]
+}

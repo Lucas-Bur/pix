@@ -7,6 +7,7 @@ import {
   type FusionMethod,
   type ChannelName,
   type ChannelRankings,
+  type FileRankings,
 } from "../../../src/domain/retrieval.js"
 import {
   buildRoutingEvidence,
@@ -100,6 +101,8 @@ export interface WeightSearchSample {
   readonly targets: readonly ReadonlySet<number>[]
   readonly chunks: readonly Chunk[]
   readonly termCoverage?: QueryTermCoverage
+  /** Rankings of whole files. The searches ignore them, the gradient fit of the router needs them. */
+  readonly fileRankings?: FileRankings
 }
 
 /** Weight-search sample paired with diagnostics cached once before fine-grained search. */

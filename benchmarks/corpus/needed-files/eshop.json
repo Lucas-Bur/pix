@@ -1,0 +1,351 @@
+{
+  "schemaVersion": 2,
+  "id": "eshop",
+  "repository": "https://github.com/dotnet/eShop.git",
+  "revision": "f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+  "language": "C#",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": ["package-lock.json", "src/Identity.API/wwwroot/js/site.min.js"],
+  "extensions": [
+    ".cs",
+    ".cshtml",
+    ".csproj",
+    ".css",
+    ".html",
+    ".js",
+    ".json",
+    ".md",
+    ".proto",
+    ".ps1",
+    ".razor",
+    ".ts",
+    ".txt",
+    ".xml",
+    ".yaml",
+    ".yml"
+  ],
+  "questions": [
+    {
+      "id": "eshop-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What happens to quantity and discount when the same product is added to an order a second time?",
+        "searchPhrase": "order add item existing product units discount higher",
+        "identifier": "AddOrderItem"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs",
+            "text": "if (discount > existingOrderForProduct.Discount)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-2",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "If a service fails while processing a message from the broker, is that message retried or removed from the queue?",
+        "searchPhrase": "RabbitMQ consumer exception ack message dead letter",
+        "identifier": "OnMessageReceived"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/EventBusRabbitMQ/RabbitMQEventBus.cs",
+            "text": "// Even on exception we take the message off the queue."
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How do the eyes on the shopping assistant button follow the mouse, and why do they stay still on phones?",
+        "searchPhrase": "chatbot button eyes mousemove pointer touch mobile",
+        "identifier": "ShowChatbotButton"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/WebApp/wwwroot/js/chat-eyes.js",
+            "text": "const MAXG = 0.50;   // max gaze offset applied to both eyes"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Where does the mobile app ask the user for foreground and background location access and switch the option off if it is denied?",
+        "searchPhrase": "location permission request always when in use toggle",
+        "identifier": "RequestLocationPermission"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/ClientApp/ViewModels/SettingsViewModel.cs",
+            "text": "private async Task UpdateAllowGpsLocation()"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the link back from a product's detail page return the shopper to the filtered listing they came from?",
+        "searchPhrase": "item page back to catalog link query string",
+        "identifier": "backUrl"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/WebApp/Components/Pages/Item/ItemPage.razor",
+            "text": "private string ComputeBackHref()"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What stops other websites from embedding the sign-in pages in an iframe or making browsers guess the content type?",
+        "searchPhrase": "security headers X-Frame-Options nosniff Content-Security-Policy",
+        "identifier": "SecurityHeadersAttribute"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/Identity.API/Quickstart/SecurityHeadersAttribute.cs",
+            "text": "Response.Headers.Append(\"X-Frame-Options\", \"SAMEORIGIN\");"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-7",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Which interface definition describes the remote calls and message fields for reading, changing and deleting a shopper's cart?",
+        "searchPhrase": "proto basket service GetBasket UpdateBasket DeleteBasket",
+        "identifier": "basket.proto"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/Basket.API/Proto/basket.proto",
+            "text": "rpc UpdateBasket(UpdateBasketRequest)"
+          },
+          {
+            "file": "src/ClientApp/Services/Basket/Protos/basket.proto",
+            "text": "rpc UpdateBasket(UpdateBasketRequest)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are several selected brands and product types turned into repeated URL parameters when a client requests a page of products from the backend?",
+        "searchPhrase": "catalog items query brand type parameters url paging",
+        "identifier": "GetAllCatalogItemsUri"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/WebAppComponents/Services/CatalogService.cs",
+            "text": "private static string GetAllCatalogItemsUri("
+          },
+          {
+            "file": "src/HybridApp/Services/CatalogService.cs",
+            "text": "private static string GetAllCatalogItemsUri("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-9",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "What empties the customer's shopping cart once their order has been placed?",
+        "searchPhrase": "order started integration event delete basket handler",
+        "identifier": "OrderStartedIntegrationEventHandler"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/Basket.API/IntegrationEvents/EventHandling/OrderStartedIntegrationEventHandler.cs",
+            "text": "await repository.DeleteBasketAsync(@event.UserId);"
+          },
+          {
+            "file": "src/WebApp/Services/BasketState.cs",
+            "text": "await DeleteBasketAsync();"
+          },
+          {
+            "file": "src/ClientApp/ViewModels/CheckoutViewModel.cs",
+            "text": "BasketService.ClearBasketAsync();"
+          },
+          {
+            "file": "src/Ordering.API/Application/Commands/CreateOrderCommandHandler.cs",
+            "text": "// Add Integration event to clean the basket"
+          },
+          {
+            "file": "tests/Basket.UnitTests/BasketServiceTests.cs",
+            "text": "public async Task OrderStartedEventRemovesUsersBasket()"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-10",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "When someone registers a callback URL, how is the receiver asked to prove its consent, and how does the sample receiver answer?",
+        "searchPhrase": "webhook subscription grant url validation token OPTIONS check",
+        "identifier": "GrantUrlTesterService"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/Webhooks.API/Services/GrantUrlTesterService.cs",
+            "text": "new HttpRequestMessage(HttpMethod.Options, url)"
+          }
+        ],
+        [
+          {
+            "file": "src/WebhookClient/Endpoints/WebhookEndpoints.cs",
+            "text": "app.MapMethods(\"/check\", [HttpMethods.Options]"
+          },
+          {
+            "file": "tests/Application.UnitTests/WebhookClientTests.cs",
+            "text": "Assert.AreEqual(\"expected\", validCheckResponse.Headers.GetValues(\"X-eshop-whtoken\").Single());"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-11",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How are newly submitted orders found once their waiting time is over, announced to other services, and then moved on to the stock check?",
+        "searchPhrase": "grace period confirmed orders background service publish event",
+        "identifier": "GracePeriodManagerService"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/OrderProcessor/Services/GracePeriodOrdersRepository.cs",
+            "text": "WHERE CURRENT_TIMESTAMP - \"OrderDate\" >= @GracePeriodTime"
+          }
+        ],
+        [
+          {
+            "file": "src/OrderProcessor/Services/GracePeriodManagerService.cs",
+            "text": "await eventBus.PublishAsync(confirmGracePeriodEvent);"
+          }
+        ],
+        [
+          {
+            "file": "src/Ordering.API/Application/IntegrationEvents/EventHandling/GracePeriodConfirmedIntegrationEventHandler.cs",
+            "text": "new SetAwaitingValidationOrderStatusCommand(@event.OrderId)"
+          },
+          {
+            "file": "src/Ordering.API/Application/Commands/SetAwaitingValidationOrderStatusCommandHandler.cs",
+            "text": "orderToUpdate.SetAwaitingValidationStatus();"
+          },
+          {
+            "file": "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs",
+            "text": "public void SetAwaitingValidationStatus()"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-12",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "Where is it detected that ordered products are not sufficiently available, and where is the order then cancelled with their names in its description?",
+        "searchPhrase": "order stock rejected integration event cancelled description items",
+        "identifier": "SetCancelledStatusWhenStockIsRejected"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/Catalog.API/IntegrationEvents/EventHandling/OrderStatusChangedToAwaitingValidationIntegrationEventHandler.cs",
+            "text": "var hasStock = catalogItem.AvailableStock >= orderStockItem.Units;"
+          }
+        ],
+        [
+          {
+            "file": "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs",
+            "text": "public void SetCancelledStatusWhenStockIsRejected("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-13",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does the customer's stored address get from the login server's user record into the prefilled delivery form of the web shop?",
+        "searchPhrase": "user address claims profile service checkout prefill",
+        "identifier": "ProfileService"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/Identity.API/Services/ProfileService.cs",
+            "text": "claims.Add(new Claim(\"address_street\", user.Street));"
+          }
+        ],
+        [
+          {
+            "file": "src/WebApp/Components/Pages/Checkout/Checkout.razor",
+            "text": "private void PopulateFormWithDefaultInfo()"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-14",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "How were existing orders converted when their state changed from a reference to a lookup table to a text column?",
+        "searchPhrase": "migration order status enum string conversion table drop",
+        "identifier": "OrderStatus"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/Ordering.Infrastructure/Migrations/20240106121712_UseEnumForOrderStatus.cs",
+            "text": "SET \"OrderStatus\" = s.\"Name\""
+          }
+        ]
+      ]
+    },
+    {
+      "id": "eshop-15",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "How does CI decide from the changed paths whether a pull request needs the web build, the mobile build, or both?",
+        "searchPhrase": "github workflow paths-ignore pull request build MAUI",
+        "identifier": "paths-ignore"
+      },
+      "parts": [
+        [
+          {
+            "file": ".github/workflows/verify.yml",
+            "text": "- name: Detect changed files"
+          }
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,349 @@
+{
+  "schemaVersion": 2,
+  "id": "umami",
+  "repository": "https://github.com/umami-software/umami.git",
+  "revision": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+  "language": "TypeScript",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": [
+    "packages/api-client/src/generated/types.ts",
+    "pnpm-lock.yaml",
+    "public/datamaps.world.json",
+    "public/intl/"
+  ],
+  "extensions": [
+    ".css",
+    ".js",
+    ".json",
+    ".md",
+    ".prisma",
+    ".sh",
+    ".sql",
+    ".toml",
+    ".ts",
+    ".tsx",
+    ".txt",
+    ".xml",
+    ".yaml",
+    ".yml",
+    "Dockerfile"
+  ],
+  "questions": [
+    {
+      "id": "umami-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What happens when a user clicks a column in a time chart to zoom the selected period into just that day or month?",
+        "searchPhrase": "chart click bar zoom date range unit",
+        "identifier": "handleChartClick"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/components/hooks/useBarDrillDown.ts",
+            "text": "date: `range:${start(date).getTime()}:${end(date).getTime()}`"
+          },
+          {
+            "file": "src/components/hooks/useBarDrillDown.test.ts",
+            "text": "zooms into the clicked bar and lets the new range pick its own unit"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-2",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the typed client library decide which entries of one flat argument object go into the URL path, query string or JSON body?",
+        "searchPhrase": "API client generated params path query body keys",
+        "identifier": "buildRequestParams"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/api-client/src/http.ts",
+            "text": "export function splitInput("
+          },
+          {
+            "file": "packages/api-client/src/http.test.ts",
+            "text": "routes known keys to path/query and unknown keys to query for GET"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the fake demo data get a realistic daily rhythm, with more visits during office hours and fewer on weekends?",
+        "searchPhrase": "seed data hourly weights weekend traffic distribution",
+        "identifier": "HOURLY_WEIGHTS"
+      },
+      "parts": [
+        [
+          {
+            "file": "scripts/seed/distributions/temporal.ts",
+            "text": "const hourlyWeights: WeightedOption<number>[] = ["
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How do we stop personal access tokens from reaching credential or admin endpoints when the request path is percent-encoded, differently cased or rewritten?",
+        "searchPhrase": "API key restricted paths middleware decode normalize pathname",
+        "identifier": "isApiKeyAllowedPath"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/lib/api-key.ts",
+            "text": "export function isApiKeyBlockedPath(pathname: string) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are captured JavaScript exceptions grouped into the same issue even when bundle hashes in script URLs or numbers in the message differ?",
+        "searchPhrase": "error fingerprint normalize stack message hash",
+        "identifier": "getErrorFingerprint"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/lib/errors/normalize.ts",
+            "text": "frame.filename.replace(/[.-][a-f\\d]{8,}(?=\\.)/gi, '')"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which query finds the most common ordered paths of pages and events within a visit, optionally restricted to a given first or last one?",
+        "searchPhrase": "journey query path steps start end step",
+        "identifier": "getJourney"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/queries/sql/journeys/getJourney.ts",
+            "text": "export async function getJourney("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-7",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How is a visit classified as organic search, paid social, email, AI assistant or direct based on its referrer and campaign parameters?",
+        "searchPhrase": "referrer utm_medium channel organic paid social email direct",
+        "identifier": "getChannel"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/queries/sql/getChannelMetrics.ts",
+            "text": "when ${toPostgresLikeClause('referrer_domain', LLM_DOMAINS)} then 'llm'"
+          },
+          {
+            "file": "src/queries/sql/getChannelExpandedMetrics.ts",
+            "text": "when ${toPostgresPositionClause('referrer_domain', LLM_DOMAINS)} then 'llm'"
+          },
+          {
+            "file": "src/queries/sql/revenue/getRevenueMetrics.ts",
+            "text": "when ${toPostgresLikeClause('referrer_domain', LLM_DOMAINS)} then 'llm'"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Where is the invitation code for joining a group of users left out of the response for members who lack edit rights?",
+        "searchPhrase": "team access code hidden members permission response",
+        "identifier": "accessCode"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/app/api/teams/[teamId]/route.ts",
+            "text": "const { accessCode: _accessCode, ...rest } = team;"
+          },
+          {
+            "file": "src/queries/prisma/team.ts",
+            "text": "const { accessCode: _accessCode, ...rest } = team;"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-9",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How is it determined whether a person must use a second login factor because of an instance-wide, personal or team setting?",
+        "searchPhrase": "two factor required global user team enforcement",
+        "identifier": "isTwoFactorRequired"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/lib/two-factor/policy.ts",
+            "text": "export async function getTwoFactorRequiredReason("
+          },
+          {
+            "file": "src/app/api/2fa/disable/route.ts",
+            "text": "const isTeamRequired = teamsWithRequirement.length > 0;"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-10",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How are screen recording events that exceed the upload size limit cut into pieces in the browser and put back together for playback?",
+        "searchPhrase": "session replay rrweb events chunk split size reassemble",
+        "identifier": "splitReplayChunks"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/recorder/index.js",
+            "text": "const getReplayEventFragments = (event, chunkTimestamp) => {"
+          }
+        ],
+        [
+          {
+            "file": "src/lib/replay.ts",
+            "text": "export function restoreReplayEventFragments("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-11",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "When somebody opens a short URL, how is the click recorded and stored as its own kind of event before they are redirected?",
+        "searchPhrase": "link slug redirect route send event link type",
+        "identifier": "EVENT_TYPE"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/app/(collect)/q/[slug]/route.ts",
+            "text": "return NextResponse.redirect(link.url);"
+          }
+        ],
+        [
+          {
+            "file": "src/app/api/send/route.ts",
+            "text": "? EVENT_TYPE.linkEvent"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-12",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How is a website limited to a number of exception reports per minute, and how does the browser script back off once that is exceeded?",
+        "searchPhrase": "error rate limit per minute tracker retry backoff",
+        "identifier": "errorRateLimit"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/queries/sql/errors/store.ts",
+            "text": "export async function consumeErrorQuota(websiteId: string) {"
+          }
+        ],
+        [
+          {
+            "file": "src/lib/errors/collect.ts",
+            "text": "{ status: 429, headers: { 'Retry-After': '60' } },"
+          }
+        ],
+        [
+          {
+            "file": "src/tracker/errors.ts",
+            "text": "blockedUntil = Date.now() + Math.max(1, Math.min(seconds, 300)) * 1000;"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-13",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How do the dated notes on a site's timeline get from the database through the HTTP API to an AI assistant that asks for them?",
+        "searchPhrase": "annotations timeline API route MCP tool query",
+        "identifier": "getAnnotations"
+      },
+      "parts": [
+        [
+          {
+            "file": "packages/mcp/src/tools/annotations.ts",
+            "text": "name: 'get_annotations',"
+          }
+        ],
+        [
+          {
+            "file": "src/app/api/websites/[websiteId]/annotations/route.ts",
+            "text": "const annotations = await getWebsiteAnnotations(websiteId, {"
+          }
+        ],
+        [
+          {
+            "file": "src/queries/prisma/annotation.ts",
+            "text": "export async function getWebsiteAnnotations("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-14",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "How were existing accounts converted to case-insensitive login names without colliding with soft-deleted accounts that had the same name?",
+        "searchPhrase": "migration username lower case unique deleted users",
+        "identifier": "username"
+      },
+      "parts": [
+        [
+          {
+            "file": "prisma/migrations/24_lowercase_username/migration.sql",
+            "text": "-- Rename only soft-deleted rows that block lowercasing a live username."
+          }
+        ]
+      ]
+    },
+    {
+      "id": "umami-15",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Which schema change stopped sales from being counted twice after the app began writing them directly instead of deriving them from custom event properties?",
+        "searchPhrase": "migration revenue table duplicate event_data view drop",
+        "identifier": "website_revenue"
+      },
+      "parts": [
+        [
+          {
+            "file": "db/clickhouse/migrations/17_drop_revenue_view.sql",
+            "text": "DROP TABLE IF EXISTS umami.website_revenue_mv;"
+          }
+        ]
+      ]
+    }
+  ]
+}

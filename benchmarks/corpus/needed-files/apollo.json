@@ -1,0 +1,346 @@
+{
+  "schemaVersion": 2,
+  "id": "apollo",
+  "repository": "https://github.com/apolloconfig/apollo.git",
+  "revision": "3e4d1524fc13e8edd4cb34ec2eb3d6294fa2907f",
+  "language": "Java",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": [
+    ".github/aw/",
+    "apollo-portal/src/main/resources/static/vendor/",
+    "docs/zh/",
+    "e2e/portal-e2e/package-lock.json"
+  ],
+  "extensions": [
+    ".bat",
+    ".css",
+    ".html",
+    ".java",
+    ".js",
+    ".json",
+    ".md",
+    ".properties",
+    ".py",
+    ".sh",
+    ".sql",
+    ".txt",
+    ".xml",
+    ".yaml",
+    ".yml",
+    "Dockerfile"
+  ],
+  "questions": [
+    {
+      "id": "apollo-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "After someone edits a value back to what is already published, where is their exclusive hold on editing that configuration released automatically?",
+        "searchPhrase": "namespace unlock item modified back release compare lock",
+        "identifier": "NamespaceUnlockAspect"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-adminservice/src/main/java/com/ctrip/framework/apollo/adminservice/aop/NamespaceUnlockAspect.java",
+            "text": "if (!isModified(namespace)) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-2",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the background poller avoid losing publish notifications whose database transaction commits late and leaves holes in the id sequence?",
+        "searchPhrase": "release message scanner missing id gaps recorded scan",
+        "identifier": "ReleaseMessageScanner"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-biz/src/main/java/com/ctrip/framework/apollo/biz/message/ReleaseMessageScanner.java",
+            "text": "private void recordMissingReleaseMessageIds("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Where does the web console make tabs, line breaks and spaces inside a configuration value visible to the person editing it?",
+        "searchPhrase": "show whitespace tab newline display text portal directive",
+        "identifier": "showText"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-portal/src/main/resources/static/scripts/directive/item-modal-directive.js",
+            "text": "function isHiddenChar(c) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Which build code strips MySQL-only storage options and charset clauses from table definitions so the scripts also run on the embedded database?",
+        "searchPhrase": "convert SQL MySQL to H2 engine charset replace",
+        "identifier": "SqlConverter"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-build-sql-converter/src/main/java/com/ctrip/framework/apollo/build/sql/converter/ApolloH2ConverterUtil.java",
+            "text": "private static String convertTableConfig("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What rejects a new login password that is too short, lacks digits or letters, or contains an easily guessed sequence?",
+        "searchPhrase": "password policy check length letters digits common sequence",
+        "identifier": "AuthUserPasswordChecker"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-portal/src/main/java/com/ctrip/framework/apollo/portal/util/checker/AuthUserPasswordChecker.java",
+            "text": "public CheckResult checkWeakPassword(String password) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "When a widely shared configuration changes, where are thousands of waiting long polling clients answered in portions with pauses instead of all at once?",
+        "searchPhrase": "notification large batch async deferred result sleep interval",
+        "identifier": "NotificationControllerV2"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-configservice/src/main/java/com/ctrip/framework/apollo/configservice/controller/NotificationControllerV2.java",
+            "text": "if (results.size() > bizConfig.releaseMessageNotificationBatch()) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-7",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Where do callers of the open API get an HTTP 429 response because their token exceeded its allowed requests per second?",
+        "searchPhrase": "openapi consumer token rate limiter too many requests",
+        "identifier": "ConsumerAuthenticationFilter"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-portal/src/main/java/com/ctrip/framework/apollo/openapi/filter/ConsumerAuthenticationFilter.java",
+            "text": "&& !rateLimiterPair.getRight().tryAcquire()) {"
+          },
+          {
+            "file": "apollo-portal/src/main/java/com/ctrip/framework/apollo/portal/filter/UserTokenAuthenticationFilter.java",
+            "text": "if (!rateLimiter.tryAcquire()) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "Which storage backends can hold web console logins so that several console nodes share them, and can that sharing be switched off?",
+        "searchPhrase": "spring session store type redis jdbc portal",
+        "identifier": "spring.session.store-type"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-portal/src/main/java/com/ctrip/framework/apollo/portal/component/config/SessionStoreAutoConfigurationImportFilter.java",
+            "text": "\"spring.session.store-type must be jdbc, redis or none\""
+          },
+          {
+            "file": "docs/en/extension/portal-how-to-enable-session-store.md",
+            "text": "### 3. Do not enable session sharing"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-9",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How is an external system informed through an HTTP callback after a configuration has been published?",
+        "searchPhrase": "webhook release publish notify http post",
+        "identifier": "WebHookService"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-portal/src/main/java/com/ctrip/framework/apollo/portal/component/ConfigReleaseWebhookNotifier.java",
+            "text": "restTemplate.postForObject(url, entity, String.class, env);"
+          },
+          {
+            "file": "apollo-portal/src/main/java/com/ctrip/framework/apollo/portal/listener/ConfigPublishListener.java",
+            "text": "private void sendPublishWebHook(ReleaseHistoryBO releaseHistory) {"
+          },
+          {
+            "file": "docs/en/extension/portal-how-to-enable-webhook-notification.md",
+            "text": "Config the url that receives HTTP post request sent by webhook"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-10",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does the console know which client machines still run an outdated published version, from tracking their fetches to listing them grouped by version?",
+        "searchPhrase": "instance config audit release key latest grouped release",
+        "identifier": "InstanceConfigAuditUtil"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-configservice/src/main/java/com/ctrip/framework/apollo/configservice/util/InstanceConfigAuditUtil.java",
+            "text": "instanceService.updateInstanceConfig(instanceConfig);"
+          },
+          {
+            "file": "apollo-configservice/src/main/java/com/ctrip/framework/apollo/configservice/controller/ConfigController.java",
+            "text": "instanceConfigAuditUtil.audit(appId, cluster, dataCenter, clientIp"
+          }
+        ],
+        [
+          {
+            "file": "apollo-adminservice/src/main/java/com/ctrip/framework/apollo/adminservice/controller/InstanceConfigController.java",
+            "text": "@GetMapping(\"/by-namespace-and-releases-not-in\")"
+          },
+          {
+            "file": "apollo-biz/src/main/java/com/ctrip/framework/apollo/biz/service/InstanceService.java",
+            "text": "public List<InstanceConfig> findInstanceConfigsByNamespaceWithReleaseKeysNotIn("
+          }
+        ],
+        [
+          {
+            "file": "apollo-portal/src/main/resources/static/scripts/directive/namespace-panel-directive.js",
+            "text": "namespace.notLatestReleaseInstances = groupedInstances;"
+          },
+          {
+            "file": "apollo-portal/src/main/resources/static/views/component/namespace-panel-master-tab.html",
+            "text": "ng-repeat=\"instance in namespace.notLatestReleaseInstances[release.id]\""
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-11",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How is a user prevented from publishing their own edits, and where is it decided whether an environment permits bypassing this in urgent cases?",
+        "searchPhrase": "publish own changes lock emergency publish allowed environment",
+        "identifier": "isEmergencyPublishAllowed"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-biz/src/main/java/com/ctrip/framework/apollo/biz/service/ReleaseService.java",
+            "text": "\"Config can not be published by yourself.\""
+          }
+        ],
+        [
+          {
+            "file": "apollo-portal/src/main/java/com/ctrip/framework/apollo/portal/component/config/PortalConfig.java",
+            "text": "public boolean isEmergencyPublishAllowed(Env env) {"
+          },
+          {
+            "file": "docs/en/deployment/distributed-deployment-guide.md",
+            "text": "Configure a list of environments that allow emergency publishing"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-12",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How does a change made in the console stay linked to the same audit trail when it continues in another service over HTTP?",
+        "searchPhrase": "audit log trace id span http header interceptor",
+        "identifier": "ApolloAuditHttpInterceptor"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-audit/apollo-audit-impl/src/main/java/com/ctrip/framework/apollo/audit/context/ApolloAuditTracer.java",
+            "text": "public HttpRequest inject(HttpRequest request) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-13",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "When servers announce themselves through a database table instead of Eureka, how do they stay listed and how are dead ones left out of lookups?",
+        "searchPhrase": "database discovery service registry heartbeat instance expired",
+        "identifier": "DatabaseDiscoveryClient"
+      },
+      "parts": [
+        [
+          {
+            "file": "apollo-biz/src/main/java/com/ctrip/framework/apollo/biz/registry/configuration/support/ApolloServiceRegistryHeartbeatApplicationRunner.java",
+            "text": "this.heartbeatScheduledExecutorService.scheduleAtFixedRate(this::heartbeat, 0,"
+          }
+        ],
+        [
+          {
+            "file": "apollo-biz/src/main/java/com/ctrip/framework/apollo/biz/registry/DatabaseDiscoveryClientImpl.java",
+            "text": ".minusSeconds(this.discoveryProperties.getHealthCheckIntervalInSecond());"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-14",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "Which SQL brings back soft-deleted published snapshots that the publish log or an active canary rule still points to?",
+        "searchPhrase": "rollback release IsDeleted ReleaseHistory GrayReleaseRule update sql",
+        "identifier": "ReleaseHistory"
+      },
+      "parts": [
+        [
+          {
+            "file": "scripts/sql/migration/release-history-retention/03-restore-referenced-releases.sql",
+            "text": "`DataChange_LastModifiedBy` = 'release-history-retention-migration'"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "apollo-15",
+      "type": "other",
+      "queries": {
+        "naturalQuestion": "How do I configure the Kubernetes ingress so a browser keeps reaching the same web console pod through a cookie?",
+        "searchPhrase": "ingress nginx affinity cookie session portal helm",
+        "identifier": "nginx.ingress.kubernetes.io/affinity"
+      },
+      "parts": [
+        [
+          {
+            "file": "docs/en/deployment/distributed-deployment-guide.md",
+            "text": "nginx.ingress.kubernetes.io/affinity: \"cookie\""
+          }
+        ]
+      ]
+    }
+  ]
+}

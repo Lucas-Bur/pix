@@ -1,11 +1,12 @@
 import { expect, it } from "@effect/vitest"
-import { Effect, Schema } from "effect"
+import { Array, Effect, Schema } from "effect"
 
 import type { ChunkingOptions } from "../../src/domain/ports.js"
 import { CorpusManifestSchema, QUESTION_TYPES } from "../retrieval/corpus/manifest.js"
 import { prepareCorpus } from "../retrieval/corpus/prepare.js"
 import {
   loadCorpusManifests,
+  loadNeededFilesManifests,
   loadQuestionTypeManifests,
   prepareRepository,
 } from "../retrieval/corpus/repository.js"
@@ -96,6 +97,33 @@ it.effect("resolves the gold of every question type and finds quotes only once",
       const text = corpus.chunks.map((chunk) => chunk.text).join("\n")
       const quotes = targets.flatMap((target) => ("text" in target ? target.text : []))
       expect(quotes.filter((quote) => text.split(quote).length !== 2)).toEqual([])
+    }
+  }),
+)
+
+it.effect("finds every quote of the needed files once in its file and in at least one chunk", () =>
+  Effect.gen(function* () {
+    const manifests = yield* loadNeededFilesManifests()
+    expect(manifests).toHaveLength(12)
+    expect(manifests.every(({ questions }) => questions.length === 15)).toBe(true)
+
+    for (const manifest of manifests) {
+      const repositoryPath = yield* prepareRepository(manifest)
+      const corpus = yield* prepareCorpus(repositoryPath, manifest, validationChunkingOptions)
+      const text = Array.groupBy(corpus.chunks, ({ file }) => file)
+      const wrong = manifest.questions.flatMap(({ id, groundTruth }) =>
+        groundTruth.flatMap((target) => {
+          const chunks = text[target.file] ?? []
+          const quote = "text" in target ? target.text : ""
+          const found =
+            chunks
+              .map((chunk) => chunk.text)
+              .join("\n")
+              .split(quote).length - 1
+          return found === 1 ? [] : [`${id}: ${describeGoldTarget(target)} (${found})`]
+        }),
+      )
+      expect(wrong, manifest.id).toEqual([])
     }
   }),
 )
