@@ -5,11 +5,18 @@ import * as McpProtocol from "effect/ai/McpProtocol"
 import type { IndexProject } from "../application/index-project.js"
 import type { QueryProject } from "../application/query-project.js"
 import { runQuery } from "../application/run-query.js"
-import { ProjectRegistry, QueryAliasStore, QueryLog, type ProjectSearch } from "../domain/ports.js"
+import {
+  ParserStore,
+  ProjectRegistry,
+  QueryAliasStore,
+  QueryLog,
+  type ProjectSearch,
+} from "../domain/ports.js"
 import { RegisteredProjectSchema } from "../domain/project.js"
 import type { QueryAlias } from "../domain/query-alias.js"
 import { QueryOutputSchema, QueryRequestSchema, type QueryResponse } from "../domain/query.js"
 import { errorText, formatError } from "../lib/errors/error-format.js"
+import { NO_PARSERS } from "../lib/formatting/diagnostics.js"
 import { toQueryOutput } from "../lib/formatting/search-output.js"
 import { makeRestartable } from "../lib/restartable.js"
 import { withProgress } from "./progress.js"
@@ -190,10 +197,11 @@ export const pixMcpStdioLayer = <E>(
       const store = yield* QueryAliasStore
       // An unreadable file is reported by the first query.
       const aliases = yield* Effect.orElseSucceed(store.list, () => [])
+      const { size: parsers } = yield* (yield* ParserStore).installed
       return McpServer.layerStdio({
         name: "pix",
         version,
-        instructions: INSTRUCTIONS + describeAliases(aliases),
+        instructions: `${INSTRUCTIONS}${parsers === 0 ? ` ${NO_PARSERS}` : ""}${describeAliases(aliases)}`,
         protocols: MCP_PROTOCOLS,
         registrations: pixMcpTools(searchLayer),
         onStdinEnd: "interrupt",

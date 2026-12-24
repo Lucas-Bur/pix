@@ -23,7 +23,8 @@ import type { Config } from "../domain/config.js"
 import type { ChannelDevice } from "../domain/device.js"
 import { StoreError } from "../domain/errors.js"
 import type { IndexContract } from "../domain/index-data.js"
-import { ConfigStore, Embedder, IndexStore, SparseEmbedder } from "../domain/ports.js"
+import type { ParserName } from "../domain/parsers.js"
+import { ConfigStore, Embedder, IndexStore, ParserStore, SparseEmbedder } from "../domain/ports.js"
 import { SPARSE_CONTRACT } from "../domain/sparse.js"
 import { ScannerLive } from "../services/scanner.js"
 import { SqliteIndexStoreBase } from "../services/sqlite-index-store.js"
@@ -1008,6 +1009,84 @@ it.effect("the start of a file is embedded with its path and fits into the model
         scannerLayer: ScannerLive,
         ...layers,
         embedderLayer,
+      }),
+    ),
+    Effect.scoped,
+  )
+})
+
+it.effect("IndexProject.index splits files again once their parser is installed", () =>
+  Effect.gen(function* () {
+    const parsers = process.env.PIX_PARSER_DIR
+    const empty = mkdtempSync(join(tmpdir(), "pix-no-parsers-"))
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        process.env.PIX_PARSER_DIR = parsers
+        rmSync(empty, { recursive: true, force: true })
+      }),
+    )
+    const index = yield* IndexProject
+    const store = yield* IndexStore
+    const names = Effect.map(store.loadIndexSnapshot(TEST_INDEX_CONTRACT), (snapshot) =>
+      Object.keys(Option.getOrThrow(snapshot).identifierIndex.exact),
+    )
+
+    process.env.PIX_PARSER_DIR = empty
+    const without = yield* index.index()
+    expect(without.diagnostics).toMatchObject([{ file: "src/a.ts", parser: "typescript" }])
+    expect(yield* names).toEqual([])
+    expect((yield* index.index()).refresh).toBe("none")
+
+    process.env.PIX_PARSER_DIR = parsers
+    // Only the refresh of the other files was asked for.
+    expect((yield* index.index({ onlyPaths: ["*.md"] })).refresh).toBe("none")
+    const added = yield* index.index()
+    expect(added).toMatchObject({
+      refresh: "incremental",
+      processedFiles: 1,
+      reusedFiles: 1,
+      diagnostics: [],
+    })
+    expect(yield* names).toContain("retry")
+    expect((yield* index.index()).refresh).toBe("none")
+
+    // Removing a parser keeps what it contributed.
+    process.env.PIX_PARSER_DIR = empty
+    expect((yield* index.index()).refresh).toBe("none")
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: {
+          ".pix/config.json": makeConfig(),
+          "src/a.ts": "export function retry() {}",
+          "docs/a.md": "# Title",
+        },
+        scannerLayer: ScannerLive,
+      }),
+    ),
+    Effect.scoped,
+  ),
+)
+
+it.effect("IndexProject.index names missing parsers before it splits the first file", () => {
+  const { ref, layer } = silentDisplay()
+  return Effect.gen(function* () {
+    yield* (yield* IndexProject).index({ brief: true })
+    const messages = (yield* Ref.get(ref)).flatMap((entry) =>
+      "message" in entry ? [entry.message] : [],
+    )
+    const notice = messages.findIndex((message) => message.includes("pix parser add typescript"))
+    expect(notice).toBeGreaterThan(-1)
+    expect(notice).toBeLessThan(messages.findIndex((message) => message.startsWith("Checking and")))
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: fixtures,
+        scannerLayer: ScannerLive,
+        displayLayer: layer,
+        parserStoreLayer: Layer.mock(ParserStore, {
+          installed: Effect.succeed(new Set<ParserName>()),
+        }),
       }),
     ),
     Effect.scoped,

@@ -13,52 +13,52 @@ const noopFileSystemLayer = FileSystem.layerNoop({})
 describe("buildExtensionRegistry", () => {
   it("includes all default extensions with no skip", () => {
     const registry = buildExtensionRegistry([])
-    // Code: TS-flavored have parsers, others null
+    // Code: TS-flavored have grammars, others null
     expect(Object.keys(registry)).toContain(".ts")
     expect(Object.keys(registry)).toContain(".py")
     expect(Object.keys(registry)).toContain(".md")
     expect(Object.keys(registry)).toContain(".json")
   })
 
-  it("provides a parser for TypeScript extensions (strict TS for .ts/.js, TSX for .tsx/.jsx)", () => {
+  it("provides a grammar for TypeScript extensions (strict TS for .ts/.js, TSX for .tsx/.jsx)", () => {
     const registry = buildExtensionRegistry([])
-    expect(registry[".ts"]?.parser).not.toBeNull()
-    expect(registry[".tsx"]?.parser).not.toBeNull()
-    expect(registry[".js"]?.parser).not.toBeNull()
-    expect(registry[".jsx"]?.parser).not.toBeNull()
+    expect(registry[".ts"]?.grammar).not.toBeNull()
+    expect(registry[".tsx"]?.grammar).not.toBeNull()
+    expect(registry[".js"]?.grammar).not.toBeNull()
+    expect(registry[".jsx"]?.grammar).not.toBeNull()
   })
 
-  it("does not provide a parser for non-code extensions", () => {
+  it("does not provide a grammar for non-code extensions", () => {
     const registry = buildExtensionRegistry([])
-    expect(registry[".md"]?.parser).toBeNull()
-    expect(registry[".json"]?.parser).toBeNull()
-    expect(registry[".txt"]?.parser).toBeNull()
-    expect(registry[".yaml"]?.parser).toBeNull()
+    expect(registry[".md"]?.grammar).toBeNull()
+    expect(registry[".json"]?.grammar).toBeNull()
+    expect(registry[".txt"]?.grammar).toBeNull()
+    expect(registry[".yaml"]?.grammar).toBeNull()
   })
 
-  it("provides parsers for Python and Rust", () => {
+  it("provides grammars for Python and Rust", () => {
     const registry = buildExtensionRegistry([])
-    expect(registry[".py"]?.parser).not.toBeNull()
+    expect(registry[".py"]?.grammar).not.toBeNull()
     expect(registry[".py"]?.mapKind).toBeDefined()
-    expect(registry[".rs"]?.parser).not.toBeNull()
+    expect(registry[".rs"]?.grammar).not.toBeNull()
     expect(registry[".rs"]?.mapKind).toBeDefined()
   })
 
-  it("provides parsers for Java and Kotlin", () => {
+  it("provides grammars for Java and Kotlin", () => {
     const registry = buildExtensionRegistry([])
-    expect(registry[".java"]?.parser).not.toBeNull()
+    expect(registry[".java"]?.grammar).not.toBeNull()
     expect(registry[".java"]?.mapKind).toBeDefined()
-    expect(registry[".kt"]?.parser).not.toBeNull()
+    expect(registry[".kt"]?.grammar).not.toBeNull()
     expect(registry[".kt"]?.mapKind).toBeDefined()
-    expect(registry[".kts"]?.parser).not.toBeNull()
+    expect(registry[".kts"]?.grammar).not.toBeNull()
     expect(registry[".kts"]?.mapKind).toBeDefined()
   })
 
   it.each([".go", ".mjs", ".cjs", ".mts", ".cts", ".pyi", ".c", ".h", ".cc", ".cpp", ".hpp"])(
-    "provides a parser for %s",
+    "provides a grammar for %s",
     (extension) => {
       const entry = buildExtensionRegistry([])[extension]
-      expect(entry?.parser).not.toBeNull()
+      expect(entry?.grammar).not.toBeNull()
       expect(entry?.mapKind).toBeDefined()
     },
   )
@@ -66,14 +66,14 @@ describe("buildExtensionRegistry", () => {
   it.each([".cs", ".sql", ".rb", ".php", ".swift", ".vue", ".gradle", ".properties", ".adoc"])(
     "reads %s as text",
     (extension) => {
-      expect(buildExtensionRegistry([])[extension]?.parser).toBeNull()
+      expect(buildExtensionRegistry([])[extension]?.grammar).toBeNull()
     },
   )
 
-  it("overrides skip extensions to a fail-fast processor and null parser", () => {
+  it("overrides skip extensions to a fail-fast processor and null grammar", () => {
     const registry = buildExtensionRegistry([".md", ".ts"])
-    // The override replaces the entry -- skip processor + null parser
-    expect(registry[".md"]?.parser).toBeNull()
+    // The override replaces the entry -- skip processor + null grammar
+    expect(registry[".md"]?.grammar).toBeNull()
     // processor becomes skipProcessor -- calling it must fail with UnsupportedFormat.
     // The skip effect is synchronous; provide a stub FileSystem so the type
     // check passes (the FS is never read at runtime).
@@ -87,6 +87,6 @@ describe("buildExtensionRegistry", () => {
 
   it("does not affect non-skipped extensions", () => {
     const registry = buildExtensionRegistry([".md"])
-    expect(registry[".ts"]?.parser).not.toBeNull()
+    expect(registry[".ts"]?.grammar).not.toBeNull()
   })
 })

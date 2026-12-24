@@ -5,9 +5,11 @@ import type { Chunk } from "../domain/chunk.js"
 import { DEFAULT_CONFIG } from "../domain/config.js"
 import type { InferenceError, ModelLoadError, TokenLimitError } from "../domain/errors.js"
 import { OversizedChunkError } from "../domain/errors.js"
+import { PARSERS } from "../domain/parsers.js"
 import { ConfigStore, Chunker, type ChunkingOptions } from "../domain/ports.js"
 import { chunkId } from "../lib/chunk-id.js"
 import { getExtension } from "../lib/config/extension.js"
+import { loadParser, parserOf, type Grammar } from "../lib/parsing/load-parser.js"
 import { markdownSectionStarts } from "../lib/parsing/markdown.js"
 import { LEADING_NODE, parseTreeSitterSource } from "../lib/parsing/tree-sitter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
@@ -418,14 +420,17 @@ const buildTokenLineChunks = (
   })
 
 const buildAstChunks = (
-  parser: Parser,
+  grammar: Grammar,
   file: string,
   content: string,
   options: ChunkingOptions,
 ): Effect.Effect<readonly Chunk[], ChunkingError> =>
   Effect.gen(function* () {
     const tree = yield* Effect.try({
-      try: () => parseTreeSitterSource(parser, content),
+      try: () => {
+        const parser = loadParser(grammar)
+        return parser === null ? "not-installed" : parseTreeSitterSource(parser, content)
+      },
       catch: (cause) => new AstChunkingError({ file, cause }),
     }).pipe(
       Effect.catchTag("AstChunkingError", (error) =>
@@ -438,6 +443,17 @@ const buildAstChunks = (
           .pipe(Effect.as(null)),
       ),
     )
+
+    if (tree === "not-installed") {
+      const parser = parserOf(grammar)
+      yield* options.onDiagnostic({
+        kind: "parser-fallback",
+        file,
+        parser,
+        message: `The parser for ${PARSERS[parser].label} is not installed; token-aware line fallback used`,
+      })
+      return yield* buildTokenLineChunks(file, content, options)
+    }
 
     // Tree-sitter keeps the structure around a syntax error. Only without any structure it returns an
     // error as the root.
@@ -520,10 +536,10 @@ export const chunkTextWithRegistry = (
 
   const extension = getExtension(file)
   if (MARKDOWN_EXTENSIONS.has(extension)) return buildMarkdownChunks(file, text, options)
-  const parser = registry[extension]?.parser ?? null
-  if (parser === null) return buildParserlessChunks(file, text, options)
+  const grammar = registry[extension]?.grammar ?? null
+  if (grammar === null) return buildParserlessChunks(file, text, options)
 
-  return buildAstChunks(parser, file, text, options)
+  return buildAstChunks(grammar, file, text, options)
 }
 
 export const ChunkerBase = Layer.effect(Chunker, make)

@@ -2,6 +2,7 @@ import { Effect, Option } from "effect"
 import { Command, Flag } from "effect/cli"
 
 import { runIndex } from "../application/run-index.js"
+import { missingParsers } from "../domain/diagnostics.js"
 import type { IndexRequest, IndexResponse } from "../domain/index.js"
 import { PositiveIntSchema } from "../domain/numeric.js"
 import { Display } from "../domain/ports.js"
@@ -32,6 +33,7 @@ const buildIndexOptions = (args: IndexCommandInput): IndexRequest => {
 
 const emitIndexResult = (d: typeof Display.Service, result: IndexResponse): Effect.Effect<void> =>
   Effect.gen(function* () {
+    const missing = missingParsers(result.diagnostics)
     yield* d.json({
       chunks: result.status.chunks,
       files: result.status.files,
@@ -46,6 +48,7 @@ const emitIndexResult = (d: typeof Display.Service, result: IndexResponse): Effe
       processedFiles: result.processedFiles,
       diagnostics: result.diagnostics,
       devices: result.devices,
+      ...(missing.length > 0 && { missingParsers: missing }),
       ...(result.excludedRepositories.length > 0 && {
         excludedRepositories: result.excludedRepositories,
       }),

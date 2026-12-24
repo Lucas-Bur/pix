@@ -28,7 +28,8 @@ vi.mock("node:fs/promises", () => ({
   },
 }))
 
-vi.mock("../lib/pinned-file.js", () => ({
+vi.mock(import("../lib/pinned-file.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
   pathExists: async (path: string) => fake.files.has(path),
   ensurePinnedFile: async (path: string, url: string, hash: string) => {
     expect(hash).toMatch(/^[0-9a-f]{64}$/)

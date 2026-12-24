@@ -4,13 +4,14 @@ import type { Chunk as DomainChunk, Embedding } from "../domain/chunk.js"
 import { denseModelIdentity } from "../domain/config.js"
 import type { Config } from "../domain/config.js"
 import type { IndexDevices } from "../domain/device.js"
-import type { IndexDiagnostic } from "../domain/diagnostics.js"
+import { missingParsers, type IndexDiagnostic } from "../domain/diagnostics.js"
 import type { AllEmbedderErrors, AllProcessorErrors, IndexError } from "../domain/errors.js"
 import type { IdentifierIndexMaps } from "../domain/identifier-index.js"
 import type { Identifier } from "../domain/identifier.js"
 import { fitsContract } from "../domain/index-data.js"
 import type { FileManifestEntry, IndexContract, StoredChunk } from "../domain/index-data.js"
 import type { IndexResponse } from "../domain/index.js"
+import type { ParserName } from "../domain/parsers.js"
 import { Display } from "../domain/ports.js"
 import {
   ConfigStore,
@@ -23,6 +24,7 @@ import {
   ProjectRegistry,
   ContentExtractor,
   IdentifierExtractor,
+  ParserStore,
   type IndexOptions,
   type ChunkEntry,
   type ScannedFile,
@@ -48,8 +50,9 @@ import {
 } from "../lib/embedding-cache.js"
 import { embedWithinLimit, fileStartText } from "../lib/file-start.js"
 import { formatDeviceWarnings } from "../lib/formatting/devices.js"
-import { formatDiagnostics } from "../lib/formatting/diagnostics.js"
+import { formatDiagnostics, formatMissingParsers } from "../lib/formatting/diagnostics.js"
 import { formatBytes } from "../lib/formatting/search-output.js"
+import { parserOf } from "../lib/parsing/load-parser.js"
 import { pathMatcher } from "../lib/path-filter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
@@ -316,6 +319,7 @@ const make = Effect.gen(function* () {
   const d = yield* Display
   const extractor = yield* ContentExtractor
   const identifierExtractor = yield* IdentifierExtractor
+  const parserStore = yield* ParserStore
 
   interface IndexContext {
     readonly eff: ReturnType<typeof mergeConfig>
@@ -327,6 +331,10 @@ const make = Effect.gen(function* () {
     readonly contractMatches: boolean
     readonly sparseContractMatches: boolean
     readonly contract: IndexContract
+    /** Parser that a file needs and that is not installed. */
+    readonly missingParser: (file: string) => ParserName | undefined
+    /** Files that were split along lines before their parser was installed. */
+    readonly outdatedFiles: ReadonlySet<string>
     readonly start: number
     readonly excludedRepositories: readonly ExcludedRepositories[]
   }
@@ -378,6 +386,19 @@ const make = Effect.gen(function* () {
         config.maxFileBytes,
       )
 
+      const installed = yield* parserStore.installed
+      const missingParser = (file: string) => {
+        const grammar = extensionRegistry[getExtension(file)]?.grammar
+        const parser = grammar ? parserOf(grammar) : undefined
+        return parser && !installed.has(parser) ? parser : undefined
+      }
+      const outdated = (entries: readonly IndexDiagnostic[]) =>
+        new Set(
+          entries.flatMap(({ file, parser }) =>
+            parser && installed.has(parser) && isSelected(file) ? [file] : [],
+          ),
+        )
+
       const start = yield* Clock.currentTimeMillis
       const contract: IndexContract = {
         model: denseModelIdentity(config.embedder),
@@ -391,8 +412,9 @@ const make = Effect.gen(function* () {
         const selected = manifest.files.filter(({ file }) => isSelected(file))
         if (selected.length !== knownFiles.length) return false
         const previous = new Map(selected.map((file) => [file.file, file]))
+        const outdatedFiles = outdated(manifest.meta.diagnostics)
         return knownFiles.every((file) => {
-          const old = previous.get(file.path)
+          const old = outdatedFiles.has(file.path) ? undefined : previous.get(file.path)
           return old?.mtimeMs === file.mtimeMs && old.size === file.size
         })
       })
@@ -458,19 +480,26 @@ const make = Effect.gen(function* () {
         contractMatches,
         sparseContractMatches,
         contract,
+        missingParser,
+        outdatedFiles: outdated(previousDiagnostics),
         start,
         excludedRepositories: scanResult.excludedRepositories,
       }
     })
 
   /** Split a file, or reuse the boundaries when any project already split the same content. */
-  const chunkFileWith = ({ chunkingOptions, contract, diagnostics }: IndexContext): ChunkFile => {
+  const chunkFileWith = ({
+    chunkingOptions,
+    contract,
+    diagnostics,
+    missingParser,
+  }: IndexContext): ChunkFile => {
     const { maxTokens, overlapLines } = chunkingOptions
     const { model, sparseContract } = contract
     const settings = JSON.stringify([model, sparseContract, maxTokens, overlapLines])
     return (text, file, fileHash) =>
       Effect.gen(function* () {
-        const key = chunkCacheKey(settings, file, fileHash)
+        const key = chunkCacheKey(settings, file, fileHash, missingParser(file) !== undefined)
         const bytes = (yield* embeddingCache.load([key])).get(key)
         const cached = bytes ? decodeChunks(bytes, file, text) : null
         if (cached) {
@@ -497,6 +526,14 @@ const make = Effect.gen(function* () {
       if (ctx.knownFiles.length === 0)
         return { chunks: [], identifiers: [], files: [], fileStarts: [], reusedFiles: 0 }
 
+      // Named before the long first run, so that the user can stop and install them. An incremental
+      // refresh would repeat this for parsers that were left out on purpose.
+      if (!ctx.contractMatches) {
+        const missing = formatMissingParsers(
+          missingParsers(ctx.knownFiles.map(({ path }) => ({ parser: ctx.missingParser(path) }))),
+        )
+        if (missing) yield* d.log(missing, "warn")
+      }
       yield* d.updateInteractive(`Checking and chunking ${ctx.knownFiles.length} files...`)
       const reusable =
         ctx.contractMatches && Option.isSome(ctx.snapshot)
@@ -522,7 +559,7 @@ const make = Effect.gen(function* () {
         (file) =>
           prepareFile({
             file,
-            previous: previousFiles.get(file.path),
+            previous: ctx.outdatedFiles.has(file.path) ? undefined : previousFiles.get(file.path),
             previousEntries: previousEntries.get(file.path) ?? [],
             previousStart: previousStarts.get(file.path),
             extractor,
@@ -800,7 +837,7 @@ const make = Effect.gen(function* () {
           `Embed and save ${seconds(timings.embeddingAndWriteMs)} total · Dense batches ${seconds(denseBatchMs)} · Sparse batches ${seconds(sparseBatchMs)}`,
           "info",
         )
-        yield* displayDiagnostics(d, diagnostics)
+        yield* displayDiagnostics(d, diagnostics, ctx.contractMatches)
       }
       const activity = ctx.contractMatches
         ? `Refreshed ${processedFiles} file(s), reused ${reusedFiles}`
@@ -836,6 +873,7 @@ export const IndexProjectLive = Layer.effect(IndexProject, make)
 const displayDiagnostics = (
   d: typeof Display.Service,
   diagnostics: readonly IndexDiagnostic[],
+  nameMissingParsers: boolean,
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
     const { withoutParser, title, lines } = formatDiagnostics(diagnostics)
@@ -844,5 +882,7 @@ const displayDiagnostics = (
         `Used line-based chunking for ${withoutParser} files without an AST parser.`,
         "info",
       )
+    const missing = formatMissingParsers(missingParsers(diagnostics))
+    if (missing && nameMissingParsers) yield* d.log(missing, "warn")
     if (lines.length > 0) yield* d.note(lines.join("\n"), title)
   })

@@ -2,10 +2,11 @@ import { DateTime, Effect } from "effect"
 import { Command } from "effect/cli"
 
 import { GetStatus } from "../application/get-status.js"
+import { missingParsers } from "../domain/diagnostics.js"
 import { Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
 import { formatDevices, formatDeviceWarnings } from "../lib/formatting/devices.js"
-import { formatDiagnostics } from "../lib/formatting/diagnostics.js"
+import { formatDiagnostics, formatMissingParsers } from "../lib/formatting/diagnostics.js"
 
 /** CLI command: pix status [--json] */
 export const statusCommand = Command.make("status", {}, () =>
@@ -34,6 +35,8 @@ export const statusCommand = Command.make("status", {}, () =>
     if (result.validationErrors.length > 0) {
       yield* d.log(`Warnings: ${result.validationErrors[0].message}`, "warn")
     }
+    const missing = formatMissingParsers(missingParsers(result.diagnostics))
+    if (missing) yield* d.log(missing, "warn")
     const { title, lines } = formatDiagnostics(result.diagnostics)
     if (lines.length > 0) yield* d.note(lines.join("\n"), title)
   }).pipe(

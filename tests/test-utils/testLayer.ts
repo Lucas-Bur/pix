@@ -21,6 +21,7 @@ import {
   Embedder,
   IdentifierExtractor,
   IndexStore,
+  ParserStore,
   ProjectRegistry,
   ProjectSearch,
   QueryAliasStore,
@@ -37,6 +38,7 @@ import { ContentExtractorLive } from "../../src/services/content-extractor.js"
 import { embeddingCacheLayer } from "../../src/services/embedding-cache.js"
 import { IdentifierExtractorLive } from "../../src/services/identifier-extractor.js"
 import { LlamaRerankerLive } from "../../src/services/llama-reranker.js"
+import { ParserStoreLive } from "../../src/services/parser-store.js"
 import { QueryAliasStoreLive } from "../../src/services/query-alias-store.js"
 import { SqliteIndexStoreBase } from "../../src/services/sqlite-index-store.js"
 import { sqliteIndexDatabaseLayer } from "../../src/services/sqlite-index-store/client.js"
@@ -65,6 +67,7 @@ export interface TestLayerOptions {
     FileSystem | ConfigStore | SqlClient.SqlClient
   >
   readonly identifierExtractorLayer?: Layer.Layer<IdentifierExtractor, never, FileSystem>
+  readonly parserStoreLayer?: Layer.Layer<ParserStore>
   readonly clipboardLayer?: Layer.Layer<Clipboard>
   readonly queryAliasStoreLayer?: Layer.Layer<QueryAliasStore, never, FileSystem>
   readonly projectRegistryLayer?: Layer.Layer<ProjectRegistry>
@@ -129,6 +132,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     configStoreLayer,
     indexStoreLayer,
     identifierExtractorLayer,
+    parserStoreLayer,
     clipboardLayer,
     queryAliasStoreLayer,
     projectRegistryLayer,
@@ -171,6 +175,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
     queryLogLayer ?? Layer.succeed(QueryLog, { append: () => Effect.void }),
     ContentExtractorLive,
     identifierExtractorLayer ?? IdentifierExtractorLive,
+    parserStoreLayer ?? ParserStoreLive,
     configuredChunker,
   )
 

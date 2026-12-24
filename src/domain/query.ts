@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { MissingParserSchema } from "./diagnostics.js"
 import { ChunkValidationErrorSchema } from "./errors.js"
 import { NonNegativeIntSchema, PositiveIntSchema } from "./numeric.js"
 import { ExcludedRepositoriesSchema } from "./repositories.js"
@@ -210,6 +211,12 @@ const QueryWarningSchema = Schema.Union([
   }).annotate({
     description:
       "The response reached maxCharacters. The last result can lack context lines or the end of its text, and omittedResults further results are missing. Search without source text to get all locations.",
+  }),
+  Schema.TaggedStruct("ParsersMissing", {
+    parsers: Schema.Array(MissingParserSchema),
+  }).annotate({
+    description:
+      "Files of these languages were indexed along lines instead of functions and classes. To change that, run `pix parser add NAME` in a shell.",
   }),
 ])
 

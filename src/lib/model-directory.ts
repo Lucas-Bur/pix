@@ -34,6 +34,10 @@ export const embeddingCacheFile = (options: CacheLocationOptions = {}): string |
   return configured || userCachePath("embeddings-1.db", options)
 }
 
+/** Per-user directory of the parsers installed with `pix parser`. */
+export const parserDirectory = (options: CacheLocationOptions = {}): string =>
+  (options.env ?? process.env).PIX_PARSER_DIR || userCachePath("parsers", options)
+
 /** Per-user directory with one small file for each indexed project. */
 export const projectRegistryDirectory = (options: CacheLocationOptions = {}): string =>
   userCachePath("projects", options)

@@ -27,6 +27,7 @@ export default defineConfig({
     },
   },
   test: {
+    globalSetup: ["./tests/test-utils/install-parsers.ts"],
     server: { deps: { inline: ["@effect/vitest"] } },
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
     coverage: {

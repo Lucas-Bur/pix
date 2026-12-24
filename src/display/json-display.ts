@@ -46,6 +46,8 @@ export const JsonDisplayLive = Layer.effect(
           }),
         )
       },
+      multiSelect: (message) =>
+        Effect.fail(new InteractiveError({ message: `${message}. This needs a terminal.` })),
       json: makeJsonHandler(fs),
     } satisfies DisplayService
   }),

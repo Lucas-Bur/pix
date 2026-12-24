@@ -68,15 +68,7 @@
   "dependencies": {
     "@huggingface/tokenizers": "^0.2.0",
     "@sqliteai/sqlite-vector": "1.0.0",
-    "@tree-sitter-grammars/tree-sitter-kotlin": "^1.1.0",
-    "tree-sitter": "^0.25.1",
-    "tree-sitter-c": "^0.23.6",
-    "tree-sitter-cpp": "^0.23.4",
-    "tree-sitter-go": "^0.25.0",
-    "tree-sitter-java": "^0.23.5",
-    "tree-sitter-python": "^0.25.0",
-    "tree-sitter-rust": "^0.24.0",
-    "tree-sitter-typescript": "^0.23.2"
+    "tree-sitter": "^0.25.1"
   },
   "devDependencies": {
     "@clack/prompts": "^1.7.0",
@@ -86,11 +78,19 @@
     "@effect/tsgo": "0.79.0",
     "@effect/vitest": "4.2.1",
     "@lucas-bur/effect-memfs": "2.0.0",
+    "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0",
     "@types/node": "^26.2.0",
     "@vitest/coverage-v8": "^5.1.2",
     "effect": "4.2.1",
     "fallow": "^3.15.0",
     "ignore": "^7.0.6",
+    "tree-sitter-c": "0.23.6",
+    "tree-sitter-cpp": "0.23.4",
+    "tree-sitter-go": "0.25.0",
+    "tree-sitter-java": "0.23.5",
+    "tree-sitter-python": "0.25.0",
+    "tree-sitter-rust": "0.24.0",
+    "tree-sitter-typescript": "0.23.2",
     "typescript": "^7.0.2",
     "vite-plus": "^1.11.1",
     "vitest": "5.1.2"

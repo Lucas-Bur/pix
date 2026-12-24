@@ -7,6 +7,7 @@ process.env.PIX_RUN_RETRIEVAL_BENCHMARK ??= "1"
 export default defineConfig({
   resolve: { dedupe: ["vitest"] },
   test: {
+    globalSetup: ["./tests/test-utils/install-parsers.ts"],
     server: { deps: { inline: ["@effect/vitest"] } },
     include: ["benchmarks/tests/**/*.test.ts"],
     testTimeout: 3_600_000,

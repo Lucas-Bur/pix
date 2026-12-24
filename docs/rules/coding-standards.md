@@ -40,6 +40,8 @@
 - A singleton runtime and adapters that exchange its values must share one bundle boundary: bundle
   them together or externalize them together. Never leave an adapter external when its peer runtime
   is bundled.
+- Grammars are not dependencies of the package. Pin a new one in `src/domain/parsers.ts` and as an exact dev
+  dependency with the same version. Its package needs a native module for every system that pix supports.
 - Native dependencies with install scripts, including transitive ones, must be explicitly enabled
   in `pnpm-workspace.yaml#allowBuilds` and verified with a clean pnpm 11 install.
 - Fallow analyses source imports, not Vite+ bundle boundaries, so bundled dev dependencies can appear

@@ -239,6 +239,28 @@ export const ClackDisplayLive = Layer.effect(
           return result
         }),
 
+      multiSelect: (message, options, selected) =>
+        Effect.gen(function* () {
+          yield* appendLogEntry(fs, { type: "select", message })
+          if (process.stdin.isTTY !== true) {
+            return yield* new InteractiveError({ message: `${message}. This needs a terminal.` })
+          }
+          const result = yield* Effect.tryPromise({
+            try: () =>
+              clack.multiselect({
+                message: `${message} (space to select, enter to confirm)`,
+                options: options.map(({ value, label }) => ({ value, label })),
+                initialValues: [...selected],
+                required: false,
+              }),
+            catch: () => new InteractiveError({ message: `Selection cancelled: ${message}` }),
+          })
+          if (typeof result === "symbol") {
+            return yield* new InteractiveError({ message: `Selection cancelled: ${message}` })
+          }
+          return result
+        }),
+
       json: () => appendLogEntry(fs, { type: "json" }),
     } satisfies DisplayService
   }),

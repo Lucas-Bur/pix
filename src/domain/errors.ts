@@ -50,6 +50,12 @@ export class InteractiveError extends Data.TaggedError("InteractiveError")<{
   readonly message: string
 }> {}
 
+/** A parser could not be installed or removed. */
+export class ParserError extends Data.TaggedError("ParserError")<{
+  readonly message: string
+  readonly cause?: unknown
+}> {}
+
 // === Index store errors ===
 
 /** No active SQLite index snapshot exists. Run pix index first. */

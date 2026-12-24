@@ -5,17 +5,32 @@
 [![fallow health](https://raw.githubusercontent.com/Lucas-Bur/pix/badges/health.svg)](https://github.com/Lucas-Bur/pix/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@lucas-bur/pix)](https://www.npmjs.com/package/@lucas-bur/pix)
 
-Search code and documents by meaning, from the command line or from a coding agent over MCP. Everything runs on your machine. Pix uses the network only to download the models and llama.cpp once.
+Search code and documents by meaning, from the command line or from a coding agent over MCP. Everything runs on your machine. Pix uses the network only to download the models, llama.cpp, and parsers once.
 
 ## Quick start
 
 Requires Node.js 22.19 or later.
 
-```bash
-npm install --global @lucas-bur/pix
-cd your-project
-pix query "where do we refresh the login token"
-```
+1. Install pix:
+
+   ```bash
+   npm install --global @lucas-bur/pix
+   ```
+
+2. Install the parsers for your languages. The npm package contains none:
+
+   ```bash
+   pix parser
+   ```
+
+3. Search:
+
+   ```bash
+   cd your-project
+   pix query "where do we refresh the login token"
+   ```
+
+`pix parser` opens a menu with the languages that pix can split along functions and classes: TypeScript and JavaScript, Python, Rust, Java, Kotlin, Go, C, and C++. Each parser takes 1 to 4 MB. Agents and scripts use `pix parser add typescript python` instead. Without a parser, pix splits the files of a language along lines.
 
 The first query downloads what is missing and indexes the project, which can take minutes. Later queries index only what changed.
 
@@ -66,6 +81,7 @@ names, then read the returned line ranges. Use text search for known identifiers
 | `pix index`                   | Refresh the index without searching                          |
 | `pix status`                  | Show index statistics and the devices in use                 |
 | `pix config`                  | Choose the embedding model and the optional reranker         |
+| `pix parser`                  | Choose which language parsers are installed                  |
 | `pix alias add\|list\|remove` | Save query options under a name                              |
 | `pix project list\|name`      | List indexed projects, or name the current one               |
 | `pix bench`                   | Find the fastest batch sizes for this machine                |
@@ -79,7 +95,7 @@ The [guide](./docs/guide.md) explains searching several projects, aliases, which
 ## How it works
 
 Every query first refreshes the index. Pix splits new and changed files into chunks: code along functions
-and classes, Markdown at its headings, and other files along lines. It then stores one set of data per
+and classes if its parser is installed, Markdown at its headings, and other files along lines. It then stores one set of data per
 search method:
 
 ```mermaid

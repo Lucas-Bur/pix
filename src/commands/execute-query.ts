@@ -8,13 +8,20 @@ import {
 } from "../application/run-query.js"
 import { Clipboard, Display } from "../domain/ports.js"
 import type { QueryResponse, QueryWarning } from "../domain/query.js"
+import { formatMissingParsers } from "../lib/formatting/diagnostics.js"
 import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
 import { formatResult, toQueryOutput } from "../lib/formatting/search-output.js"
 
-const formatWarning = (warning: QueryWarning): string =>
-  warning._tag === "TopKClamped"
-    ? `topK clamped from ${warning.requested} to ${warning.applied}`
-    : `Output limited to ${warning.maxCharacters} characters, ${warning.omittedResults} further result(s) left out`
+const formatWarning = (warning: QueryWarning): string => {
+  switch (warning._tag) {
+    case "TopKClamped":
+      return `topK clamped from ${warning.requested} to ${warning.applied}`
+    case "TextTruncated":
+      return `Output limited to ${warning.maxCharacters} characters, ${warning.omittedResults} further result(s) left out`
+    case "ParsersMissing":
+      return formatMissingParsers(warning.parsers) ?? ""
+  }
+}
 
 const renderResults = (d: typeof Display.Service, response: QueryResponse): Effect.Effect<void> =>
   Effect.gen(function* () {
@@ -55,7 +62,12 @@ export const executeQuery = <ROut, E, RIn>(
       }),
     )
 
-    yield* Effect.forEach(response.warnings, (warning) => d.log(formatWarning(warning), "warn"))
+    yield* Effect.forEach(response.warnings, (warning) =>
+      // The index of the current project already named its parsers before it started.
+      warning._tag === "ParsersMissing" && !searchesProjects(plan)
+        ? Effect.void
+        : d.log(formatWarning(warning), "warn"),
+    )
 
     if (copy && response.results.length > 0) {
       const clipboard = yield* Clipboard

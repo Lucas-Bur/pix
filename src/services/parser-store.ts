@@ -1,0 +1,78 @@
+import { mkdir, readdir, rm } from "node:fs/promises"
+import { join } from "node:path"
+
+import { Effect, Layer } from "effect"
+
+import { ParserError } from "../domain/errors.js"
+import { ParserNameSchema, PARSERS, type ParserName } from "../domain/parsers.js"
+import { ParserStore } from "../domain/ports.js"
+import { parserDirectory } from "../lib/model-directory.js"
+import {
+  bindingFile,
+  installationDirectory,
+  isParserInstalled,
+  loadParser,
+} from "../lib/parsing/load-parser.js"
+import { ensurePinnedFile, extractArchive, installDirectory } from "../lib/pinned-file.js"
+
+/** Systems for which the grammar packages contain a native module. */
+const SYSTEMS = ["darwin", "linux", "win32"].flatMap((os) => [`${os}-arm64`, `${os}-x64`])
+
+/** Keep only the module for this system and the license, about a tenth of the package. */
+const download = async (name: ParserName, signal: AbortSignal) => {
+  const { packageName, version, hash } = PARSERS[name]
+  const system = `${process.platform}-${process.arch}`
+  if (!SYSTEMS.includes(system)) throw new Error(`There is no parser for ${system}`)
+  const file = `${packageName.split("/").at(-1)}-${version}.tgz`
+  await mkdir(parserDirectory(), { recursive: true })
+  await installDirectory(installationDirectory(name), async (directory) => {
+    const archive = join(directory, file)
+    const url = `https://registry.npmjs.org/${packageName}/-/${file}`
+    await ensurePinnedFile(archive, url, hash, signal)
+    const members = [bindingFile(name).replaceAll("\\", "/"), "LICENSE"]
+    await extractArchive(
+      archive,
+      directory,
+      ["--strip-components=1", ...members.map((member) => `package/${member}`)],
+      signal,
+    )
+    await rm(archive)
+  })
+}
+
+const install = async (name: ParserName, signal: AbortSignal) => {
+  if (isParserInstalled(name)) return false
+  await download(name, signal)
+  try {
+    loadParser(name)
+  } catch (cause) {
+    await rm(installationDirectory(name), { recursive: true, force: true })
+    throw new Error("The parser does not run on this system", { cause })
+  }
+  return true
+}
+
+/** Delete all versions of a parser, also those of other pix versions. */
+const remove = async (name: ParserName) => {
+  const wasInstalled = isParserInstalled(name)
+  const entries = await readdir(parserDirectory()).catch(() => [])
+  for (const entry of entries.filter((entry) => entry.startsWith(`${name}-`))) {
+    await rm(join(parserDirectory(), entry), { recursive: true, force: true })
+  }
+  return wasInstalled
+}
+
+const asParserError = (action: string, name: ParserName) => (cause: unknown) =>
+  new ParserError({ message: `Could not ${action} the parser ${name}`, cause })
+
+/** Parsers in the user's cache directory, downloaded from the npm registry. */
+export const ParserStoreLive = Layer.succeed(ParserStore, {
+  installed: Effect.sync(() => new Set(ParserNameSchema.literals.filter(isParserInstalled))),
+  install: (name) =>
+    Effect.tryPromise({
+      try: (signal) => install(name, signal),
+      catch: asParserError("install", name),
+    }),
+  remove: (name) =>
+    Effect.tryPromise({ try: () => remove(name), catch: asParserError("remove", name) }),
+})

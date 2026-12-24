@@ -25,6 +25,11 @@ export type DisplayEntry = Data.TaggedEnum<{
     readonly options: readonly string[]
     readonly defaultValue?: string
   }
+  readonly multiSelect: {
+    readonly message: string
+    readonly options: readonly string[]
+    readonly selected: readonly string[]
+  }
   readonly json: { readonly data: unknown }
 }>
 

@@ -66,7 +66,7 @@ C and C++ were measured with 120 queries about LevelDB and libuv, in points of t
 | question alone                                | -0.4 |   -5.3 to 4.7 |
 | keywords                                      | -0.7 |   -2.6 to 0.9 |
 
-The two grammars raise the installed size from 136 to 185 MB.
+The two grammars raised the installed size from 136 to 185 MB. Since [ADR-0035](0035-parsers-installed-on-request.md), users install only the parsers they need.
 
 - C# has no parser. With one, 60 queries about eShop changed by -0.3 points (-5.4 to 5.1), and the grammar needs 65 MB.
 - SQL has no parser. The maintained grammar has no compiled binaries. Its installation downloads a generator with `npx`

@@ -1,8 +1,12 @@
+import { execFile } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
-import { access, rename, rm } from "node:fs/promises"
+import { access, mkdir, rename, rm } from "node:fs/promises"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
+import { promisify } from "node:util"
+
+const run = promisify(execFile)
 
 /** Whether a file or directory exists. */
 export const pathExists = (path: string) =>
@@ -58,5 +62,34 @@ export const ensurePinnedFile = async (
     await rename(temporary, path)
   } finally {
     await rm(temporary, { force: true })
+  }
+}
+
+/** Unpack an archive with the system's tar. Windows ships one that also reads zip files. */
+export const extractArchive = async (
+  archive: string,
+  directory: string,
+  options: readonly string[],
+  signal: AbortSignal,
+) => {
+  const tar = process.platform === "win32" ? "tar.exe" : "tar"
+  await run(tar, ["-xf", archive, "-C", directory, ...options], { windowsHide: true, signal })
+}
+
+/** Fill a temporary directory and move it to its place, so that nobody sees an incomplete one. */
+export const installDirectory = async (
+  directory: string,
+  fill: (temporary: string) => Promise<void>,
+) => {
+  const temporary = `${directory}.${randomUUID()}.part`
+  await mkdir(temporary)
+  try {
+    await fill(temporary)
+    // Another pix process may have finished the same installation first.
+    await rename(temporary, directory).catch(async (error: unknown) => {
+      if (!(await pathExists(directory))) throw error
+    })
+  } finally {
+    await rm(temporary, { force: true, recursive: true })
   }
 }

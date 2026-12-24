@@ -99,11 +99,34 @@ Pix follows `.gitignore` and leaves out:
 - files without an extension, unless their first line starts with `#!`
 - file types that pix does not know, for example images. `pix status` lists them.
 
-Pix splits TypeScript, JavaScript, Python, Rust, Java, Kotlin, Go, C, and C++ along functions and classes, and Markdown at its headings. It splits all other text files along lines.
+Pix splits code along functions and classes if the [parser](#parsers) of its language is installed, and Markdown at its headings. It splits all other text files along lines.
 
-Pix also compares each query with the path and the first 1,500 characters of a file. In TypeScript, JavaScript, Python, and Rust, a file is found as well by the names under which other files of the project import it. This includes `~/` and `@/` for the `src` directory and the packages of a workspace.
+Pix also compares each query with the path and the first 1,500 characters of a file. In TypeScript, JavaScript, Python, and Rust with an installed parser, a file is found as well by the names under which other files of the project import it. This includes `~/` and `@/` for the `src` directory and the packages of a workspace.
 
 `pix index --ignore-path PATTERN` and `--skip-extension EXTENSION` leave out more for one run.
+
+## Parsers
+
+`pix parser` opens a menu. It installs the checked parsers and removes the others. Agents and scripts use the subcommands, which all accept `--json`:
+
+```bash
+pix parser list
+pix parser add typescript python
+pix parser remove python
+```
+
+| Name         | Languages                                                          |
+| ------------ | ------------------------------------------------------------------ |
+| `typescript` | TypeScript and JavaScript, with JSX                                |
+| `python`     | Python                                                             |
+| `rust`       | Rust                                                               |
+| `java`       | Java                                                               |
+| `kotlin`     | Kotlin                                                             |
+| `go`         | Go                                                                 |
+| `c`          | C files. Headers need `cpp`, because C and C++ share the extension |
+| `cpp`        | C++, and the headers of C and C++                                  |
+
+Parsers are installed once for all projects, from registry.npmjs.org. `pix index` and `pix status` name the parsers that indexed files are missing. With `--json`, `pix index` lists them as `missingParsers`, and the first query of an index has a `ParsersMissing` warning. After an installation, the next query splits the affected files again. After a removal, indexed files stay as they are until they change.
 
 ## Stored data
 
@@ -111,10 +134,11 @@ Pix also compares each query with the path and the first 1,500 characters of a f
 | --------------- | ------------------------------ | ------------------------------------ | --------------------- |
 | Settings, index | `.pix/`, ignored by Git        | the same                             |                       |
 | Models          | `~/.cache/pix/models`          | `%LOCALAPPDATA%\pix\models`          | `PIX_MODEL_DIR`       |
+| Parsers         | `~/.cache/pix/parsers`         | `%LOCALAPPDATA%\pix\parsers`         | `PIX_PARSER_DIR`      |
 | Embedding cache | `~/.cache/pix/embeddings-1.db` | `%LOCALAPPDATA%\pix\embeddings-1.db` | `PIX_EMBEDDING_CACHE` |
 | MCP query log   | `~/.cache/pix/queries`         | `%LOCALAPPDATA%\pix\queries`         | `PIX_QUERY_LOG`       |
 
-All projects share the models and the cache. The cache holds up to about 1 GiB of hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE=off` turns it off, and `pix cache clear` empties it.
+All projects share the models, the parsers, and the cache. The cache holds up to about 1 GiB of hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE=off` turns it off, and `pix cache clear` empties it.
 
 The first command that needs a model starts a [background process](./llama-cpp.md#background-model-server) that keeps it loaded for ten minutes after its last use.
 

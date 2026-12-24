@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer, Ref } from "effect"
 import { FileSystem } from "effect/FileSystem"
+import { vi } from "vitest"
 
 import { indexFixtures, indexSeed } from "../../tests/test-utils/command.js"
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
@@ -210,6 +211,31 @@ it.effect("runQuery fails when a pattern matches no repository", () =>
       testLayer({
         projectRegistryLayer: Layer.mock(ProjectRegistry, { resolve: () => Effect.succeed([]) }),
       }),
+    ),
+  ),
+)
+
+it.effect("runQuery names missing parsers only after the first index", () =>
+  Effect.gen(function* () {
+    const query = runQuery({ query: "anything" })
+    expect((yield* query).warnings).toEqual([
+      { _tag: "ParsersMissing", parsers: [{ parser: "typescript", files: 1 }] },
+    ])
+    expect((yield* query).warnings).toEqual([])
+  }).pipe(
+    Effect.provide(
+      testLayer({
+        contents: { ".pix/config.json": makeConfigJson(), "src/a.ts": "export const a = 1" },
+        scannerLayer: ScannerLive,
+      }),
+    ),
+    Effect.provide(
+      Layer.effectDiscard(
+        Effect.acquireRelease(
+          Effect.sync(() => vi.stubEnv("PIX_PARSER_DIR", "/nonexistent")),
+          () => Effect.sync(() => vi.unstubAllEnvs()),
+        ),
+      ),
     ),
   ),
 )
