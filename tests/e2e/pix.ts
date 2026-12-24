@@ -31,6 +31,7 @@ const isolatedEnvironment = (cache: string) => ({
   PIX_EMBEDDING_CACHE: join(cache, "embeddings.db"),
   PIX_MODEL_DIR: resolve(modelDirectory()),
   PIX_PARSER_DIR: join(cache, "parsers"),
+  PIX_QUERY_LOG: join(cache, "queries"),
   PIX_KEEP_ALIVE: "0",
 })
 

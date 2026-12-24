@@ -136,7 +136,7 @@ Parsers are installed once for all projects, from registry.npmjs.org. `pix index
 | Models          | `~/.cache/pix/models`          | `%LOCALAPPDATA%\pix\models`          | `PIX_MODEL_DIR`       |
 | Parsers         | `~/.cache/pix/parsers`         | `%LOCALAPPDATA%\pix\parsers`         | `PIX_PARSER_DIR`      |
 | Embedding cache | `~/.cache/pix/embeddings-1.db` | `%LOCALAPPDATA%\pix\embeddings-1.db` | `PIX_EMBEDDING_CACHE` |
-| MCP query log   | `~/.cache/pix/queries`         | `%LOCALAPPDATA%\pix\queries`         | `PIX_QUERY_LOG`       |
+| Query log       | `~/.cache/pix/queries`         | `%LOCALAPPDATA%\pix\queries`         | `PIX_QUERY_LOG`       |
 
 All projects share the models, the parsers, and the cache. The cache holds up to about 1 GiB of hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE=off` turns it off, and `pix cache clear` empties it.
 
@@ -169,12 +169,12 @@ OpenCode uses another layout in `~/.config/opencode/config.json`:
 - A query returns at most 20,000 characters of source text and names the number of results it left out. To change the limit, save `--max-characters` in an alias. In the alias `default` it also limits `pix query`, and saving that alias again needs all its other options too, because it replaces them.
 - If the first query runs into a timeout, repeat it or run `pix index` once. Finished work is kept.
 - If `.pix/config.json` is invalid, the query returns the reason. Fix the file and repeat the query.
-- The server logs every query, see [Query log](#query-log).
+- The server logs every query like `pix query`, see [Query log](#query-log).
 - Restart the server after changing the Dense model. Reranker settings apply to the next query.
 
 ### Query log
 
-`pix mcp` writes each query to a file per day in `~/.cache/pix/queries`, one JSON object per line. It has the arguments of the agent, the duration, and the files found with their lines and the score of each ranking, or the error. The log contains no source text, stays on this machine, and is deleted after 30 days. `PIX_QUERY_LOG=off` turns it off, and a path moves it.
+`pix query` and `pix mcp` write each query to a file per day in `~/.cache/pix/queries`, one JSON object per line. `client` is `cli` or `mcp`. The object also has the arguments, the duration, and the files found with their lines and the score of each ranking, or the error. The log contains no source text, stays on this machine, and is deleted after 30 days. `PIX_QUERY_LOG=off` turns it off, and a path moves it.
 
 This lists the questions of all days with the first file found:
 

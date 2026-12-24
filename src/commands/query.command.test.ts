@@ -16,7 +16,7 @@ import {
 import { makeLargeIndexSeed, TEST_CONFIG_JSON } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer, type TestIndexSeed } from "../../tests/test-utils/testLayer.js"
-import { ProjectRegistry, ProjectSearch } from "../domain/ports.js"
+import { ProjectRegistry, ProjectSearch, QueryLog } from "../domain/ports.js"
 import { ScannerLive } from "../services/scanner.js"
 import { makeQueryCommand } from "./query.js"
 
@@ -368,4 +368,34 @@ it.effect("pix query names missing parsers once while it creates the index", () 
       }),
     ),
   )
+})
+
+it.effect("pix query logs what was asked and found, without source text", () => {
+  const entries: object[] = []
+  const layer = testLayer({
+    contents: indexFixtures,
+    indexSeed,
+    queryLogLayer: Layer.succeed(QueryLog, {
+      append: (entry) => Effect.sync(() => void entries.push(entry)),
+    }),
+  })
+  return Effect.gen(function* () {
+    yield* run(["query", "--top", "1", "test"])
+    yield* Effect.exit(run(["query", "--alias", "unknown", "test"]))
+
+    expect(entries).toEqual([
+      expect.objectContaining({
+        client: "cli",
+        project: process.cwd(),
+        request: { query: "test", top: 1 },
+        durationMs: expect.any(Number),
+        results: [expect.objectContaining({ rank: 1, channels: expect.any(Object) })],
+      }),
+      expect.objectContaining({
+        request: { query: "test", alias: "unknown" },
+        error: expect.stringContaining('Alias "unknown" not found'),
+      }),
+    ])
+    expect(entries[0]).not.toHaveProperty("results.0.text")
+  }).pipe(Effect.provide(layer))
 })
