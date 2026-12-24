@@ -46,6 +46,8 @@ export const statusCommand = Command.make("status", {}, () =>
     }),
   ),
 ).pipe(
-  Command.withDescription("Show index size, active model, refresh time, and diagnostics"),
+  Command.withDescription(
+    "Show index size, active model, refresh time, and diagnostics. To find out why pix does not work, run pix doctor",
+  ),
   Command.withShortDescription("Show index, model, and diagnostic status"),
 )

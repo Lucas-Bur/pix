@@ -201,6 +201,15 @@ They also list the saved aliases as of the server start. `query` takes an `alias
 20,000 characters per response unless an alias sets `maxCharacters`. A `TextTruncated` warning reports the cut. Calls with a progress token get the current activity every
 two seconds (`src/mcp/progress.ts`).
 
+### Setup Check
+
+`pix doctor` (`src/application/check-setup.ts`) returns one `SetupCheck` per part of the setup, with a stable `id`, a
+`state`, and the `next` step. The port `SetupInspector` looks at the machine and never changes anything. It uses the
+functions that a real run uses, such as `locateLlamaServer`, `managedModelFiles`, and `isParserUsable`, so both agree.
+It loads native modules in a process of their own first, because a damaged one crashes the process. `DoctorLayer`
+contains no adapter that opens the index or loads a native module, so it builds on a damaged installation. A check that
+crashes becomes a warning and never hides the others.
+
 ### Query Alias
 
 Named set of query options, with or without a fixed search text, stored in `.pix/aliases.json` as a flat map keyed by alias name. Each value stores the optional search text `query` plus query options (`roots`, `top`, `ignorePath`, `onlyPath`, `contextLines`, `maxCharacters`, `groupByFile`, and `noContent`). Output modes such as JSON and Clipboard Copy are runtime choices, not part of the alias. `pix query [query] --alias <name>` and the MCP parameter `alias` use it. The options of the alias `default` (`DEFAULT_ALIAS`) apply to every query of the project. `planQuery` fills a request in this order: request, alias, default alias, built-in defaults. Saved roots are relative to the project, those of other repositories absolute, because a linked worktree without own aliases uses those of its main checkout. Roots of a request are relative to `StartDirectory`. The process that `ProjectSearch` starts for each root ignores aliases.
@@ -424,6 +433,7 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 - `pix project list|name` — List indexed projects, or name the current one for `--project` and `--root`. `pix project query` is internal, see Search Across Projects
 - `pix parser [list|add|remove]` — Choose the installed parsers in a menu, or by name for agents and scripts
 - `pix status` — Show index statistics and diagnostics. Like `pix reset`, it leaves a directory without an index unchanged
+- `pix doctor` — Check everything pix needs and name the next step. Exit code 1 for a problem that keeps pix from searching
 - `pix reset` — Delete the active SQLite index snapshot, in the main checkout also the base for new worktrees. The shared embedding cache stays
 - `pix cache clear` — Delete the embeddings shared by all projects.
 - `pix bench` — Measure repeated `--batch-size` and `--sparse-batch-size` candidates. `--apply` saves the fastest ones.

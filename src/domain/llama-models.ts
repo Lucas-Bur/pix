@@ -1,5 +1,8 @@
 import type { Config } from "./config.js"
 
+/** Model of the reranker server that pix owns. */
+export const RERANKER_MODEL = "bge-reranker-v2-m3"
+
 /** Configuration used when opting into the optional reranker. */
 export const DEFAULT_RERANKER = {
   url: "http://127.0.0.1:8091",

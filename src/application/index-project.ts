@@ -6,6 +6,7 @@ import type { Config } from "../domain/config.js"
 import type { IndexDevices } from "../domain/device.js"
 import {
   countNeededParsers,
+  UNKNOWN_FILE_TYPE,
   type IndexDiagnostic,
   type MissingParser,
 } from "../domain/diagnostics.js"
@@ -15,7 +16,7 @@ import type { Identifier } from "../domain/identifier.js"
 import { fitsContract } from "../domain/index-data.js"
 import type { FileManifestEntry, IndexContract, StoredChunk } from "../domain/index-data.js"
 import type { IndexResponse } from "../domain/index.js"
-import { parserOf, type ParserName } from "../domain/parsers.js"
+import type { ParserName } from "../domain/parsers.js"
 import { Display } from "../domain/ports.js"
 import {
   ConfigStore,
@@ -40,7 +41,6 @@ import type { ExcludedRepositories } from "../domain/repositories.js"
 import { sparseContractsEqual } from "../domain/sparse.js"
 import type { SparseVector } from "../domain/sparse.js"
 import { chunkCacheKey, decodeChunks, encodeChunks } from "../lib/chunk-cache.js"
-import { getExtension } from "../lib/config/extension.js"
 import { mergeConfig } from "../lib/config/validation.js"
 import { contentHash } from "../lib/content-hash.js"
 import { checkDenseSettings } from "../lib/dense-settings.js"
@@ -56,6 +56,7 @@ import { embedWithinLimit, fileStartText } from "../lib/file-start.js"
 import { formatDeviceWarnings } from "../lib/formatting/devices.js"
 import { formatDiagnostics, formatMissingParsers } from "../lib/formatting/diagnostics.js"
 import { formatBytes } from "../lib/formatting/search-output.js"
+import { classifyFiles, parserForFile } from "../lib/indexable-files.js"
 import { pathMatcher } from "../lib/path-filter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
@@ -87,34 +88,6 @@ interface IndexResult {
   readonly newlyMissingParsers: readonly MissingParser[]
   readonly devices: IndexDevices
   readonly excludedRepositories: readonly ExcludedRepositories[]
-}
-
-interface FileClassification {
-  readonly knownFiles: ScannedFile[]
-  readonly unknownFiles: string[]
-  readonly largeFiles: ScannedFile[]
-}
-
-const classifyFiles = (
-  files: readonly ScannedFile[],
-  extensionRegistry: Record<string, unknown>,
-  skipExtensions: ReadonlySet<string>,
-  maxFileBytes: number,
-): FileClassification => {
-  const knownFiles: ScannedFile[] = []
-  const unknownFiles: string[] = []
-  const largeFiles: ScannedFile[] = []
-
-  for (const file of files) {
-    const ext = getExtension(file.path)
-    // The registry also has entries for skipped extensions, so it cannot tell them from known ones.
-    if (skipExtensions.has(ext)) continue
-    if (!extensionRegistry[ext] && !file.isScript) unknownFiles.push(file.path)
-    else if (file.size > maxFileBytes) largeFiles.push(file)
-    else knownFiles.push(file)
-  }
-
-  return { knownFiles, unknownFiles, largeFiles }
 }
 
 /** Text to embed, with its hash. */
@@ -397,10 +370,7 @@ const make = Effect.gen(function* () {
         config.maxFileBytes,
       )
 
-      const parserFor = (file: string) => {
-        const grammar = extensionRegistry[getExtension(file)]?.grammar
-        return grammar ? parserOf(grammar) : undefined
-      }
+      const parserFor = (file: string) => parserForFile(file, extensionRegistry)
       const usable = yield* parserStore.usable(
         new Set(knownFiles.flatMap(({ path }) => parserFor(path) ?? [])),
       )
@@ -475,7 +445,7 @@ const make = Effect.gen(function* () {
         ...unknownFiles.map((file) => ({
           kind: "skipped-file" as const,
           file,
-          message: "unknown extension",
+          message: UNKNOWN_FILE_TYPE,
         })),
       ])
 

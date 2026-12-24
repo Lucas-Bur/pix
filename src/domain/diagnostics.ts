@@ -16,6 +16,9 @@ export const IndexDiagnosticSchema = Schema.Struct({
   limit: Schema.optional(Schema.Finite),
 })
 
+/** Message of the diagnostic for a file whose type pix does not index. */
+export const UNKNOWN_FILE_TYPE = "unknown extension"
+
 /** Diagnostic emitted while indexing without aborting the complete refresh. */
 export type IndexDiagnostic = typeof IndexDiagnosticSchema.Type
 

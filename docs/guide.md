@@ -124,6 +124,86 @@ pix parser remove python
 
 Parsers are installed once for all projects, from registry.npmjs.org. `pix index` and `pix status` name the parsers that indexed files are missing. With `--json`, `pix index` lists them as `missingParsers`, and a query has a `ParsersMissing` warning when a language first needs a parser. After an installation, the next query splits the affected files again. If pix crashes while it loads a damaged parser, for example after an incomplete copy, run `pix parser remove NAME` and then `add`. After a removal, indexed files stay as they are until they change.
 
+## Check the setup
+
+`pix doctor` checks everything that pix needs in the current project. Run it after the installation, when a query fails, or when results are worse than expected:
+
+```text
+$ pix doctor
+◆  ok · Installation: Node.js 26.15.1, and the native modules load
+◆  ok · Settings: .pix/config.json is valid
+◆  ok · Project directory: Pix can write its index to .pix
+■  problem · Index: .pix/index.db cannot be read: file is not a database
+│  Next: Delete .pix/index.db, then run pix index
+▲  warning · Parsers: Pix splits these files along lines, because their parser is not installed or does not load: 2 typescript
+│  Next: pix parser add typescript
+...
+■  Problems: 1, warnings: 1
+```
+
+Each check has one of three states:
+
+- `ok`: nothing to do. This includes models and a llama.cpp build that are missing and that the next query downloads.
+- `warning`: pix works, but not as well as it could, for example without a parser. `Next` says what to do.
+- `problem`: a query fails, crashes, or cannot start. `Next` says what to do.
+
+The exit code is 1 if there is a problem, and 0 otherwise, also with warnings.
+
+`pix doctor` only looks. It downloads nothing, starts no model, and creates no index, settings, or log. It also works in a directory without an index, and with invalid settings. Then it checks everything that does not depend on them.
+
+`pix status` answers another question: what is in the index of this project. It shows the number of chunks and files, the size, the devices, and every file that was left out. It does not look at anything outside the index except the parsers.
+
+| `id`                | Checks                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `runtime`           | The Node.js version, and whether the native modules of pix load on this system                                                  |
+| `settings`          | `.pix/config.json`, in a linked worktree also that of the main checkout                                                         |
+| `aliases`           | `.pix/aliases.json` and the saved roots. Only with saved aliases or an invalid file                                             |
+| `project-directory` | Whether pix can write the index                                                                                                 |
+| `index`             | Whether the index is intact and fits the settings and this pix version, and when it was last refreshed                          |
+| `skipped-files`     | Files left out because of their size, a secret, or missing read access. Only if there are any                                   |
+| `parsers`           | The parsers that files of this project need                                                                                     |
+| `llama-server`      | The llama.cpp that pix uses, by running `llama-server --version`                                                                |
+| `dense-model`       | The SHA-256 of the model file, or whether [your own server](./llama-cpp.md#project-settings-and-model-presets) offers the model |
+| `sparse-model`      | The SHA-256 of the model files                                                                                                  |
+| `reranker`          | The same for the reranker. With your own server, whether it answers. Only if the reranker is on                                 |
+| `model-server`      | Whether the [background process](./llama-cpp.md#background-model-server) runs                                                   |
+| `model-directory`   | Whether pix can write there                                                                                                     |
+| `embedding-cache`   | Whether the file is intact                                                                                                      |
+| `user-directories`  | Whether pix can write the directories for parsers, the cache, the project list, and the query log                               |
+| `local-connections` | Whether pix reaches a server on 127.0.0.1, which a [proxy](./llama-cpp.md#proxies-and-certificates) can prevent                 |
+
+In the home directory or the root of a drive, the four checks from `project-directory` to `parsers` are left out, because pix does not index them.
+
+With `--json`, `pix doctor` prints one object. `ok` is false if there is a problem, and `next` is missing for the state `ok`. The values of `id` and `state` stay the same between versions, the texts can change:
+
+```json
+{
+  "ok": true,
+  "version": "1.6.0",
+  "root": "/home/me/project",
+  "checks": [
+    {
+      "id": "parsers",
+      "state": "warning",
+      "message": "Pix splits these files along lines, because their parser is not installed or does not load: 2 typescript",
+      "next": "pix parser add typescript"
+    }
+  ]
+}
+```
+
+This lists only what needs attention:
+
+```bash
+pix doctor --json | jq '.checks[] | select(.state != "ok")'
+```
+
+Limits:
+
+- It does not test the network, so a blocked download shows up only with the next query.
+- It does not run your models. A server of your own can still have the wrong pooling mode or dimensions.
+- On Windows, it cannot see that access rules of a directory forbid writing.
+
 ## Stored data
 
 | Data            | Linux and macOS                | Windows                              | Setting               |

@@ -46,6 +46,14 @@ import type {
   SavedQueryOptions,
 } from "./query.js"
 import type { ExcludedRepositories } from "./repositories.js"
+import type {
+  IndexInspection,
+  LlamaServerInspection,
+  ModelInspection,
+  ParserState,
+  RuntimeInspection,
+  UserDirectoryInspection,
+} from "./setup.js"
 import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "./sparse.js"
 
 // === Index options ===
@@ -734,3 +742,39 @@ export class QueryLog extends Context.Service<
     readonly append: (entry: object) => Effect.Effect<void>
   }
 >()("QueryLog") {}
+
+// === Setup Inspector Port ===
+
+/**
+ * Port for looking at everything pix needs to run. No operation downloads, starts a model, or
+ * creates or changes a file.
+ */
+export class SetupInspector extends Context.Service<
+  SetupInspector,
+  {
+    readonly runtime: Effect.Effect<RuntimeInspection>
+    /** Load each parser like a refresh does. */
+    readonly parsers: (
+      names: Iterable<ParserName>,
+    ) => Effect.Effect<ReadonlyMap<ParserName, ParserState>>
+    /** Nothing means that pix downloads one. Fails on systems without a download. */
+    readonly llamaServer: Effect.Effect<Option.Option<LlamaServerInspection>, StoreError>
+    /** Nothing means that pix cannot run this model itself. */
+    readonly model: (name: string) => Effect.Effect<Option.Option<ModelInspection>>
+    /** Check that a server of the user offers a model. */
+    readonly servedModel: (url: string, model: string) => Effect.Effect<void, ModelLoadError>
+    /** Check that a server of the user answers. */
+    readonly server: (url: string) => Effect.Effect<void, ModelLoadError>
+    /** Check that pix reaches a server on this machine. */
+    readonly localConnections: Effect.Effect<void, StoreError>
+    /** Nothing means that the project has no index. Fails when it cannot be read. */
+    readonly index: Effect.Effect<Option.Option<IndexInspection>, StoreError>
+    /** Why pix cannot write the index of the current project. */
+    readonly projectDirectory: Effect.Effect<Option.Option<string>>
+    /** Path of the embedding cache, or nothing when it is off. Fails when the file is damaged. */
+    readonly embeddingCache: Effect.Effect<Option.Option<string>, StoreError>
+    readonly modelDirectory: Effect.Effect<UserDirectoryInspection>
+    /** Directories for parsers, the embedding cache, the project list, and the query log. */
+    readonly otherDirectories: Effect.Effect<readonly UserDirectoryInspection[]>
+  }
+>()("SetupInspector") {}

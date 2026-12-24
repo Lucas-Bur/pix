@@ -12,14 +12,12 @@ import { isSqlError } from "effect/sql/SqlError"
 import { StoreError } from "../../domain/errors.js"
 import { rootMessage } from "../../lib/errors/error-format.js"
 import { isTooBroad } from "../../lib/project-directory.js"
-import { IndexMigratorLive } from "./migrations.js"
-
-const INDEX_PATH = ".pix/index.db"
+import { INDEX_PATH, IndexMigratorLive } from "./migrations.js"
 
 const PlatformPackageSchema = Schema.Struct({ path: Schema.String })
 
 /** Resolve sqlite-vector from its own package context for pnpm's isolated linker. */
-const getVectorExtensionPath = (): string => {
+export const getVectorExtensionPath = (): string => {
   const projectRequire = createRequire(import.meta.url)
   const vectorRequire = createRequire(projectRequire.resolve("@sqliteai/sqlite-vector"))
   const platformPackage = vectorRequire(getPlatformPackageName())

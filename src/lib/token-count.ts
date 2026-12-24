@@ -64,14 +64,21 @@ const limitTokenCounter =
       return yield* count(text)
     })
 
+/** Token limit of a chunk: the configured one, but never more than both models accept. */
+export const chunkTokenLimit = (
+  configured: number | undefined,
+  denseLimit: number,
+  sparseLimit: number,
+): number => Math.min(configured ?? Number.POSITIVE_INFINITY, denseLimit, sparseLimit)
+
 /** Resolve the shared chunk cap and tokenizer counter used by Dense and Sparse chunk preparation. */
 export const createTokenAwareChunking = (
   configuredChunkTokens: number | undefined,
   dense: TokenAwareEmbedder,
   sparse: TokenAwareEmbedder,
 ) => {
-  const maxTokens = Math.min(
-    configuredChunkTokens ?? Number.POSITIVE_INFINITY,
+  const maxTokens = chunkTokenLimit(
+    configuredChunkTokens,
     dense.limits.maxInputTokens,
     sparse.limits.maxInputTokens,
   )
