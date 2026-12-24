@@ -34,6 +34,8 @@ If your tests have other names, add patterns for this project. This also switche
 pix config --test-path "*.servertest.ts" --test-path fixtures/
 ```
 
+`--lower-tests off` keeps these patterns for the next time. `pix config show` lists them.
+
 The settings are in `testFiles` in `.pix/config.json`. Test files get the weight 0.9, which is multiplied with their score. For other paths and weights, use `pathWeights` in the same file. Every file stays in the results:
 
 ```json

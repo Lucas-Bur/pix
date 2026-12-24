@@ -160,8 +160,9 @@ See ADR-0033.
 (`src/lib/retrieval/path-weights.ts`) multiplies the fused scores and sorts again, after path filters and before the
 reranker shortlist, file grouping, and top-K. The last matching entry decides. Each result of a project carries its
 `pathWeight`, because `mergeProjects` replaces the fused score and has to apply the weight to the new one. The reranker
-score is not weighted. `testFiles` (`pix config --lower-tests`, `--test-path`) lowers `TEST_PATHS` and the patterns of the project, and `activePathWeights` puts this entry in front of the others. Both are off by default, because lower test files also cost
-answers in tests (`benchmarks/BASELINE.md`). Nothing in the index depends on the weights.
+score is not weighted. `testFiles` (`pix config --lower-tests`, `--test-path`) lowers `TEST_PATHS` and the patterns of
+the project, and `activePathWeights` puts this entry in front of the others. Both are off by default, because lower test
+files also cost answers in tests (`benchmarks/BASELINE.md`). Nothing in the index depends on the weights.
 
 ### Query API
 

@@ -54,6 +54,8 @@ test.each([
   "src/test_parser.c",
   "src/parser_unittest.cc",
   "src/parser/test.rs",
+  "shop/tests.py",
+  "src/ParserSpec.scala",
   "pkg/testdata/input.json",
   "cypress/support/commands.ts",
   "web/login.cy.ts",
@@ -80,6 +82,8 @@ test.each([
   "src/spec/parser.ts",
   "src/test_utils.ts",
   "src/contest.rs",
+  "src/contests.py",
+  "src/OpenApiSpec.ts",
 ])("the patterns for test files leave %s alone", (file) => {
   expect(weightOf(file)).toBe(1)
 })

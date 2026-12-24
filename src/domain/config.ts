@@ -130,8 +130,11 @@ const TEST_PATHS: readonly string[] = [
   "conftest.py",
   "test.rs",
   "tests.rs",
+  "tests.py",
   "*Test.*",
   "*Tests.*",
+  "*Spec.groovy",
+  "*Spec.scala",
   "*[a-z0-9]IT.*",
 ]
 

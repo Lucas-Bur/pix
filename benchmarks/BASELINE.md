@@ -5,8 +5,8 @@ Current runs use the production SparseEmbedder and IndexStore.
 
 ## Path weights for test files (#205)
 
-Measured on 2026-12-23 with `f2llm-v2-80m` and the first 15 patterns of `TEST_PATHS` at that time, for a ranking without signals for whole files. The variant
-`production` was ranked again with each factor, without a reranker. The answer is in production code for 75 queries:
+Measured on 2026-12-23 with `f2llm-v2-80m` and the 15 patterns that the guide recommended at that time, for a ranking
+without signals for whole files. The variant `production` was ranked again with each factor, without a reranker. The answer is in production code for 75 queries:
 the 15 `production-code` questions and the 60 queries of the T3 Code corpus, the only one of the six router
 corpora with test files among its chunks. It is in a test file for the 17 `test-code` questions.
 
