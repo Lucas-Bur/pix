@@ -9,6 +9,7 @@ import { parserOf, PARSERS, type Grammar } from "../domain/parsers.js"
 import { ConfigStore, Chunker, type ChunkingOptions } from "../domain/ports.js"
 import { chunkId } from "../lib/chunk-id.js"
 import { getExtension } from "../lib/config/extension.js"
+import { readComponent, type Component } from "../lib/parsing/component.js"
 import { loadParser } from "../lib/parsing/load-parser.js"
 import { markdownSectionStarts } from "../lib/parsing/markdown.js"
 import { LEADING_NODE, parseTreeSitterSource } from "../lib/parsing/tree-sitter.js"
@@ -419,17 +420,55 @@ const buildTokenLineChunks = (
     return rangeChunks(file, content, overlapped, lineStarts)
   })
 
+/**
+ * Split a component that does not fit into one chunk. A part of it that has to be split starts a
+ * chunk of its own.
+ */
+const splitComponent = (
+  file: string,
+  source: string,
+  root: Parser.SyntaxNode,
+  { sections }: Component,
+  options: ChunkingOptions,
+  lineStarts: readonly number[],
+): Effect.Effect<readonly Range[], ChunkingError> =>
+  Effect.gen(function* () {
+    const whole = { start: 0, end: source.length }
+    if ((yield* countRange(source, whole, options)) <= options.maxTokens) return [whole]
+    const split = yield* Effect.forEach(sections, ({ start, end, isScript }) =>
+      Effect.gen(function* () {
+        const range = { start, end }
+        if ((yield* countRange(source, range, options)) <= options.maxTokens) return [range]
+        const statements = isScript
+          ? root.namedChildren.filter(({ startIndex }) => start <= startIndex && startIndex < end)
+          : []
+        const parts = partsOf({ node: root, range }, statements, lineStarts)
+        const ranges =
+          parts.length > 0
+            ? (yield* Effect.forEach(parts, (part) =>
+                splitNode(file, source, part, options, lineStarts),
+              )).flat()
+            : yield* packLines(file, source, linesOf(source, range), options, lineStarts)
+        return ranges.map((child, index) => (index === 0 ? { ...child, startsChunk: true } : child))
+      }),
+    )
+    return split.flat()
+  })
+
 const buildAstChunks = (
   grammar: Grammar,
   file: string,
   content: string,
   options: ChunkingOptions,
+  component?: Component,
 ): Effect.Effect<readonly Chunk[], ChunkingError> =>
   Effect.gen(function* () {
     const tree = yield* Effect.try({
       try: () => {
         const parser = loadParser(grammar)
-        return parser === null ? "not-installed" : parseTreeSitterSource(parser, content)
+        return parser === null
+          ? "not-installed"
+          : parseTreeSitterSource(parser, component?.script ?? content)
       },
       catch: (cause) => new AstChunkingError({ file, cause }),
     }).pipe(
@@ -470,7 +509,9 @@ const buildAstChunks = (
 
     const lineStarts = lineStartOffsets(content)
     const root = { node: tree.rootNode, range: { start: 0, end: content.length } }
-    const parts = yield* splitNode(file, content, root, options, lineStarts)
+    const parts = yield* component
+      ? splitComponent(file, content, tree.rootNode, component, options, lineStarts)
+      : splitNode(file, content, root, options, lineStarts)
     const ranges = yield* packRanges(content, parts, options)
     return rangeChunks(file, content, ranges, lineStarts)
   })
@@ -536,10 +577,11 @@ export const chunkTextWithRegistry = (
 
   const extension = getExtension(file)
   if (MARKDOWN_EXTENSIONS.has(extension)) return buildMarkdownChunks(file, text, options)
-  const grammar = registry[extension]?.grammar ?? null
-  if (grammar === null) return buildParserlessChunks(file, text, options)
+  const entry = registry[extension]
+  if (!entry?.grammar) return buildParserlessChunks(file, text, options)
 
-  return buildAstChunks(grammar, file, text, options)
+  const component = entry.isComponent ? readComponent(text) : undefined
+  return buildAstChunks(entry.grammar, file, text, options, component)
 }
 
 export const ChunkerBase = Layer.effect(Chunker, make)

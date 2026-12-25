@@ -44,7 +44,7 @@ export type FileObservation = Omit<FileManifestEntry, "module">
  * - 6: Files have a vector of their own.
  * - 7: C and C++ files are parsed.
  */
-export const INDEX_CONTENT_VERSION = 7
+export const INDEX_CONTENT_VERSION = 8
 
 /** Runtime schema for index metadata persisted in `.pix/index.db`. */
 const IndexMetaSchema = Schema.Struct({

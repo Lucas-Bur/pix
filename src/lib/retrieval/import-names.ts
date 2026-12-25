@@ -24,6 +24,8 @@ type Target = readonly [file: string, names: readonly string[]]
 /** Source directory that contains a file: `apps/web/src/` for `apps/web/src/a/b.ts`. */
 const sourceRoot = (file: string): string => /^(?:.*?\/)??src\//u.exec(file)?.[0] ?? "src/"
 
+/** Imports of components always name the extension. */
+const COMPONENT_EXTENSION = /\.(?:vue|svelte)$/u
 const SCRIPT_EXTENSION = /\.[cm]?[jt]sx?$/u
 const SCRIPT_ENDINGS =
   " .ts .tsx .mts .cts .js .jsx .mjs .cjs /index.ts /index.tsx /index.js".split(" ")
@@ -53,7 +55,9 @@ const scriptTargets = (
   const target = scriptPaths(file, from, project)
     // TypeScript sources import `./x.ts` as `./x.js`.
     .flatMap((path) => [path, path.replace(SCRIPT_EXTENSION, "")])
-    .flatMap((path) => SCRIPT_ENDINGS.map((ending) => `${path}${ending}`))
+    .flatMap((path) =>
+      COMPONENT_EXTENSION.test(path) ? [path] : SCRIPT_ENDINGS.map((ending) => `${path}${ending}`),
+    )
     .find((path) => project.files.has(path))
   return target === undefined ? [] : [[target, names]]
 }

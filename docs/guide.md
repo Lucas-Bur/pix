@@ -97,7 +97,9 @@ Pix follows `.gitignore` and leaves out:
 
 Pix splits code along functions and classes if the [parser](#parsers) of its language is installed, and Markdown at its headings. It splits all other text files along lines.
 
-Pix also compares each query with the path and the first 1,500 characters of a file. In TypeScript, JavaScript, Python, and Rust with an installed parser, a file is found as well by the names under which other files of the project import it. This includes `~/` and `@/` for the `src` directory and the packages of a workspace.
+In Vue and Svelte components, pix reads the `<script>` elements like TypeScript files: it finds their functions and imports and splits them along functions. A component that fits into one chunk stays whole. In a longer one, each script, the `<template>`, and the `<style>` start a new chunk if they have to be split, and templates and styles are split along lines. Scripts in other languages, for example `lang="coffee"` or `type="application/json"`, count as text.
+
+Pix also compares each query with the path and the first 1,500 characters of a file. In TypeScript, JavaScript, Vue, Svelte, Python, and Rust with an installed parser, a file is found as well by the names under which other files of the project import it. This includes `~/` and `@/` for the `src` directory and the packages of a workspace.
 
 `pix index --ignore-path PATTERN` and `--skip-extension EXTENSION` leave out more for one run.
 
@@ -111,16 +113,16 @@ pix parser add typescript python
 pix parser remove python
 ```
 
-| Name         | Languages                                                          |
-| ------------ | ------------------------------------------------------------------ |
-| `typescript` | TypeScript and JavaScript, with JSX                                |
-| `python`     | Python                                                             |
-| `rust`       | Rust                                                               |
-| `java`       | Java                                                               |
-| `kotlin`     | Kotlin                                                             |
-| `go`         | Go                                                                 |
-| `c`          | C files. Headers need `cpp`, because C and C++ share the extension |
-| `cpp`        | C++, and the headers of C and C++                                  |
+| Name         | Languages                                                                         |
+| ------------ | --------------------------------------------------------------------------------- |
+| `typescript` | TypeScript and JavaScript, with JSX, and the scripts in Vue and Svelte components |
+| `python`     | Python                                                                            |
+| `rust`       | Rust                                                                              |
+| `java`       | Java                                                                              |
+| `kotlin`     | Kotlin                                                                            |
+| `go`         | Go                                                                                |
+| `c`          | C files. Headers need `cpp`, because C and C++ share the extension                |
+| `cpp`        | C++, and the headers of C and C++                                                 |
 
 Parsers are installed once for all projects, from registry.npmjs.org. `pix index` and `pix status` name the parsers that indexed files are missing. With `--json`, `pix index` lists them as `missingParsers`, and a query has a `ParsersMissing` warning when a language first needs a parser. After an installation, the next query splits the affected files again. If pix crashes while it loads a damaged parser, for example after an incomplete copy, run `pix parser remove NAME` and then `add`. After a removal, indexed files stay as they are until they change.
 
