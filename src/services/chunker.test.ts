@@ -308,6 +308,32 @@ it.effect("Chunker cuts a component at its elements and functions", () =>
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
+it.effect("Chunker covers a component whose first script is not closed", () =>
+  Effect.gen(function* () {
+    const chunker = yield* Chunker
+    const lines = Array.from({ length: 20 }, (_, index) => `  call${index}(input)`).join("\n")
+    const source = `<script module>
+function open(input) {
+${lines}
+</script>
+
+<script>
+function first(input) {
+${lines}
+}
+function second(input) {
+${lines}
+}
+</script>
+`
+    for (const limit of [3, 10, 30, 60]) {
+      const chunks = yield* chunker.chunkText(source, "src/A.svelte", wordLimit(limit))
+      expectPartition(source, chunks)
+      expect(new Set(chunks.map(({ id }) => id)).size).toBe(chunks.length)
+    }
+  }).pipe(Effect.provide(testLayer), Effect.scoped),
+)
+
 it.effect("Chunker keeps the callee and the closing delimiter of a split call", () =>
   Effect.gen(function* () {
     const chunker = yield* Chunker

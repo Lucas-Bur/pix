@@ -43,6 +43,27 @@ it.each([
   expect(codeOf(`<script${attributes}>a()</script>`)).toBe(code)
 })
 
+it("does not mistake other tags and attributes for scripts", () => {
+  expect(codeOf("<script-loader>a()</script-loader><script>b()</script>")).toBe("b()")
+  expect(codeOf('<script src="./a.ts" />\n<script>b()</script>')).toBe("b()")
+  expect(codeOf('<script data-type="x" lang="ts">a()</script>')).toBe("a()")
+})
+
+it("ignores a comment of several lines, but not text that only looks like the start of one", () => {
+  expect(codeOf("<!--\nPut <script> first:\n-->\n<script>a()</script>")).toBe("a()")
+  expect(codeOf("<p>{'<!--'}</p>\n<script>a()</script>")).toBe("a()")
+})
+
+it.each(["<script ", "<script>", "<!-- ", '<script a="'])(
+  "reads many %j in a short time",
+  (part) => {
+    const text = part.repeat(100_000)
+    const start = performance.now()
+    expect(readComponent(text).script).toHaveLength(text.length)
+    expect(performance.now() - start).toBeLessThan(2_000)
+  },
+)
+
 it("ignores scripts in comments, without an end, and in files without any", () => {
   expect(codeOf("<!-- <script>a()</script> --><script>b()</script>")).toBe("b()")
   expect(codeOf("<script>a()")).toBe("")

@@ -442,7 +442,9 @@ const splitComponent = (
         const statements = isScript
           ? root.namedChildren.filter(({ startIndex }) => start <= startIndex && startIndex < end)
           : []
-        const parts = partsOf({ node: root, range }, statements, lineStarts)
+        // With a syntax error, a statement can go on into the next script.
+        const isClosed = statements.every(({ endIndex }) => endIndex <= end)
+        const parts = isClosed ? partsOf({ node: root, range }, statements, lineStarts) : []
         const ranges =
           parts.length > 0
             ? (yield* Effect.forEach(parts, (part) =>

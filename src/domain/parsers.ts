@@ -31,7 +31,7 @@ interface ParserPackage {
 /** All parsers that `pix parser` offers. */
 export const PARSERS: Readonly<Record<ParserName, ParserPackage>> = {
   typescript: {
-    label: "TypeScript and JavaScript, also in Vue and Svelte",
+    label: "TypeScript and JavaScript (also in Vue and Svelte)",
     packageName: "tree-sitter-typescript",
     version: "0.23.2",
     hash: "0fdf63c35930a75885145d75ee63cb879da2d49db9bfe454bd8e60b08ba778a1",

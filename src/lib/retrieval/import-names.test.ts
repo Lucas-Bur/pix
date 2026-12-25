@@ -29,6 +29,8 @@ it.each([
   ["src/App.vue", "@/c", "src/c.ts"],
   ["src/a/b.ts", "../C.vue", "src/C.vue"],
   ["src/App.svelte", "./C.svelte", "src/C.svelte"],
+  ["src/App.svelte", "./state.svelte.js", "src/state.svelte.ts"],
+  ["src/App.svelte", "./state.svelte", "src/state.svelte.ts"],
   ["src/a/b.ts", "..", "src/index.ts"],
   ["a/b.ts", "../", "index.ts"],
   ["src/a/b.ts", "~/c", "src/c.tsx"],
