@@ -197,13 +197,14 @@ export class IdentifierExtractor extends Context.Service<
     readonly extractModule: (file: string, text: string) => Effect.Effect<FileModule>
     /**
      * Find the smallest named declaration around each line range of a file. A declaration that has
-     * no lines besides the range is not one, and files without a grammar have none. `text` is the
-     * complete file.
+     * no lines besides the range only counts with `orEqual`, and files without a grammar have none.
+     * `text` is the complete file.
      */
     readonly enclosingDeclarations: (
       file: string,
       text: string,
       ranges: readonly LineRange[],
+      orEqual?: boolean,
     ) => Effect.Effect<readonly Option.Option<EnclosingDeclaration>[]>
   }
 >()("IdentifierExtractor") {}

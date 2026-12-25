@@ -402,6 +402,24 @@ function outer() {
     }),
   )
 
+  it.effect("names a declaration that is the range itself when asked to", () =>
+    Effect.gen(function* () {
+      const text = "class Store {\n  load(id: string) { const part = id; return part }\n}\n"
+      const ranges = [
+        { startLine: 2, endLine: 2 },
+        { startLine: 1, endLine: 3 },
+        { startLine: 2, endLine: 4 },
+      ]
+      const named = (orEqual?: boolean) =>
+        Effect.map(
+          withExtractor((svc) => svc.enclosingDeclarations("a.ts", text, ranges, orEqual)),
+          (found) => found.map((entry) => Option.getOrUndefined(entry)?.name),
+        )
+      expect(yield* named(true)).toEqual(["load", "Store", undefined])
+      expect(yield* named()).toEqual(["Store", undefined, undefined])
+    }),
+  )
+
   it.effect("answers each range of a file on its own", () =>
     Effect.gen(function* () {
       expect(

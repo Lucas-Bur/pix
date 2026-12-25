@@ -177,6 +177,15 @@ results a reranker scored; it then decides the order, and its scale depends on t
 `within` names the smallest declaration that has all lines of the result and more, including the
 comments and decorators in front of it. See ADR-0017.
 
+### Similar Places
+
+`pix similar` (`FindSimilar` in `src/application/find-similar.ts`) returns two lists that are never mixed. `copies`
+compares structures: `codeStructure` (`src/lib/similarity/code-structure.ts`) turns a file into hashes of six
+consecutive tokens, where all names, all strings, and all numbers are the same. `createCopyFinder` slides a window with the length of the
+place over each file. Rare runs count more. All code files are read for each search, nothing of this is in the index.
+`related` ranks the chunks by the stored Dense vectors against the average vector of the place, embedded as a
+document. See ADR-0037.
+
 ### Model Server
 
 Background process (`pix server run`, `src/services/model-server.ts`) that owns the managed llama-server
@@ -427,6 +436,7 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 ### CLI Commands
 
 - `pix init` — Create `.pix/config.json` and the self-ignoring `.pix/.gitignore` with the default settings.
+- `pix similar FILE[:LINE[-LINE]] [--top N] [--ignore-path P] [--only-path P]` — Refresh the index, then list copies of a place and places with a similar meaning
 - `pix index` — Incrementally refresh the index. Unchanged files reuse chunk metadata, vectors, BM25 terms, and identifier postings; changed chunks use the embedding cache before inference. Repeat `--ignore-path PATTERN` and `--skip-extension EXTENSION` for one-shot exclusions. `--only-path PATTERN` (`--include`) refreshes only matching files and keeps the others as indexed.
 - `pix query ["<text>"] [--alias NAME] [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.

@@ -37,6 +37,7 @@ import { makeQueryCommand } from "./commands/query.js"
 import { resetCommand } from "./commands/reset.js"
 import { serverCommand } from "./commands/server.js"
 import { showConfigCommand } from "./commands/settings.js"
+import { similarCommand } from "./commands/similar.js"
 import { statusCommand } from "./commands/status.js"
 import { loadLayer } from "./layers/load-layer.js"
 import { VERSION } from "./version.js"
@@ -84,6 +85,7 @@ export const pixCommand = rootCommand.pipe(
       Command.provide(loadLayer(() => import("./layers/index-layer.js").then((m) => m.IndexLayer))),
     ),
     makeQueryCommand(queryLayer).pipe(Command.provide(projectSearchLayer)),
+    similarCommand.pipe(Command.provide(queryLayer)),
     resetCommand.pipe(
       Command.provide(loadLayer(() => import("./layers/reset-layer.js").then((m) => m.ResetLayer))),
     ),

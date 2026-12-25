@@ -44,13 +44,13 @@ export const IdentifierExtractorLive = Layer.succeed(IdentifierExtractor, {
       }
     }).pipe(Effect.orElseSucceed(() => ({ imports: [] })))
   },
-  enclosingDeclarations: (file, text, ranges) => {
+  enclosingDeclarations: (file, text, ranges, orEqual) => {
     const none = ranges.map(() => Option.none())
     return Effect.try(() => {
       const source = readCode(file, text)
       if (!source) return none
       const { rootNode } = parseTreeSitterSource(source.parser, source.code)
-      return enclosingDeclarations(rootNode, source.mapKind, source.code, ranges)
+      return enclosingDeclarations(rootNode, source.mapKind, source.code, ranges, orEqual)
     }).pipe(Effect.orElseSucceed(() => none))
   },
 })

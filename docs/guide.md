@@ -54,6 +54,52 @@ With `--lower-tests on`, the right file came first for 280 instead of 269 out of
 
 An enabled reranker orders its candidates by its own score. The weights only decide which files become candidates. When several projects are searched, each one uses its own weights.
 
+## Find similar places
+
+`pix similar` starts from code that you already have. Use it before you change something that may exist more than once, or to see whether the project already solves the same problem elsewhere:
+
+```console
+$ pix similar src/lib/parsing/rust.ts --top 3
+●  Similar to src/lib/parsing/rust.ts:1-14
+●  Same structure, names and values can differ (3 of 11, more with --top)
+│  src/lib/parsing/java.ts:4-14 in javaMapKind (3-14)  100 % equal
+│  src/lib/parsing/typescript.ts:25-38 in typescriptMapKind (17-38)  100 % equal
+│  src/lib/parsing/c.ts:8-17 in cMapKind (3-19)  99 % equal
+●  Similar meaning
+│  src/lib/parsing/rust.test.ts:1-29  (score: 0.70)
+│  src/domain/identifier.test.ts:1-22  (score: 0.65)
+│  src/lib/parsing/typescript.test.ts:1-37  (score: 0.59)
+```
+
+The place is a file of the current project, relative to the current directory:
+
+| Place            | Searched                                                             |
+| ---------------- | -------------------------------------------------------------------- |
+| `src/a.ts:40-72` | these lines                                                          |
+| `src/a.ts:40`    | the smallest function, class, or similar declaration around the line |
+| `src/a.ts`       | the whole file                                                       |
+
+The two lists answer different questions, so their numbers cannot be compared:
+
+- **Same structure** lists copies, also with other names, values, comments, and formatting. The percentage says how much of the structure is equal, and places below 60 % are left out. This works for every programming language, also without a parser. It needs about 25 names, operators, and brackets, because shorter code looks alike everywhere. Imports do not count. Documents and data files have no structure to compare.
+- **Similar meaning** lists places about the same topic, which can look quite different. The score depends on the embedding model. The list always has results, so the last ones can be unrelated.
+
+`--top` sets the number of places in each list. `--ignore-path` and `--only-path` filter the results like in `pix query`. The command refreshes the index first and searches only the current project. The exit code is 0 also when nothing was found.
+
+With `--json`, the lists are `copies` and `related`:
+
+```json
+{
+  "root": "/code/app",
+  "place": { "file": "src/a.ts", "startLine": 40, "endLine": 72 },
+  "copies": [{ "file": "src/b.ts", "startLine": 12, "endLine": 44, "score": 0.93 }],
+  "copyCount": 1,
+  "related": [{ "file": "docs/a.md", "startLine": 1, "endLine": 20, "score": 0.61 }]
+}
+```
+
+It also has `indexRefresh` like a query. `within` names the declaration that a place is or belongs to. `copyCount` counts all copies, also those beyond `--top`. If no copies were searched, `copiesSkipped` is `not-code` or `too-short`.
+
 ## Projects
 
 Pix works from any subdirectory. It uses the closest directory with a `.pix` folder inside the Git checkout. `pix init` creates a separate project in the current directory. Pix does not index the home directory or the root of a drive unless `pix init` was run there.

@@ -16,6 +16,7 @@ const errorCodes: Record<string, string> = {
   DiskFullError: "DISK_FULL",
   StoreError: "STORE_ERROR",
   ProjectSearchError: "PROJECT_SEARCH_ERROR",
+  PlaceError: "PLACE_ERROR",
   ModelLoadError: "MODEL_LOAD_ERROR",
   InferenceError: "INFERENCE_ERROR",
   ModelMismatchError: "MODEL_MISMATCH",
