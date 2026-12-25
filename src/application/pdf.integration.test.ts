@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { FileSystem } from "effect/FileSystem"
@@ -8,6 +12,7 @@ import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { makePdf } from "../../tests/test-utils/pdf.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
 import { Scanner } from "../domain/ports.js"
+import { bindingPath } from "../lib/parsing/load-parser.js"
 import { ScannerLive } from "../services/scanner.js"
 import { BenchProject } from "./bench-project.js"
 import { IndexProject } from "./index-project.js"
@@ -181,4 +186,97 @@ it.live("measures a project whose PDFs are not readable", () =>
     })
     expect(dense.batchSize).toBe(1)
   }).pipe(Effect.provide(project({ "pump.pdf": MANUAL, "notes.md": "# Winter" })), Effect.scoped),
+)
+
+it.live("reads a PDF again when it was replaced by one of the same size", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem
+    const index = yield* IndexProject
+    const { queryProject } = yield* QueryProject
+    yield* index.index()
+    yield* fs.writeFileString("pump.pdf", MANUAL.replace("winter", "summer"))
+    yield* fs.utimes("pump.pdf", 1, 1)
+    expect(yield* index.index()).toMatchObject({ processedFiles: 1, reusedFiles: 0 })
+    const { results } = yield* queryProject("replace the gasket in summer")
+    expect(results[0]).toMatchObject({ page: 2, text: expect.stringContaining("every summer") })
+  }).pipe(Effect.provide(project({ "pump.pdf": MANUAL }))),
+)
+
+/** Install a parser made of the given code instead of the real one. */
+const withParser = (code: string) =>
+  Effect.gen(function* () {
+    const directory = yield* Effect.acquireRelease(
+      Effect.sync(() => mkdtempSync(join(tmpdir(), "pix-pdf-"))),
+      (path) => Effect.sync(() => rmSync(path, { recursive: true, force: true })),
+    )
+    yield* Effect.acquireRelease(
+      Effect.sync(() => vi.stubEnv("PIX_PARSER_DIR", directory)),
+      () => Effect.sync(() => vi.unstubAllEnvs()),
+    )
+    const module = bindingPath("pdf")
+    mkdirSync(module, { recursive: true })
+    writeFileSync(join(module, "index.js"), code)
+  })
+
+it.live("reads PDFs after a damaged parser was repaired", () =>
+  Effect.gen(function* () {
+    const index = yield* IndexProject
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        yield* withParser('throw new Error("file too short")')
+        const [diagnostic] = (yield* index.index()).diagnostics
+        expect(diagnostic?.message).toMatch(/Run pix parser add pdf .*file too short/u)
+      }),
+    )
+    expect(yield* index.index({ brief: true })).toMatchObject({
+      processedFiles: 1,
+      diagnostics: [],
+    })
+  }).pipe(Effect.provide(project({ "pump.pdf": MANUAL }))),
+)
+
+it.live("tries a PDF that reached a limit again with pix index, but not for a query", () =>
+  Effect.gen(function* () {
+    const index = yield* IndexProject
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        yield* withParser(
+          'exports.LiteParse = class { openBatchSession() { process.kill(process.pid, "SIGKILL") } }',
+        )
+        expect((yield* index.index()).diagnostics).toMatchObject([{ hitLimit: true }])
+      }),
+    )
+    expect((yield* index.index({ brief: true })).refresh).toBe("none")
+    expect(yield* index.index()).toMatchObject({ processedFiles: 1, diagnostics: [] })
+    expect((yield* index.index()).refresh).toBe("none")
+  }).pipe(Effect.provide(project({ "pump.pdf": MANUAL }))),
+)
+
+it.live("reads at most two PDFs at the same time", () =>
+  Effect.gen(function* () {
+    // Every parser process counts how many of them run.
+    yield* withParser(`
+      const { readdirSync, rmSync, writeFileSync } = require("node:fs")
+      exports.LiteParse = class {
+        async openBatchSession() {
+          const own = __dirname + "/" + process.pid + ".running"
+          writeFileSync(own, "")
+          await new Promise((done) => setTimeout(done, 200))
+          const text = readdirSync(__dirname).filter((name) => name.endsWith(".running")).length + " running"
+          rmSync(own)
+          const batches = [{ result: { pages: [{ pageNum: 1, markdown: text }] } }]
+          return { totalPages: 1, nextBatch: async () => batches.shift() }
+        }
+      }`)
+    yield* (yield* IndexProject).index()
+    const { results } = yield* (yield* QueryProject).queryProject("running")
+    expect(results).toHaveLength(6)
+    expect(results.map(({ text }) => text)).toContain("2 running")
+    for (const { text } of results) expect(text).toMatch(/^[12] running$/u)
+  }).pipe(
+    Effect.provide(
+      project(Object.fromEntries(Array.from({ length: 6 }, (_, id) => [`${id}.pdf`, MANUAL]))),
+    ),
+    Effect.scoped,
+  ),
 )

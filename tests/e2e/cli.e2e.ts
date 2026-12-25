@@ -128,7 +128,7 @@ it("splits files again after their parser was installed", async () => {
 })
 
 it("finds the page of a PDF after its parser was installed", async () => {
-  const { root, json, query } = await openFixture("ts-docs")
+  const { root, json, query, startMcp } = await openFixture("ts-docs")
   const pages = [
     ["Installation", "Mount the pump on a level floor."],
     ["Maintenance", "Replace the gasket every winter."],
@@ -148,6 +148,31 @@ it("finds the page of a PDF after its parser was installed", async () => {
     page: 2,
     text: expect.stringContaining("every winter"),
   })
+
+  const { send, receive, close } = startMcp()
+  send({
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "pix-e2e", version: "1.0.0" },
+    },
+  })
+  await receive()
+  send({ method: "notifications/initialized" })
+  const search = { query: "when does the gasket need to be replaced", includeText: true }
+  send({ id: 2, method: "tools/call", params: { name: "query", arguments: search } })
+  expect(await receive()).toHaveProperty(
+    "result.structuredContent.results.0",
+    expect.objectContaining({
+      file: "docs/pump.pdf",
+      page: 2,
+      startLine: expect.any(Number),
+      text: expect.stringContaining("every winter"),
+    }),
+  )
+  expect(await close()).toBe(0)
 })
 
 it("logs a search of other projects once", async () => {

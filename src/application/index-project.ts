@@ -281,6 +281,7 @@ const unreadDiagnostic = (file: string, error: AllProcessorErrors): IndexDiagnos
   file,
   message: error.message,
   ...(error._tag === "UnreadableFile" && error.parser && { parser: error.parser }),
+  ...(error._tag === "UnreadableFile" && error.hitLimit && { hitLimit: true }),
 })
 
 const prepareFile = ({
@@ -386,7 +387,7 @@ const make = Effect.gen(function* () {
     readonly contract: IndexContract
     /** Parser that a file needs and that is not usable. */
     readonly missingParser: (file: string) => ParserName | undefined
-    /** Files that were split along lines before their parser was installed. */
+    /** Files to read again: without a parser until now, or stopped by a limit. */
     readonly outdatedFiles: ReadonlySet<string>
     readonly start: number
     readonly excludedRepositories: readonly ExcludedRepositories[]
@@ -455,8 +456,10 @@ const make = Effect.gen(function* () {
       }
       const outdated = (entries: readonly IndexDiagnostic[]) =>
         new Set(
-          entries.flatMap(({ file, parser }) =>
-            parser && usable.has(parser) && isSelected(file) ? [file] : [],
+          entries.flatMap(({ file, parser, hitLimit }) =>
+            isSelected(file) && ((parser && usable.has(parser)) || (hitLimit && !opts.brief))
+              ? [file]
+              : [],
           ),
         )
 

@@ -163,14 +163,17 @@ Pix does not search these PDF files. `pix index` and `pix status` name them with
 
 - PDF files that need a password
 - PDF files without text, such as scans. Pix does not recognize text in images. If only some pages are scanned, the others are searchable.
-- damaged files, and files that take more than a minute for 50 pages or more than 2 GB of memory
+- damaged files
+- files that take more than a minute for 50 pages or more than 2 GB of memory. This can also happen on a busy machine, so `pix index` tries them again each time. A query does not, because it would have to wait.
 - files above 100 MiB. A higher `maxFileBytes` raises this limit too.
 
-Pix tries such a file again when it changes, or after `pix reset`. Lines that repeat at the top or bottom of the pages are left out.
+Pix tries the other files again when they change, or after `pix reset`. Lines that repeat at the top or bottom of the pages are left out.
 
 Reading takes about 5 ms per page. Computing the embeddings takes much longer, but only once: 2,134 pages took 160 seconds with an NVIDIA GPU, and 51 pages 13 seconds on a CPU. To leave PDF files out, add `".pdf"` to `skipExtensions` in `.pix/config.json`, or single paths to `ignoredPaths`.
 
-The parser is [LiteParse](https://github.com/run-llama/liteparse) with PDFium, under the Apache 2.0 license. It runs in a process of its own and does not use the network. On Linux it needs glibc 2.30, on macOS version 13, and on Windows the [Visual C++ runtime](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist).
+The index in `.pix` stores the text of the PDF files. Pix removes it when a PDF is deleted, changed, or contains a [secret](#indexed-files), and with `pix reset`. A linked worktree can have a copy of the main checkout's index, which keeps the old text until `pix reset` runs in that worktree. A token that a PDF wraps over two lines is not recognized as a secret.
+
+The parser is [LiteParse](https://github.com/run-llama/liteparse) under the Apache 2.0 license. Its package also contains PDFium, Tesseract, Leptonica, FreeType, and other libraries under their own licenses. The parser runs in a process of its own and does not use the network. On Linux it needs glibc 2.30, on macOS version 13, and on Windows the [Visual C++ runtime](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist).
 
 ## Stored data
 

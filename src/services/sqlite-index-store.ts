@@ -96,6 +96,15 @@ const validateVector = (
         }),
       )
 
+/** Whether a refresh deletes or replaces the text of a PDF. */
+const lostText = (
+  previous: ReadonlyMap<string, string>,
+  current: readonly DocumentText[],
+): boolean => {
+  const texts = new Map(current.map(({ file, text }) => [file, text]))
+  return [...previous].some(([file, text]) => texts.get(file) !== text)
+}
+
 /** The part of an index that is stored in its base. */
 interface Overlay {
   readonly base: BaseIndex
@@ -483,6 +492,13 @@ const make = (directory: string | null) =>
       yield* sql`DELETE FROM base_chunks`
     })
 
+    /** Remove deleted data from the write-ahead log. Another process that reads now delays this. */
+    const emptyLog = sql`PRAGMA wal_checkpoint(TRUNCATE)`
+
+    /** New worktrees must not start from the old text either. Those with a base keep their link. */
+    const removeOldText = (base: BaseIndex | undefined) =>
+      Effect.andThen(emptyLog, base ? Effect.void : bases.clear)
+
     /** Store the chunks, or only their place in the base when it already has them. */
     const insertChunks = (
       input: PersistIndexInput,
@@ -607,6 +623,9 @@ const make = (directory: string | null) =>
           return stats
         })
 
+        const previousTexts = yield* readDocumentTexts(local).pipe(
+          Effect.mapError(asStoreError("read stored texts")),
+        )
         const stats = yield* sql
           .withTransaction(transaction)
           .pipe(
@@ -619,6 +638,9 @@ const make = (directory: string | null) =>
         yield* removeLegacyIndexFiles().pipe(
           Effect.mapError(asStoreError("remove obsolete flat index files")),
         )
+        if (lostText(previousTexts, input.documentTexts)) {
+          yield* removeOldText(base).pipe(Effect.mapError(asStoreError("remove deleted text")))
+        }
         if (isNewBase) yield* bases.publish(sql, input)
         return stats
       })
@@ -945,6 +967,7 @@ const make = (directory: string | null) =>
       }
       const status = yield* readStatusTotals
       yield* sql.withTransaction(deleteRows)
+      yield* emptyLog
       return {
         deletedChunks: status.chunks > 0,
         deletedVectors: status.chunks > 0,

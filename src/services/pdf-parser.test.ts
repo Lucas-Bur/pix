@@ -53,7 +53,7 @@ it.effect("names the parser when it is not installed", () =>
 
 it.live.each([
   ["crash", "process.abort()", "The PDF parser crashed"],
-  ["hang", "for (;;);", "The PDF parser did not finish within 2 seconds"],
+  ["hang", "for (;;);", "The PDF needs more than 2 seconds"],
   [
     "memory",
     "this.memory = Buffer.alloc(300 * 1024 ** 2, 1); return new Promise(() => {})",
@@ -70,11 +70,33 @@ it.live.each([
   }),
 )
 
-it.live("reports a module that does not load", () =>
+it.live.each([
+  ["hang", true],
+  ["memory", true],
+  ["crash", false],
+] as const)("tells whether a file reached a limit: %s", ([name, hitLimit]) =>
   Effect.gen(function* () {
-    const error = yield* Effect.flip(readPdf(join(directory, "none.node"), "a.pdf", bytes("")))
-    expect(error.message).toContain("Cannot find module")
+    const module = join(directory, `${name}.cjs`)
+    const error = yield* Effect.flip(readPdf(module, "a.pdf", bytes(""), limits))
+    expect(error).toHaveProperty("hitLimit", hitLimit)
   }),
+)
+
+it.live.each([
+  ["missing", undefined, "Cannot find module"],
+  ["crashing", "process.abort()", "crashed"],
+  ["blocking", "for (;;);", "more than 2 seconds"],
+] as const)(
+  "allows another attempt after a parser that does not start: %s",
+  ([name, code, cause]) =>
+    Effect.gen(function* () {
+      const module = join(directory, `start-${name}.cjs`)
+      if (code !== undefined) writeFileSync(module, code)
+      const error = yield* Effect.flip(readPdf(module, "a.pdf", bytes(""), limits))
+      expect(error._tag).toBe("ExtractionFailed")
+      expect(error.message).toContain("pix parser add pdf")
+      expect(error.message).toContain(cause)
+    }),
 )
 
 it.live("allows another attempt when no process can start", () =>

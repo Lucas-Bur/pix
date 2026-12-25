@@ -175,6 +175,8 @@ export class UnreadableFile extends Data.TaggedError("UnreadableFile")<{
   readonly file: string
   /** Parser that the file needs and that is not installed. */
   readonly parser?: ParserName
+  /** The file reached a limit for time or memory, which can also happen on a busy machine. */
+  readonly hitLimit?: boolean
 }> {}
 
 /** All content extraction error types. */

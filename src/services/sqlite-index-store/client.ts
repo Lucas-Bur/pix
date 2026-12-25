@@ -55,7 +55,12 @@ export const sqliteIndexDatabaseLayer = (filename: string) => {
             const sqlite = Context.get(context, SqliteClient.SqliteClient)
             const sql = Context.get(context, SqlClient.SqlClient)
             return Effect.all(
-              [sql`PRAGMA foreign_keys = ON`, sqlite.loadExtension(getVectorExtensionPath())],
+              [
+                sql`PRAGMA foreign_keys = ON`,
+                // Deleted text of a PDF must not stay in free pages.
+                sql`PRAGMA secure_delete = ON`,
+                sqlite.loadExtension(getVectorExtensionPath()),
+              ],
               {
                 discard: true,
               },

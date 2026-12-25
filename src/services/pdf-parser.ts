@@ -25,12 +25,18 @@ const PROGRAM = `
 process.once("disconnect", () => process.kill(process.pid, "SIGKILL"))
 setInterval(() => {
   if (process.memoryUsage.rss() > Number(process.argv[2])) {
-    process.send({ error: "it needs too much memory" }, () => process.kill(process.pid, "SIGKILL"))
+    process.send({ tooMuchMemory: true }, () => process.kill(process.pid, "SIGKILL"))
   }
 }, 100)
+let LiteParse
+try {
+  LiteParse = require(process.argv[1]).LiteParse
+  process.send({ ready: true })
+} catch (error) {
+  process.send({ error: String(error?.message ?? error) })
+}
 process.once("message", async (bytes) => {
   try {
-    const { LiteParse } = require(process.argv[1])
     const parser = new LiteParse({
       ocrEnabled: false,
       outputFormat: "markdown",
@@ -53,6 +59,8 @@ process.once("message", async (bytes) => {
 
 const decodeMessage = Schema.decodeUnknownOption(
   Schema.Union([
+    Schema.Struct({ ready: Schema.Literal(true) }),
+    Schema.Struct({ tooMuchMemory: Schema.Literal(true) }),
     Schema.Struct({
       pages: Schema.Array(Schema.Struct({ page: Schema.Int, text: Schema.String })),
     }),
@@ -79,6 +87,7 @@ export const readPdf = (
 ): Effect.Effect<readonly string[], UnreadableFile | ExtractionFailed> =>
   Effect.callback((resume) => {
     const texts = new Map<number, string>()
+    let isReady = false
     const child = spawn(
       process.execPath,
       ["--input-type=commonjs", "--eval", PROGRAM, "--", module, String(memoryBytes)],
@@ -93,38 +102,44 @@ export const readPdf = (
       clearTimeout(timer)
       child.kill("SIGKILL")
     }
-    const finish = (
-      result: Effect.Effect<readonly string[], UnreadableFile | ExtractionFailed>,
-    ) => {
+    /** A parser that does not start says nothing about the PDF, so the file is read again later. */
+    const fail = (message: string, options?: { readonly hitLimit: boolean }) => {
       stop()
-      resume(result)
+      resume(
+        Effect.fail(
+          isReady
+            ? new UnreadableFile({ message, file, ...options })
+            : new ExtractionFailed({
+                message: `The PDF parser does not start. Run pix parser add pdf to repair it. ${message}`,
+                file,
+              }),
+        ),
+      )
     }
-    const unreadable = (message: string) =>
-      finish(Effect.fail(new UnreadableFile({ message, file })))
     const timer = setTimeout(
-      () => unreadable(`The PDF parser did not finish within ${timeoutMs / 1000} seconds`),
+      () => fail(`The PDF needs more than ${timeoutMs / 1000} seconds`, { hitLimit: true }),
       timeoutMs,
     )
     child.on("message", (data) => {
       timer.refresh()
       const message = Option.getOrElse(decodeMessage(data), () => ({ error: "unexpected result" }))
-      if ("error" in message) unreadable(describeError(message.error))
+      if ("ready" in message) isReady = true
+      else if ("tooMuchMemory" in message) fail("The PDF needs too much memory", { hitLimit: true })
+      else if ("error" in message) fail(isReady ? describeError(message.error) : message.error)
       else if ("pages" in message) for (const { page, text } of message.pages) texts.set(page, text)
       else {
         const pages = Array.from({ length: message.pageCount }, (_, index) => index + 1)
-        finish(Effect.succeed(pages.map((page) => texts.get(page) ?? "")))
+        stop()
+        resume(Effect.succeed(pages.map((page) => texts.get(page) ?? "")))
       }
     })
     child.once("exit", (code, signal) =>
-      unreadable(`The PDF parser crashed (${signal ?? `exit code ${code}`})`),
+      // The system kills a process with SIGKILL when memory runs out.
+      fail(`The PDF parser crashed (${signal ?? `exit code ${code}`})`, {
+        hitLimit: signal === "SIGKILL",
+      }),
     )
-    child.once("error", (cause) =>
-      finish(
-        Effect.fail(
-          new ExtractionFailed({ message: "Could not start the PDF parser", file, cause }),
-        ),
-      ),
-    )
+    child.once("error", (cause) => fail(cause.message))
     // Sending to a child that already ended fails, but its exit tells the reason.
     child.send(bytes, () => {})
     return Effect.sync(stop)

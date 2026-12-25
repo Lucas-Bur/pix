@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -218,6 +219,43 @@ it.effect("a worktree reads the text of unchanged PDFs from the base", () =>
       )
       expect(source.text).toBe(text)
     }
+  }),
+)
+
+it.effect("the text of a deleted or changed PDF leaves the files of the index", () =>
+  Effect.gen(function* () {
+    const repository = makeRepository()
+    const { main, sharedDirectory } = repository
+    const worktree = repository.addWorktree("w")
+    const secret = `private ${"words of the manual ".repeat(500)}`
+    const pdfs = Object.fromEntries(
+      Array.from({ length: 20 }, (_, index) => [`${index}.pdf`, `${secret} ${index}`]),
+    )
+    const contains = (directory: string) =>
+      readdirSync(directory).some((file) => {
+        const path = join(directory, file)
+        return statSync(path).isFile() && readFileSync(path).includes("words of the manual")
+      })
+    yield* indexFiles(main, pdfs)
+    yield* indexFiles(worktree, pdfs)
+    expect([main, worktree].map((path) => contains(join(path, ".pix")))).toEqual([true, true])
+    expect(contains(sharedDirectory)).toBe(true)
+
+    // Another process, such as an MCP server, keeps the index open and its log in place.
+    yield* inCheckout(main, () =>
+      Effect.gen(function* () {
+        yield* indexFiles(main, { "0.pdf": "new", "a.ts": "code" })
+        expect(contains(join(main, ".pix"))).toBe(false)
+        expect(contains(sharedDirectory)).toBe(false)
+
+        yield* indexFiles(main, pdfs)
+        yield* inCheckout(main, (store) => store.reset)
+        expect(contains(join(main, ".pix"))).toBe(false)
+      }),
+    )
+    // The worktree still has these PDFs, until its own index is reset.
+    yield* inCheckout(worktree, (store) => store.reset)
+    expect(contains(join(worktree, ".pix"))).toBe(false)
   }),
 )
 
