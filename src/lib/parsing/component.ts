@@ -37,15 +37,33 @@ const matchFrom = (pattern: RegExp, text: string, start: number): RegExpExecArra
   return pattern.exec(text)
 }
 
+/** A script from the end of `<script` on, or `null` when its tag or the script never ends. */
+const readScript = (text: string, position: number) => {
+  const tag = matchFrom(TAG_REST, text, position)
+  if (tag === null) return null
+  const attributes = tag[1]!
+  const codeStart = position + tag[0].length
+  if (attributes.endsWith("/"))
+    return { isCode: false, codeStart, codeEnd: codeStart, end: codeStart }
+  const close = matchFrom(SCRIPT_END, text, codeStart)
+  if (close === null) return null
+  return {
+    isCode: !OTHER_LANGUAGE.test(attributes),
+    codeStart,
+    codeEnd: close.index,
+    end: close.index + close[0].length,
+  }
+}
+
 /**
  * Find the scripts of a Vue or Svelte component. Text without the end of its tag, script, or
  * comment counts as text, and is searched only once, so the time stays proportional to the file.
  */
 export const readComponent = (text: string): Component => {
   const sections: Section[] = []
+  const lastCommentEnd = text.lastIndexOf("-->")
   let script = ""
   let start = 0
-  let hasCommentEnd = true
   const closeSection = (end: number) => {
     if (end > start) sections.push({ start, end, isScript: false })
     start = end
@@ -55,29 +73,20 @@ export const readComponent = (text: string): Component => {
     const { 0: markup, index } = found
     position = index + markup.length
     if (markup === "<!--") {
-      const end: number = hasCommentEnd ? text.indexOf("-->", position) : -1
-      hasCommentEnd = end !== -1
-      if (hasCommentEnd) position = end
-      continue
-    }
-    if (!/^<script$/iu.test(markup)) {
+      if (position <= lastCommentEnd) position = text.indexOf("-->", position)
+    } else if (markup.toLowerCase() === "<script") {
+      const element = readScript(text, position)
+      if (element === null) break
+      position = element.end
+      if (!element.isCode) continue
       closeSection(index)
-      continue
+      script += blank(text.slice(script.length, element.codeStart))
+      script += text.slice(element.codeStart, element.codeEnd)
+      start = position
+      sections.push({ start: index, end: start, isScript: true })
+    } else {
+      closeSection(index)
     }
-    const tag = matchFrom(TAG_REST, text, position)
-    if (tag === null) break
-    const attributes = tag[1]!
-    position += tag[0].length
-    if (attributes.endsWith("/")) continue
-    const codeStart = position
-    const close = matchFrom(SCRIPT_END, text, codeStart)
-    if (close === null) break
-    position = close.index + close[0].length
-    if (OTHER_LANGUAGE.test(attributes)) continue
-    closeSection(index)
-    script += blank(text.slice(script.length, codeStart)) + text.slice(codeStart, close.index)
-    start = position
-    sections.push({ start: index, end: start, isScript: true })
   }
   closeSection(text.length)
   return { script: script + blank(text.slice(script.length)), sections }
