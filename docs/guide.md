@@ -253,7 +253,7 @@ pix config show
 | `ignoredPaths`     | build folders  | Files to leave out, with the patterns of `.gitignore`                                                               |
 | `skipExtensions`   | none           | File types to leave out, for example `[".csv"]`                                                                     |
 | `ignoreGitignore`  | `false`        | With `true`, pix also indexes what Git ignores                                                                      |
-| `maxFileBytes` | 1 MiB | Larger files are left out. PDF files have a limit of 100 MiB, unless this is higher |
+| `maxFileBytes`     | 1 MiB          | Larger files are left out. PDF files have a limit of 100 MiB, unless this is higher                                 |
 | `secretPatterns`   | access tokens  | Regular expressions. A file with a match is left out, see [indexed files](#indexed-files)                           |
 | `testFiles`        | off            | Rank test files lower, see [path weights](#path-weights)                                                            |
 | `pathWeights`      | none           | Rank other files lower, see [path weights](#path-weights)                                                           |
