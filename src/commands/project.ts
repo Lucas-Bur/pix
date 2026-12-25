@@ -20,7 +20,12 @@ export const projectListCommand = Command.make("list", {}, () =>
       d.text(`${name}  ${root}${worktree ? "  (worktree)" : ""}`),
     )
   }),
-).pipe(Command.withDescription("List all indexed projects with their names and paths"))
+).pipe(
+  Command.withDescription("List all indexed projects with their names and paths"),
+  Command.withExamples([
+    { command: "pix project list", description: "Find the names for --project and --root" },
+  ]),
+)
 
 /** CLI command: pix project name <name> */
 export const projectNameCommand = Command.make(
@@ -38,7 +43,15 @@ export const projectNameCommand = Command.make(
       yield* d.json(project)
       yield* d.log(`${project.root} is now called "${project.name}".`, "success")
     }).pipe(Effect.catch(reportError)),
-).pipe(Command.withDescription("Give the current project a name for --project and --root"))
+).pipe(
+  Command.withDescription("Give the current project a name for --project and --root"),
+  Command.withExamples([
+    {
+      command: "pix project name backend",
+      description: 'Search it from anywhere with pix query --project backend "..."',
+    },
+  ]),
+)
 
 /**
  * Search one project for another pix process, see `ProjectSearch`. The request arrives on standard

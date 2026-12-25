@@ -117,6 +117,7 @@ export const parserRemoveCommand = Command.make(
   Command.withDescription(
     "Delete installed parsers. Files that are already indexed stay as they are until they change",
   ),
+  Command.withExamples([{ command: "pix parser remove kotlin", description: "Delete one parser" }]),
 )
 
 /**

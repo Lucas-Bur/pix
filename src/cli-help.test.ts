@@ -85,7 +85,7 @@ it.effect("index help documents resource controls and canonical repeated flags",
     const help = yield* captureHelp(["index", "--help"])
 
     expect(help).toContain("--batch-size, -b COUNT")
-    expect(help).toContain("chunks embedded in one batch")
+    expect(help).toContain("Chunks embedded in one batch")
     expect(help).toContain("--chunk-tokens, -t TOKENS")
     expect(help).toContain("--skip-extension, -s EXTENSION")
     expect(help).toContain("--ignore-path PATTERN")

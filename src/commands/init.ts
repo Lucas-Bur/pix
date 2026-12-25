@@ -21,7 +21,10 @@ export const initCommand = Command.make("init", {}, () =>
   }).pipe(Effect.catch(reportError)),
 ).pipe(
   Command.withDescription(
-    "Create default settings if needed. Use pix config to choose models and reranking.",
+    "Make the current directory a project with default settings in .pix/config.json. Only needed for a separate project inside of another one, because pix query and pix index create the settings themselves",
   ),
   Command.withShortDescription("Initialize pix in the current project"),
+  Command.withExamples([
+    { command: "pix init", description: "Make the current directory a project of its own" },
+  ]),
 )

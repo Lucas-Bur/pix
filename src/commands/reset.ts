@@ -39,7 +39,10 @@ export const resetCommand = Command.make("reset", {}, () =>
   }).pipe(Effect.catch(reportError)),
 ).pipe(
   Command.withDescription(
-    "Delete active index rows while retaining configuration and historical embedding caches",
+    "Delete the index of the current project. Settings and aliases stay, and so do the embeddings in the shared cache, so the next index is fast",
   ),
-  Command.withShortDescription("Delete active index data while retaining cached embeddings"),
+  Command.withShortDescription("Delete the index of the current project"),
+  Command.withExamples([
+    { command: "pix reset", description: "Delete the index. The next query builds it again" },
+  ]),
 )

@@ -26,28 +26,33 @@ import { reportError } from "../lib/errors/error-format.js"
 export const setupFlags = {
   model: Flag.String("model").pipe(
     Flag.withSchema(Schema.NonEmptyString),
-    Flag.withDescription("Dense embedding preset, or the alias of the model on your own server"),
+    Flag.withMetavar("MODEL"),
+    Flag.withDescription(
+      `Embedding model: ${[...LLAMA_EMBEDDING_PRESETS.keys()].join(", ")}, or the alias of the model on your own server`,
+    ),
     Flag.optional,
   ),
   serverUrl: Flag.String("server-url").pipe(
     Flag.withSchema(LocalLlamaUrlSchema),
     Flag.withMetavar("URL"),
-    Flag.withDescription("Use an existing Dense server at this origin instead of starting one"),
+    Flag.withDescription(
+      "Use your own llama-server for embeddings, for example http://127.0.0.1:8080, instead of starting one",
+    ),
     Flag.optional,
   ),
   reranker: Flag.Literals("reranker", ["on", "off"]).pipe(
-    Flag.withDescription("Switch the optional second-stage reranker on or off (default: off)"),
+    Flag.withDescription("Let a second model reorder the best results (default: off)"),
     Flag.optional,
   ),
   rerankerUrl: Flag.String("reranker-url").pipe(
     Flag.withSchema(LocalLlamaUrlSchema),
     Flag.withMetavar("URL"),
-    Flag.withDescription("Use an existing rank-pooling server instead of starting one"),
+    Flag.withDescription("Use your own llama-server for the reranker instead of starting one"),
     Flag.optional,
   ),
   candidates: Flag.Int("rerank-candidates").pipe(
     Flag.withMetavar("COUNT"),
-    Flag.withDescription("Hybrid candidate pool sent to the reranker (1–100, default: 20)"),
+    Flag.withDescription("Results that the reranker reorders, 1 to 100 (default: 20)"),
     Flag.optional,
   ),
   lowerTests: Flag.Literals("lower-tests", ["on", "off"]).pipe(

@@ -21,10 +21,21 @@ const control = (action: "status" | "stop") =>
 
 const statusCommand = Command.make("status", {}, () => control("status")).pipe(
   Command.withDescription("Show the loaded models and how many pix processes use them"),
+  Command.withExamples([
+    { command: "pix server status", description: "See which models take memory" },
+  ]),
 )
 
 const stopCommand = Command.make("stop", {}, () => control("stop")).pipe(
-  Command.withDescription("Unload all models and stop the background process"),
+  Command.withDescription(
+    "Unload all models and stop the background process. The next command that needs a model starts it again",
+  ),
+  Command.withExamples([
+    {
+      command: "pix server stop",
+      description: "Free the memory now, or apply changed environment variables",
+    },
+  ]),
 )
 
 const runCommand = Command.make("run", {}, () =>

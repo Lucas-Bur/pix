@@ -90,11 +90,14 @@ names, then read the returned line ranges. Use text search for known identifiers
 | `pix project list\|name`      | List indexed projects, or name the current one               |
 | `pix bench`                   | Find the fastest batch sizes for this machine                |
 | `pix server status\|stop`     | Show or stop the background process that keeps models loaded |
-| `pix reset`                   | Delete the index                                             |
+| `pix reset`                   | Delete the index of the project                              |
+| `pix cache clear`             | Delete the embeddings that all projects share                |
+| `pix mcp`                     | Run the MCP server for a coding agent                        |
+| `pix init`                    | Make a directory inside another project its own project      |
 
 `pix <command> --help` lists all options. Every command except `pix mcp` accepts `--json`.
 
-The [guide](./docs/guide.md) explains searching several projects, aliases, which files pix indexes, and where it stores data.
+The [guide](./docs/guide.md) explains each of them with examples, and all [settings](./docs/guide.md#settings).
 
 ## How it works
 
