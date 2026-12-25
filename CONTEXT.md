@@ -544,7 +544,10 @@ suggests cut positions, also when it contains syntax errors. The chunks partitio
 over the composite Dense/Sparse token limit is cut between AST children that have a structure of their
 own, then between lines, then at safe lexical boundaries, and small neighbours are greedily packed
 again. A signature that fits into a chunk stays with the first statements of its body, and a named
-declaration that has to be split starts a new chunk. Markdown is cut at `#` headings outside of fenced
+declaration that has to be split starts a new chunk. In a Vue or Svelte component, `readComponent`
+(`src/lib/parsing/component.ts`) replaces everything outside its scripts with spaces for the TypeScript parser, so all
+offsets stay those of the file, and a component that does not fit into one chunk is cut at its scripts, template, and
+style first. Markdown is cut at `#` headings outside of fenced
 code (`src/lib/parsing/markdown.ts`), and long sections between lines. Other parserless extensions and files in which the
 parser finds no structure use the token-aware line fallback; only an unsplittable leaf is skipped.
 Parser and skip events are reported as persisted `IndexDiagnostic` entries instead of aborting the

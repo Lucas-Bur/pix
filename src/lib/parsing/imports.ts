@@ -89,6 +89,8 @@ const READERS: Readonly<Record<string, typeof scriptImports>> = {
   ".mjs": scriptImports,
   ".cjs": scriptImports,
   ".jsx": scriptImports,
+  ".vue": scriptImports,
+  ".svelte": scriptImports,
   ".py": pythonImports,
   ".rs": rustImports,
 }

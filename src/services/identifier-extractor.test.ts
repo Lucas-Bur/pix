@@ -151,6 +151,31 @@ describe("IdentifierExtractor service", () => {
     }),
   )
 
+  it.effect("reads the scripts of components", () =>
+    Effect.gen(function* () {
+      const text = `<template><Item @click="load" /></template>
+<script setup lang="ts">
+import Item from "./Item.vue"
+
+/** Loads. */
+function load() {
+  first()
+  second()
+}
+</script>`
+      const names = yield* withExtractor((svc) => extractFromFile(svc, "src/App.vue", text))
+      expect(names).toEqual([{ name: "load", kind: "function", chunkIndex: 0 }])
+      expect(yield* withExtractor((svc) => svc.extractModule("src/App.vue", text))).toEqual({
+        imports: [{ from: "./Item.vue", names: ["Item"] }],
+      })
+      expect(
+        yield* withExtractor((svc) =>
+          svc.enclosingDeclarations("src/App.vue", text, [{ startLine: 7, endLine: 8 }]),
+        ),
+      ).toEqual([Option.some({ name: "load", startLine: 5, endLine: 9 })])
+    }),
+  )
+
   it.effect("returns empty for non-code file extensions", () =>
     Effect.gen(function* () {
       const result = yield* withExtractor((svc) =>

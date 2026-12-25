@@ -21,6 +21,8 @@ export interface ExtensionEntry {
   readonly grammar: Grammar | null
   /** Grammar-specific declaration nodes used for identifier extraction. */
   readonly mapKind?: Record<string, IdentifierKind>
+  /** Whether only the `<script>` elements of the file are code for the grammar. */
+  readonly isComponent?: boolean
 }
 
 /**
@@ -100,8 +102,18 @@ const DEFAULT_EXTENSION_REGISTRY: Record<string, ExtensionEntry> = {
   ".rst": { processor: identityProcessor, grammar: null },
   // Web
   ".html": { processor: identityProcessor, grammar: null },
-  ".vue": { processor: identityProcessor, grammar: null },
-  ".svelte": { processor: identityProcessor, grammar: null },
+  ".vue": {
+    processor: identityProcessor,
+    grammar: "typescript",
+    mapKind: typescriptMapKind,
+    isComponent: true,
+  },
+  ".svelte": {
+    processor: identityProcessor,
+    grammar: "typescript",
+    mapKind: typescriptMapKind,
+    isComponent: true,
+  },
   ".astro": { processor: identityProcessor, grammar: null },
   ".css": { processor: identityProcessor, grammar: null },
   ".scss": { processor: identityProcessor, grammar: null },
