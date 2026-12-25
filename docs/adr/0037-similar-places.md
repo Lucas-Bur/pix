@@ -34,7 +34,7 @@ Measured on 2026-12-25 with trpc, django-oscar, nowinandroid, leveldb, and petcl
 - 41 best matches with a score of at least 0.6 were read. They were chosen by size and score from random functions.
   38 were real counterparts.
 - For 24 random chunks of leveldb, Elk, and petclinic-ms, the first related place was nearly always about the same topic.
-- Reading and hashing took 0.3 s for the 1,343 code files of trpc (5.7 MB), and the comparison 0.2 s.
+- Reading and hashing took 0.4 s for the 1,343 code files of trpc (5.7 MB), and the comparison 0.2 s.
 
 ## Consequences
 

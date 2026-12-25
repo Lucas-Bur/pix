@@ -63,15 +63,17 @@ const childBlocks = (parent: Block, text: string): readonly Block[] => {
 }
 
 /**
- * Find the smallest named declaration around each range that has all its lines and more. Whole
- * lines are compared, so `export`, a semicolon, or a comment behind the declaration make no
- * difference. `mapKind` selects the declaration nodes of the grammar.
+ * Find the smallest named declaration around each range that has all its lines and more, or with
+ * `orEqual` the outermost one that has exactly its lines. Whole lines are compared, so `export`, a
+ * semicolon, or a comment behind the declaration make no difference. `mapKind` selects the
+ * declaration nodes of the grammar.
  */
 export const enclosingDeclarations = (
   root: Parser.SyntaxNode,
   mapKind: Record<string, IdentifierKind>,
   text: string,
   ranges: readonly LineRange[],
+  orEqual = false,
 ): readonly Option.Option<EnclosingDeclaration>[] => {
   // Reading the children of a node is slow for long lists, and the ranges share most parents.
   const known = new Map<number, readonly Block[]>()
@@ -90,7 +92,7 @@ export const enclosingDeclarations = (
     let block: Block | undefined = file
     while (
       (block = childrenOf(block).find(
-        (child) => contains(child, range) && !contains(range, child),
+        (child) => contains(child, range) && (orEqual || !contains(range, child)),
       )) !== undefined
     ) {
       const { node, startLine, endLine } = block
@@ -100,6 +102,7 @@ export const enclosingDeclarations = (
       // `const { a, b } = ...` has no name of its own.
       if (name === undefined || others.length > 0) continue
       found = Option.some({ name: text.slice(name.startIndex, name.endIndex), startLine, endLine })
+      if (contains(range, block)) break
     }
     return found
   })

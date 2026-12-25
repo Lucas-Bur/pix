@@ -127,7 +127,7 @@ it.effect("pix similar says why it searches no copies", () => {
       }),
     )
     yield* run(["src/size.ts:1"])
-    yield* expectLogEntry(ref, { severity: "info", messageIncludes: "too short" })
+    yield* expectLogEntry(ref, { severity: "info", messageIncludes: "too few names" })
   }).pipe(Effect.provide(layer))
 })
 

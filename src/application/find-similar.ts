@@ -112,12 +112,9 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path
 
   /** Smallest named declaration that has all lines of a range. It can be the range itself. */
-  const declarationOf = (file: string, text: string, { startLine, endLine }: LineRange) =>
-    // The extractor leaves out a declaration that has exactly the lines of the range.
+  const declarationOf = (file: string, text: string, range: LineRange) =>
     identifierExtractor
-      .enclosingDeclarations(file, text, [
-        { startLine, endLine: endLine > startLine ? endLine - 1 : endLine },
-      ])
+      .enclosingDeclarations(file, text, [range], true)
       .pipe(Effect.map(([found]) => (found ? Option.getOrUndefined(found) : undefined)))
 
   /** Find the place in the index, and the lines that a single line stands for. */

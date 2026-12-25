@@ -38,7 +38,8 @@ const formatRelated = ({
 
 const SKIPPED = {
   "not-code": "Pix compares the structure of code only, not of documents and data",
-  "too-short": "The place is too short, so unrelated code has the same structure. Name more lines",
+  "too-short":
+    "Apart from imports and strings, the place has too few names and operators. Unrelated code has the same structure then",
 } as const
 
 const describeCopies = ({ copies, copyCount, copiesSkipped }: SimilarResult): string => {

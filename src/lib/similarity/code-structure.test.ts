@@ -50,6 +50,8 @@ it.each([
   ["a.kt", "package a.b\n\nimport a.b.C\nimport d.e.F\n"],
   ["a.java", "package a.b;\nimport java.util.List;\n"],
   ["a.rs", "use std::{\n  fs,\n  io,\n};\npub use a::b;\n"],
+  ["a.go", 'package a\n\nimport (\n\t"fmt"\n\tb "x/y" // note\n\n\t"z"\n)\nimport "q"\n'],
+  ["a.cs", "using System;\nusing A = B.C;\n"],
   ["a.h", '#ifndef A_H_\n#define A_H_\n#include <b>\n#include "c.h"\n'],
 ])("ignores the imports and guards at the start of %s", (file, preamble) => {
   const code = "a = b(c, d)\ne = f(g, h)\n"
@@ -59,6 +61,55 @@ it.each([
 it("keeps private members and a dynamic import", () => {
   expect(structure("this.#a = await import(b)\nc()")).not.toEqual(structure("this.\nc()"))
   expect(structure("import(a).then((b) => b.c())").length).toBeGreaterThan(0)
+})
+
+it.each([
+  ["a.sh", 'rm -rf build/*\ncp "$a"/* b # all /*\n', 'rm -rf dist/*\ncp "$c"/* d\n'],
+  ["a.py", "a = b // 2 + c(d)\n#\nif e(f):\n", "g = h // 7 + i(j) # half\nif k(l):\n"],
+  [
+    "a.tsx",
+    "<code>@a/*</code>\n<a>https://b.c</a>\n",
+    "<code>@b/*</code> // c\n<a>https://d.e</a>\n",
+  ],
+  [
+    "a.ts",
+    "a.replace(/\\/*$/, b)\nc(/^d?:\\/\\//.test(e))\n",
+    "f.replace(/\\/*$/, g) /* h */\ni(/^j?:\\/\\//.test(k))\n",
+  ],
+  ["a.sql", "select a from b -- c\nwhere d = 1", "select e /* f */ from g\nwhere h = 2"],
+  ["a.vue", "<!-- a /* -->\n<p>{{ b }}</p>", "<p>{{ c }}</p>"],
+  ["a.php", "#[A]\n$b = c($d); # e", "#[F]\n$g = h($i); // j"],
+  ["a.py", "def a():\n  '''It's\n  b\n  '''\n  return c", 'def d():\n  """Text"""\n  return e'],
+])("reads the comments of %s", (file, left, right) => {
+  expect(structure(left, file)).toEqual(structure(right, file))
+  expect(structure(`${left}\nx(y, z)`, file).length).toBeGreaterThan(structure(left, file).length)
+})
+
+it("knows that a multiline string ends on a later line", () => {
+  const text = "const a = b(c, d)\nconst e = f(`g\nh\ni`)\n"
+  expect(codeStructure("a.ts", text).endLines.at(-1)).toBe(4)
+  const inner = runsWithin(codeStructure("a.ts", text), { startLine: 1, endLine: 2 })
+  expect(inner.length).toBeLessThan(codeStructure("a.ts", text).runs.length)
+})
+
+it("does not take a package block for an import", () => {
+  expect(structure("package a {\n  b(c, d)\n}", "a.scala").length).toBeGreaterThan(0)
+})
+
+it.each([
+  ["import {\n", 40_000],
+  ["from a import (b\n", 30_000],
+  ['\\"', 200_000],
+  ["\\`", 200_000],
+  ["/* ", 200_000],
+  ["{ a: 1, b: 2 },\n", 40_000],
+])("reads many %j in a short time", (part, count) => {
+  const text = part.repeat(count)
+  const start = performance.now()
+  const entry = codeStructure("a.ts", text)
+  const searched = entry.runs.slice(0, 40)
+  createCopyFinder(searched, new Map(), 1)(entry, 0.6, () => false)
+  expect(performance.now() - start).toBeLessThan(4_000)
 })
 
 it("finds copies with their lines, several in one file, and not the place itself", () => {
