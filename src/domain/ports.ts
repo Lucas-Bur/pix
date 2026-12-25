@@ -22,6 +22,7 @@ import type {
   InferenceError,
   TokenLimitError,
   AllProcessorErrors,
+  UnreadableDatabaseError,
   VectorDecodeError,
 } from "./errors.js"
 import type { IdentifierIndexMaps } from "./identifier-index.js"
@@ -53,6 +54,7 @@ import type {
   ParserState,
   RuntimeInspection,
   UserDirectoryInspection,
+  WriteFailure,
 } from "./setup.js"
 import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "./sparse.js"
 
@@ -767,12 +769,14 @@ export class SetupInspector extends Context.Service<
     readonly server: (url: string) => Effect.Effect<void, ModelLoadError>
     /** Check that pix reaches a server on this machine. */
     readonly localConnections: Effect.Effect<void, StoreError>
-    /** Nothing means that the project has no index. Fails when it cannot be read. */
-    readonly index: Effect.Effect<Option.Option<IndexInspection>, StoreError>
+    /** Nothing means that the project has no index. */
+    readonly index: Effect.Effect<Option.Option<IndexInspection>, UnreadableDatabaseError>
     /** Why pix cannot write the index of the current project. */
-    readonly projectDirectory: Effect.Effect<Option.Option<string>>
-    /** Path of the embedding cache, or nothing when it is off. Fails when the file is damaged. */
-    readonly embeddingCache: Effect.Effect<Option.Option<string>, StoreError>
+    readonly projectDirectory: Effect.Effect<Option.Option<WriteFailure>>
+    /** Path of the embedding cache, or nothing when it is off. */
+    readonly embeddingCache: Effect.Effect<Option.Option<string>, UnreadableDatabaseError>
+    /** Whether pix processes share their models through the background model server. */
+    readonly sharesModels: Effect.Effect<boolean>
     readonly modelDirectory: Effect.Effect<UserDirectoryInspection>
     /** Directories for parsers, the embedding cache, the project list, and the query log. */
     readonly otherDirectories: Effect.Effect<readonly UserDirectoryInspection[]>

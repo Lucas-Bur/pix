@@ -17,7 +17,6 @@ export type SetupCheckId =
   | "dense-model"
   | "sparse-model"
   | "reranker"
-  | "model-server"
   | "model-directory"
   | "embedding-cache"
   | "user-directories"
@@ -74,9 +73,15 @@ export type IndexInspection =
       readonly lacksBase: boolean
     }
 
+/** Why pix cannot write a file or directory. */
+export interface WriteFailure {
+  /** `not-a-directory` means that a file is in the way. */
+  readonly kind: "no-access" | "not-a-directory"
+  readonly message: string
+}
+
 /** Directory for the data of all projects. */
 export interface UserDirectoryInspection {
   readonly path: string
-  /** Why pix cannot write there. */
-  readonly failure?: string
+  readonly failure?: WriteFailure
 }

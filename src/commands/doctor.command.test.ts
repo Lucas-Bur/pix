@@ -18,15 +18,24 @@ const broken: SetupCheck = { id: "index", state: "problem", message: "broken", n
 const checksLayer = (checks: readonly SetupCheck[]) =>
   Layer.succeed(CheckSetup, { check: Effect.succeed(checks) })
 
-it.effect("prints each check with its state and next step, and succeeds with warnings", () => {
+it.effect("prints what is wrong first and the rest in one block", () => {
+  const { ref, layer } = silentDisplay()
+  return Effect.gen(function* () {
+    yield* Effect.exit(run(["doctor"]))
+    const output = (yield* Ref.get(ref)).filter(({ _tag }) => _tag === "log" || _tag === "text")
+    expect(output).toMatchObject([
+      { severity: "error", message: "problem · Index: broken\nNext: do that" },
+      { severity: "warn", message: "warning · Parsers: slow\nNext: do this" },
+      { message: "In order:\nSettings: fine" },
+      { severity: "error", message: "Problems: 1, warnings: 1" },
+    ])
+  }).pipe(Effect.provide(Layer.mergeAll(layer, checksLayer([fine, slow, broken]), memoryFsLayer())))
+})
+
+it.effect("succeeds with warnings", () => {
   const { ref, layer } = silentDisplay()
   return Effect.gen(function* () {
     yield* run(["doctor"])
-    yield* expectLogEntry(ref, { severity: "success", messageIncludes: "ok · Settings: fine" })
-    yield* expectLogEntry(ref, {
-      severity: "warn",
-      messageIncludes: "warning · Parsers: slow\nNext: do this",
-    })
     yield* expectLogEntry(ref, { severity: "success", messageIncludes: "Problems: 0, warnings: 1" })
   }).pipe(Effect.provide(Layer.mergeAll(layer, checksLayer([fine, slow]), memoryFsLayer())))
 })

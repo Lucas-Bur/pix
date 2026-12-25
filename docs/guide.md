@@ -130,20 +130,21 @@ Parsers are installed once for all projects, from registry.npmjs.org. `pix index
 
 ```text
 $ pix doctor
-◆  ok · Installation: Node.js 26.15.1, and the native modules load
-◆  ok · Settings: .pix/config.json is valid
-◆  ok · Project directory: Pix can write its index to .pix
-■  problem · Index: .pix/index.db cannot be read: file is not a database
+■  problem · Index: .pix/index.db is damaged: file is not a database
 │  Next: Delete .pix/index.db, then run pix index
 ▲  warning · Parsers: Pix splits these files along lines, because their parser is not installed or does not load: 2 typescript
 │  Next: pix parser add typescript
-...
+│  In order:
+│  Installation: Node.js 26.15.1, and the native modules load
+│  Settings: .pix/config.json is valid
+│  Project directory: Pix can write its index to .pix
+│  ...
 ■  Problems: 1, warnings: 1
 ```
 
 Each check has one of three states:
 
-- `ok`: nothing to do. This includes models and a llama.cpp build that are missing and that the next query downloads.
+- `ok`: nothing to do. This includes everything that the next query does by itself, such as downloading a missing model or updating an index of an older pix version.
 - `warning`: pix works, but not as well as it could, for example without a parser. `Next` says what to do.
 - `problem`: a query fails, crashes, or cannot start. `Next` says what to do.
 
@@ -166,7 +167,6 @@ The exit code is 1 if there is a problem, and 0 otherwise, also with warnings.
 | `dense-model`       | The SHA-256 of the model file, or whether [your own server](./llama-cpp.md#project-settings-and-model-presets) offers the model |
 | `sparse-model`      | The SHA-256 of the model files                                                                                                  |
 | `reranker`          | The same for the reranker. With your own server, whether it answers. Only if the reranker is on                                 |
-| `model-server`      | Whether the [background process](./llama-cpp.md#background-model-server) runs                                                   |
 | `model-directory`   | Whether pix can write there                                                                                                     |
 | `embedding-cache`   | Whether the file is intact                                                                                                      |
 | `user-directories`  | Whether pix can write the directories for parsers, the cache, the project list, and the query log                               |
@@ -198,8 +198,11 @@ This lists only what needs attention:
 pix doctor --json | jq '.checks[] | select(.state != "ok")'
 ```
 
+If a file is in the way of `.pix`, or your user has no access to it, only `project-directory` reports that, and the checks that need its files are left out. The same applies to the cache and `user-directories`.
+
 Limits:
 
+- It does not check an index while another process writes it or after an interrupted write. Then `index` is a warning and says so.
 - It does not test the network, so a blocked download shows up only with the next query.
 - It does not run your models. A server of your own can still have the wrong pooling mode or dimensions.
 - On Windows, it cannot see that access rules of a directory forbid writing.

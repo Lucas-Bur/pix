@@ -14,12 +14,17 @@ import {
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
 import { DEFAULT_CONFIG } from "../domain/config.js"
 import type { IndexDiagnostic } from "../domain/diagnostics.js"
-import { AliasStoreError, ConfigError, ModelLoadError, StoreError } from "../domain/errors.js"
+import {
+  AliasStoreError,
+  ConfigError,
+  ModelLoadError,
+  StoreError,
+  UnreadableDatabaseError,
+} from "../domain/errors.js"
 import { INDEX_CONTENT_VERSION, type IndexMeta } from "../domain/index-data.js"
 import type { ParserName } from "../domain/parsers.js"
 import {
   ConfigStore,
-  ModelServer,
   ProjectRegistry,
   QueryAliasStore,
   Scanner,
@@ -60,7 +65,12 @@ const healthy: SetupInspector["Service"] = {
   embeddingCache: Effect.succeedSome("/cache/embeddings.db"),
   modelDirectory: Effect.succeed({ path: "/models" }),
   otherDirectories: Effect.succeed([{ path: "/parsers" }]),
+  sharesModels: Effect.succeed(true),
 }
+
+const noAccess = { kind: "no-access", message: "no access" } as const
+const unreadable = (reason: UnreadableDatabaseError["reason"]) =>
+  Effect.fail(new UnreadableDatabaseError({ message: "details", path: "/x.db", reason }))
 
 interface Setup {
   readonly inspector?: Partial<SetupInspector["Service"]>
@@ -68,7 +78,6 @@ interface Setup {
   readonly files?: readonly string[]
   readonly configStore?: Layer.Layer<ConfigStore>
   readonly aliasStore?: Layer.Layer<QueryAliasStore>
-  readonly running?: boolean
 }
 
 /** Run all checks and return them by their id. */
@@ -78,14 +87,11 @@ const check = ({
   files = ["a.ts"],
   configStore,
   aliasStore,
-  running = false,
 }: Setup = {}) => {
-  const status = { pid: 7, models: [{ model: "m", useCpu: false, clients: 1 }] }
   const infrastructure = Layer.mergeAll(
     configStore ?? ConfigStoreLive,
     aliasStore ?? QueryAliasStoreLive,
     Layer.succeed(SetupInspector, { ...healthy, ...inspector }),
-    Layer.mock(ModelServer, { status: Effect.succeed(running ? status : null) }),
     Layer.mock(ProjectRegistry, {
       resolve: (root) => {
         if (root === "gone") return Effect.fail(new StoreError({ message: "gone is no directory" }))
@@ -139,7 +145,6 @@ it.effect("finds nothing wrong on a complete setup and leaves out what does not 
       "llama-server",
       "dense-model",
       "sparse-model",
-      "model-server",
       "model-directory",
       "embedding-cache",
       "user-directories",
@@ -271,27 +276,39 @@ it.effect.each<[string, Partial<SetupInspector["Service"]>, SetupCheckId, object
   ],
   [
     "a project without write access",
-    { projectDirectory: Effect.succeedSome("no access") },
+    { projectDirectory: Effect.succeedSome(noAccess) },
     "project-directory",
     { state: "problem", message: expect.stringContaining("no access") },
   ],
   [
     "a damaged index",
-    { index: Effect.fail(new StoreError({ message: "malformed" })) },
+    { index: unreadable("damaged") },
     "index",
-    { state: "problem", message: "malformed", next: "Delete .pix/index.db, then run pix index" },
+    { state: "problem", next: "Delete /x.db, then run pix index" },
+  ],
+  [
+    "an index that another process locks",
+    { index: unreadable("locked") },
+    "index",
+    { state: "warning", next: "Try again in a moment" },
+  ],
+  [
+    "an index that cannot be read without changing it",
+    { index: unreadable("unchecked") },
+    "index",
+    { state: "warning", next: expect.stringMatching(/^Run pix status/) },
   ],
   [
     "an old index",
     { index: Effect.succeedSome({ layout: "older" }) },
     "index",
-    { state: "warning", next: "pix index" },
+    { state: "ok", message: expect.stringContaining("The next query updates the index") },
   ],
   [
     "an index with old chunks",
     { index: Effect.succeedSome(indexWith({ contentVersion: INDEX_CONTENT_VERSION - 1 })) },
     "index",
-    { state: "warning", message: expect.stringContaining("older pix version") },
+    { state: "ok", message: expect.stringContaining("older pix version") },
   ],
   [
     "an index of a newer version",
@@ -309,14 +326,14 @@ it.effect.each<[string, Partial<SetupInspector["Service"]>, SetupCheckId, object
     "a worktree without its base index",
     { index: Effect.succeedSome(indexWith({}, true)) },
     "index",
-    { state: "warning", message: expect.stringContaining("base.db") },
+    { state: "ok", message: expect.stringContaining("base.db") },
   ],
   [
     "an index of another model",
     { index: Effect.succeedSome(indexWith({ model: 'llama.cpp:["jina-v2-code","x",768]' })) },
     "index",
     {
-      state: "warning",
+      state: "ok",
       message: expect.stringContaining("jina-v2-code, but the settings select f2llm-v2-80m"),
     },
   ],
@@ -324,7 +341,7 @@ it.effect.each<[string, Partial<SetupInspector["Service"]>, SetupCheckId, object
     "an index with another chunk size",
     { index: Effect.succeedSome(indexWith({ chunkTokens: 100 })) },
     "index",
-    { state: "warning", message: expect.stringContaining("settings of the models or chunks") },
+    { state: "ok", message: expect.stringContaining("settings of the models or chunks") },
   ],
   [
     "a system without llama.cpp",
@@ -358,15 +375,21 @@ it.effect.each<[string, Partial<SetupInspector["Service"]>, SetupCheckId, object
   ],
   [
     "a damaged cache",
-    { embeddingCache: Effect.fail(new StoreError({ message: "malformed", path: "/c.db" })) },
+    { embeddingCache: unreadable("damaged") },
     "embedding-cache",
-    { state: "warning", next: expect.stringContaining("Delete /c.db") },
+    { state: "warning", next: expect.stringContaining("Delete /x.db") },
+  ],
+  [
+    "a cache that another process locks",
+    { embeddingCache: unreadable("locked") },
+    "embedding-cache",
+    { state: "ok", message: "/x.db. Its content is not checked: details" },
   ],
   [
     "directories without write access",
-    { otherDirectories: Effect.succeed([{ path: "/p", failure: "no access to /p" }]) },
+    { otherDirectories: Effect.succeed([{ path: "/p", failure: noAccess }]) },
     "user-directories",
-    { state: "warning", message: expect.stringContaining("no access to /p") },
+    { state: "warning", next: "Give your user read and write access to it" },
   ],
   [
     "a proxy between pix and its servers",
@@ -384,7 +407,7 @@ it.effect.each<[string, Partial<SetupInspector["Service"]>, SetupCheckId, object
   Effect.gen(function* () {
     const checks = yield* check({ inspector })
     expect(checks.get(id)).toMatchObject(expected)
-    expect(checks.size).toBe(13)
+    expect(checks.size).toBe(12)
   }),
 )
 
@@ -421,7 +444,8 @@ it.effect("reports only the parsers that files of the project need", () =>
     })
     expect(yield* withStates({ go: "missing", rust: "crashing" })).toMatchObject({
       state: "problem",
-      next: "pix parser remove rust, then pix parser add rust",
+      message: expect.stringMatching(/damaged parsers: rust\. .*: 2 go$/),
+      next: "pix parser remove rust, then pix parser add rust go",
     })
   }),
 )
@@ -505,13 +529,14 @@ it.effect("reports a managed model that has no preset", () =>
 
 it.effect("needs a writable model directory only for downloads", () =>
   Effect.gen(function* () {
-    const modelDirectory = Effect.succeed({ path: "/models", failure: "no access" })
+    const modelDirectory = Effect.succeed({ path: "/models", failure: noAccess })
     const stateWith = (inspector: Partial<SetupInspector["Service"]>) =>
       Effect.map(
         check({ inspector: { modelDirectory, ...inspector } }),
         (checks) => checks.get("model-directory")?.state,
       )
     expect(yield* stateWith({})).toBe("warning")
+    expect(yield* stateWith({ sharesModels: Effect.succeed(false) })).toBe("ok")
     expect(yield* stateWith({ llamaServer: Effect.succeedNone })).toBe("problem")
     expect(
       yield* stateWith({ model: () => Effect.succeedSome({ needsDownload: true, damaged: [] }) }),
@@ -519,9 +544,46 @@ it.effect("needs a writable model directory only for downloads", () =>
   }),
 )
 
-it.effect("shows the running model server", () =>
+it.effect("reports one reason for a project directory that cannot be used", () =>
   Effect.gen(function* () {
-    const checks = yield* check({ running: true })
-    expect(checks.get("model-server")?.message).toBe("Running as process 7 with 1 model loaded")
+    const configStore = Layer.mock(ConfigStore, {
+      readConfig: Effect.fail(new ConfigError({ message: "Failed to read config.json" })),
+      configExists: Effect.succeed(false),
+    })
+    const failure = { kind: "not-a-directory", message: ".pix is not a directory" } as const
+    const inspector = {
+      projectDirectory: Effect.succeedSome(failure),
+      index: Effect.succeedNone,
+    }
+    const checks = yield* check({ configStore, inspector })
+    expect([...checks].filter(([, { state }]) => state !== "ok")).toEqual([
+      [
+        "project-directory",
+        {
+          state: "problem",
+          message: "Pix cannot write its index. .pix is not a directory",
+          next: "Move or delete this file",
+        },
+      ],
+    ])
+    for (const id of ["settings", "aliases", "index", "dense-model"] as const)
+      expect(checks.has(id)).toBe(false)
+  }),
+)
+
+it.effect("leaves missing access to a database to the check of its directory", () =>
+  Effect.gen(function* () {
+    const checks = yield* check({
+      inspector: {
+        projectDirectory: Effect.succeedSome(noAccess),
+        otherDirectories: Effect.succeed([{ path: "/x.db", failure: noAccess }]),
+        index: unreadable("no-access"),
+        embeddingCache: unreadable("no-access"),
+      },
+    })
+    const wrong = [...checks].filter(([, { state }]) => state !== "ok").map(([id]) => id)
+    expect(wrong).toEqual(["project-directory", "user-directories"])
+    expect(checks.has("index")).toBe(false)
+    expect(checks.has("embedding-cache")).toBe(false)
   }),
 )

@@ -22,7 +22,7 @@
   so stdout contains only JSON with `--json` and no error appears twice or with a stack trace. Only a
   crash, which is a bug in pix, prints its stack trace, on stderr.
 - Every command writes its output to `.pix/logs`. A command that must not change files sets `WritesEventLog` to false.
-  Read SQLite databases there with `openForReading` in `src/services/setup-inspector.ts`, because even a read-only
+  Read SQLite databases there with `readDatabase` in `src/services/setup-inspector.ts`, because even a read-only
   connection creates files next to a WAL database.
 - A new requirement of pix, such as another model, directory, or server, needs a check in `pix doctor`.
 - Error messages name the affected file or setting and the next step. MCP clients see only `message`.

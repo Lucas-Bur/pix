@@ -3,7 +3,6 @@ import { Layer } from "effect"
 
 import { CheckSetupLive } from "../application/check-setup.js"
 import { ConfigStoreLive } from "../services/config-store.js"
-import { ModelServerLive } from "../services/model-server.js"
 import { ProjectRegistryLive } from "../services/project-registry.js"
 import { QueryAliasStoreLive } from "../services/query-alias-store.js"
 import { ScannerLive } from "../services/scanner.js"
@@ -17,7 +16,6 @@ export const DoctorLayer = CheckSetupLive.pipe(
   Layer.provide(
     Layer.mergeAll(
       ConfigStoreLive,
-      ModelServerLive,
       ProjectRegistryLive,
       QueryAliasStoreLive,
       ScannerLive,

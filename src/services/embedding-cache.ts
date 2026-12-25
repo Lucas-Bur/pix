@@ -4,12 +4,12 @@ import { dirname } from "node:path"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { Clock, Context, Effect, Layer, Schema, Scope } from "effect"
 import { SqlClient } from "effect/sql"
-import { isSqlError } from "effect/sql/SqlError"
 import * as SqlSchema from "effect/sql/SqlSchema"
 
 import { StoreError } from "../domain/errors.js"
 import { EmbeddingCache } from "../domain/ports.js"
 import { contentHash } from "../lib/content-hash.js"
+import { isDamaged } from "../lib/errors/sqlite-error.js"
 import { embeddingCacheFile } from "../lib/model-directory.js"
 
 /** Size at which the least recently used entries are removed. */
@@ -34,10 +34,6 @@ const removeFiles = (filename: string) =>
   Effect.tryPromise(async () => {
     for (const suffix of ["", "-wal", "-shm"]) await rm(filename + suffix, { force: true })
   })
-
-/** SQLite result codes 11 (`SQLITE_CORRUPT`) and 26 (`SQLITE_NOTADB`). */
-const isDamaged = (error: unknown) =>
-  isSqlError(error) && /not a database|malformed/u.test(String(error.reason.cause))
 
 const openDatabase = (filename: string) =>
   Effect.gen(function* () {

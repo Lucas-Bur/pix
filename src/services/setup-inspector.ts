@@ -1,10 +1,9 @@
 import { execFile, type ExecFileException } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, statSync } from "node:fs"
 import { access, constants, stat } from "node:fs/promises"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { dirname, resolve } from "node:path"
-import { pathToFileURL } from "node:url"
 import { promisify } from "node:util"
 
 import { SqliteClient } from "@effect/sql-sqlite-node"
@@ -13,12 +12,14 @@ import { FetchHttpClient, HttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import * as SqlSchema from "effect/sql/SqlSchema"
 
-import { ModelLoadError, StoreError } from "../domain/errors.js"
+import { ModelLoadError, StoreError, UnreadableDatabaseError } from "../domain/errors.js"
 import type { ParserName } from "../domain/parsers.js"
 import { SetupInspector } from "../domain/ports.js"
-import type { ParserState, UserDirectoryInspection } from "../domain/setup.js"
+import type { ParserState, UserDirectoryInspection, WriteFailure } from "../domain/setup.js"
 import { SPARSE_DOCUMENT_MODEL } from "../domain/sparse.js"
 import { rootMessage } from "../lib/errors/error-format.js"
+import { isDamaged, isLocked } from "../lib/errors/sqlite-error.js"
+import { immutableAddress } from "../lib/immutable-address.js"
 import {
   embeddingCacheFile,
   modelDirectory,
@@ -31,12 +32,16 @@ import { MINIMUM_NODE_VERSION } from "../version.js"
 import { locateLlamaServer } from "./llama-binary.js"
 import { checkServedModel } from "./llama-embedder.js"
 import { managedModelFiles } from "./managed-llama.js"
+import { keepAliveMinutes } from "./model-server.js"
 import { sparseQueryFiles } from "./sparse-embedder.js"
 import { INDEX_PATH, INDEX_SCHEMA_VERSION } from "./sqlite-index-store/migrations.js"
 import { makeIndexReader } from "./sqlite-index-store/reader.js"
 
 const run = promisify(execFile)
 const require = createRequire(import.meta.url)
+
+/** Base index of a linked worktree. */
+const BASE_PATH = ".pix/base.db"
 
 /** A program that hangs must not block the report. */
 const PROCESS_TIMEOUT_MS = 10_000
@@ -156,33 +161,38 @@ const model = (name: string) =>
   })
 
 /** Why pix cannot write to a file or directory that exists. */
-const writeFailure = (path: string, mode: number) =>
+const accessFailure = (path: string, mode: number): Promise<WriteFailure | undefined> =>
   access(path, mode).then(
     () => undefined,
-    (cause: unknown) => `${path} is not readable and writable (${errorCode(cause)})`,
+    (cause: unknown) => ({
+      kind: "no-access",
+      message: `${path} is not readable and writable (${errorCode(cause)})`,
+    }),
   )
 
 /** Why pix cannot write to a directory, or create it when it does not exist yet. */
-const directoryFailure = async (directory: string): Promise<string | undefined> => {
+const directoryFailure = async (directory: string): Promise<WriteFailure | undefined> => {
   const path = resolve(directory)
   try {
-    if (!(await stat(path)).isDirectory()) return `${path} is not a directory`
+    if (!(await stat(path)).isDirectory())
+      return { kind: "not-a-directory", message: `${path} is not a directory` }
   } catch (cause) {
     const parent = dirname(path)
-    if (errorCode(cause) === "ENOENT" && parent !== path) return directoryFailure(parent)
-    return `${path} cannot be opened (${errorCode(cause)})`
+    if (["ENOENT", "ENOTDIR"].includes(errorCode(cause)) && parent !== path)
+      return directoryFailure(parent)
+    return { kind: "no-access", message: `${path} cannot be opened (${errorCode(cause)})` }
   }
-  return writeFailure(path, constants.R_OK | constants.W_OK | constants.X_OK)
+  return accessFailure(path, constants.R_OK | constants.W_OK | constants.X_OK)
 }
 
 /** Why pix cannot write a file, or create it when it does not exist yet. */
 const fileFailure = async (file: string) =>
   (await directoryFailure(dirname(file))) ??
-  ((await pathExists(file)) ? writeFailure(file, constants.R_OK | constants.W_OK) : undefined)
+  ((await pathExists(file)) ? accessFailure(file, constants.R_OK | constants.W_OK) : undefined)
 
 const inspectPath = async (
   path: string,
-  findFailure: (path: string) => Promise<string | undefined>,
+  findFailure: (path: string) => Promise<WriteFailure | undefined>,
 ): Promise<UserDirectoryInspection> => {
   const failure = await findFailure(path)
   return { path, ...(failure !== undefined && { failure }) }
@@ -201,32 +211,90 @@ const otherDirectories = Effect.promise(() => {
 
 // === Databases ===
 
+/** Changes when another process writes to a database. */
+const fingerprint = (file: string) =>
+  [file, `${file}-wal`]
+    .map((path) => statSync(path, { throwIfNoEntry: false }))
+    .map((info) => (info ? `${info.size} ${info.mtimeMs}` : "none"))
+    .join()
+
 /**
- * Open a database only for reading. SQLite would create two files next to it even then, unless the
- * address promises that nobody changes it. That holds when no other process has it open.
+ * Address for reading a database without creating files next to it. SQLite creates `-wal` and
+ * `-shm` even for reading, unless both exist or the address promises that nobody writes. Returns
+ * nothing when a write was interrupted and only a normal connection can complete it.
  */
-const openForReading = (filename: string) =>
+const readingAddress = (file: string): string | undefined => {
+  if (existsSync(`${file}-shm`) && existsSync(`${file}-wal`)) return file
+  const interrupted = statSync(`${file}-wal`, { throwIfNoEntry: false })?.size
+  return interrupted ? undefined : immutableAddress(file)
+}
+
+const WRITTEN = { reason: "locked", message: "another process is writing it" } as const
+
+const describeFailure = (cause: unknown) => {
+  if (isLocked(cause))
+    return { reason: "locked", message: "another process is writing it" } as const
+  return {
+    reason: isDamaged(cause) ? ("damaged" as const) : ("unchecked" as const),
+    message: rootMessage(cause),
+  }
+}
+
+/** Check a database and read from it, without changing it or creating files next to it. */
+const readDatabase = <A, E>(
+  path: string,
+  read: (sql: SqlClient.SqlClient) => Effect.Effect<A, E>,
+  attempts = 3,
+): Effect.Effect<A, UnreadableDatabaseError> =>
   Effect.gen(function* () {
-    const address = pathToFileURL(filename)
-    address.searchParams.set("immutable", "1")
-    const context = yield* Layer.build(
-      SqliteClient.layer({
-        filename: existsSync(`${filename}-wal`) ? filename : address.href,
-        readonly: true,
-        transformQueryNames: Text.camelToSnake,
-        transformResultNames: Text.snakeToCamel,
+    yield* Effect.tryPromise({
+      try: () => access(path, constants.R_OK),
+      catch: (cause) =>
+        new UnreadableDatabaseError({
+          path,
+          reason: "no-access",
+          message: errorCode(cause),
+          cause,
+        }),
+    })
+    const before = fingerprint(path)
+    const filename = readingAddress(path)
+    if (filename === undefined) {
+      const message = "another process did not finish writing it"
+      return yield* new UnreadableDatabaseError({ path, reason: "unchecked", message })
+    }
+    return yield* Effect.gen(function* () {
+      const context = yield* Layer.build(
+        SqliteClient.layer({
+          filename,
+          readonly: true,
+          busyTimeout: "1 second",
+          transformQueryNames: Text.camelToSnake,
+          transformResultNames: Text.snakeToCamel,
+        }),
+      )
+      const sql = Context.get(context, SqlClient.SqlClient)
+      const [row] = yield* sql<{ readonly quickCheck: string }>`PRAGMA quick_check(1)`
+      if (row?.quickCheck !== "ok") {
+        const message = row?.quickCheck.split("\n").at(-1) ?? "no answer"
+        return yield* new UnreadableDatabaseError({ path, reason: "damaged", message })
+      }
+      return yield* read(sql)
+    }).pipe(
+      Effect.scoped,
+      Effect.catch((cause) => {
+        // The promise that nobody writes was wrong, so the failure says nothing about the file.
+        if (fingerprint(path) !== before) {
+          if (attempts > 1) return readDatabase(path, read, attempts - 1)
+          return Effect.fail(new UnreadableDatabaseError({ path, ...WRITTEN }))
+        }
+        return Effect.fail(
+          cause instanceof UnreadableDatabaseError
+            ? cause
+            : new UnreadableDatabaseError({ path, cause, ...describeFailure(cause) }),
+        )
       }),
     )
-    const sql = Context.get(context, SqlClient.SqlClient)
-    const rows = yield* sql<{ readonly quickCheck: string }>`PRAGMA quick_check(1)`
-    const result = rows[0]?.quickCheck
-    if (result !== "ok") {
-      return yield* new StoreError({
-        message: result?.split("\n").at(-1) ?? "no answer",
-        path: filename,
-      })
-    }
-    return sql
   })
 
 const LayoutRow = Schema.Struct({ version: Schema.Finite })
@@ -258,56 +326,45 @@ const lacksBase = (sql: SqlClient.SqlClient) =>
       execute: () => sql`SELECT base_id AS id FROM base_ref`,
     })(undefined)
     if (Option.isNone(needed)) return false
-    return yield* Effect.gen(function* () {
-      const base = yield* openForReading(".pix/base.db")
-      const { id } = yield* SqlSchema.findOne({
+    if (!existsSync(BASE_PATH)) return true
+    return yield* readDatabase(BASE_PATH, (base) =>
+      SqlSchema.findOne({
         Request: Schema.Void,
         Result: BaseRow,
         execute: () => base`SELECT id FROM base_info`,
-      })(undefined)
-      return id !== needed.value.id
-    }).pipe(Effect.orElseSucceed(() => true))
+      })(undefined),
+    ).pipe(
+      Effect.match({
+        onSuccess: ({ id }) => id !== needed.value.id,
+        onFailure: ({ reason }) => reason === "damaged" || reason === "no-access",
+      }),
+    )
   })
 
-const inspectIndex = Effect.gen(function* () {
-  if (!existsSync(INDEX_PATH)) return Option.none()
-  const sql = yield* openForReading(INDEX_PATH)
-  const layout = yield* readLayout(sql)
-  if (layout === undefined) return Option.none()
-  if (layout !== INDEX_SCHEMA_VERSION)
-    return Option.some({ layout: layout < INDEX_SCHEMA_VERSION ? "older" : "newer" } as const)
-  const reader = makeIndexReader(sql)
-  const meta = yield* reader.selectMeta(undefined)
-  const sparse = yield* reader.selectSparseMeta(undefined)
-  // `pix reset` empties the database and keeps the file.
-  if (Option.isNone(meta) || Option.isNone(sparse)) return Option.none()
-  return Option.some({
-    layout: "current" as const,
-    meta: meta.value,
-    sparseContract: sparse.value,
-    lacksBase: yield* lacksBase(sql),
+const readIndex = (sql: SqlClient.SqlClient) =>
+  Effect.gen(function* () {
+    const layout = yield* readLayout(sql)
+    if (layout === undefined) return Option.none()
+    if (layout !== INDEX_SCHEMA_VERSION)
+      return Option.some({ layout: layout < INDEX_SCHEMA_VERSION ? "older" : "newer" } as const)
+    const reader = makeIndexReader(sql)
+    const meta = yield* reader.selectMeta(undefined)
+    const sparse = yield* reader.selectSparseMeta(undefined)
+    // `pix reset` empties the database and keeps the file.
+    if (Option.isNone(meta) || Option.isNone(sparse)) return Option.none()
+    return Option.some({
+      layout: "current" as const,
+      meta: meta.value,
+      sparseContract: sparse.value,
+      lacksBase: yield* lacksBase(sql),
+    })
   })
-}).pipe(
-  Effect.scoped,
-  Effect.mapError(
-    (cause) =>
-      new StoreError({
-        message: `${INDEX_PATH} cannot be read: ${rootMessage(cause)}`,
-        path: INDEX_PATH,
-        cause,
-      }),
-  ),
-)
 
 const embeddingCache = Effect.suspend(() => {
   const file = embeddingCacheFile()
   if (file === null) return Effect.succeedNone
   if (!existsSync(file)) return Effect.succeedSome(file)
-  return openForReading(file).pipe(
-    Effect.scoped,
-    Effect.as(Option.some(file)),
-    Effect.mapError((cause) => new StoreError({ message: rootMessage(cause), path: file, cause })),
-  )
+  return readDatabase(file, () => Effect.succeedSome(file))
 })
 
 // === Servers ===
@@ -367,11 +424,14 @@ export const SetupInspectorLive = Layer.effect(
           ),
         ),
       localConnections,
-      index: inspectIndex,
+      index: Effect.suspend(() =>
+        existsSync(INDEX_PATH) ? readDatabase(INDEX_PATH, readIndex) : Effect.succeedNone,
+      ),
       projectDirectory: Effect.promise(async () =>
         Option.fromUndefinedOr(await fileFailure(INDEX_PATH)),
       ),
       embeddingCache,
+      sharesModels: Effect.sync(() => keepAliveMinutes() > 0),
       modelDirectory: Effect.promise(() => inspectPath(modelDirectory(), directoryFailure)),
       otherDirectories,
     }

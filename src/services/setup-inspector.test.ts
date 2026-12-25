@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs"
 import {
   chmod,
   cp,
@@ -31,7 +32,19 @@ import { buildImportNameIndex } from "../lib/retrieval/import-names.js"
 import { SetupInspectorLive } from "./setup-inspector.js"
 import { SqliteIndexStoreLive } from "./sqlite-index-store.js"
 
-const fake = vi.hoisted(() => ({ missingExtension: false }))
+const fake = vi.hoisted(() => ({
+  missingExtension: false,
+  /** Called before each look at the size and time of a database. */
+  beforeStat: (_path: string): void => {},
+}))
+vi.mock(import("node:fs"), async (importOriginal) => {
+  const actual = await importOriginal()
+  const statSync = (path: string, options: object) => {
+    fake.beforeStat(path)
+    return actual.statSync(path, options)
+  }
+  return { ...actual, statSync: statSync as typeof actual.statSync }
+})
 vi.mock(import("./sqlite-index-store/client.js"), async (importOriginal) => {
   const actual = await importOriginal()
   return {
@@ -61,6 +74,7 @@ beforeEach(async () => {
   vi.stubEnv("LOCALAPPDATA", directory)
 })
 afterEach(async () => {
+  fake.beforeStat = () => {}
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   process.chdir(previous)
@@ -291,8 +305,9 @@ it.effect("treats an empty database as no index and names a damaged one", () =>
     expect(yield* inspected).toEqual(Option.none())
     yield* promise(() => writeFile(file, "no database ".repeat(100)))
     expect(yield* Effect.flip(inspected)).toMatchObject({
-      _tag: "StoreError",
-      message: ".pix/index.db cannot be read: file is not a database",
+      reason: "damaged",
+      path: ".pix/index.db",
+      message: "file is not a database",
     })
   }),
 )
@@ -305,7 +320,65 @@ it.effect("finds damage inside of an index", () =>
     bytes.fill(0xff, 4096 * 3, 4096 * 6)
     yield* promise(() => writeFile(file, bytes))
     const error = yield* Effect.flip(inspect((inspector) => inspector.index))
-    expect(error.message).toMatch(/^\.pix\/index\.db cannot be read: [^\n]+$/)
+    expect(error.reason).toBe("damaged")
+    expect(error.message).toMatch(/^[^\n]+$/)
+  }),
+)
+
+it.effect("does not take a write by another process for damage", () =>
+  Effect.gen(function* () {
+    yield* createIndex
+    const file = resolve(".pix/index.db")
+    const intact = readFileSync(file)
+    const inspected = inspect((inspector) => inspector.index)
+    const tearDuring = (failures: number) => {
+      let looks = 0
+      writeFileSync(file, "half written ".repeat(100))
+      fake.beforeStat = (path) => {
+        // The second look at the file follows a failure.
+        if (path !== ".pix/index.db" || ++looks % 2 === 1) return
+        writeFileSync(file, looks / 2 < failures ? "torn ".repeat(500 + looks) : intact)
+      }
+    }
+    tearDuring(1)
+    expect(Option.isSome(yield* inspected)).toBe(true)
+    tearDuring(9)
+    expect(yield* Effect.flip(inspected)).toMatchObject({ reason: "locked" })
+  }),
+)
+
+it.effect("reads no index whose last write was interrupted", () =>
+  Effect.gen(function* () {
+    yield* createIndex
+    const inspected = inspect((inspector) => inspector.index)
+    const wal = resolve(".pix/index.db-wal")
+    yield* promise(() => writeFile(wal, ""))
+    expect(Option.isSome(yield* inspected)).toBe(true)
+    yield* promise(() => writeFile(wal, "frames"))
+    const files = yield* promise(() => readdir(".pix"))
+    expect(yield* Effect.flip(inspected)).toMatchObject({ reason: "unchecked" })
+    expect(yield* promise(() => readdir(".pix"))).toEqual(files)
+  }),
+)
+
+it.effect("tells a locked index from a damaged one", () =>
+  Effect.gen(function* () {
+    yield* createIndex
+    const writer = new DatabaseSync(".pix/index.db")
+    writer.exec("PRAGMA journal_mode = WAL; UPDATE index_meta SET last_index = 7")
+    writer.exec("PRAGMA locking_mode = EXCLUSIVE; UPDATE index_meta SET last_index = 8")
+    const error = yield* Effect.flip(inspect((inspector) => inspector.index))
+    writer.close()
+    expect(error).toMatchObject({ reason: "locked", message: "another process is writing it" })
+  }),
+)
+
+it.effect("knows whether pix keeps models loaded", () =>
+  Effect.gen(function* () {
+    const inspected = inspect((inspector) => inspector.sharesModels)
+    expect(yield* inspected).toBe(true)
+    vi.stubEnv("PIX_KEEP_ALIVE", "0")
+    expect(yield* inspected).toBe(false)
   }),
 )
 
@@ -317,7 +390,7 @@ it.effect("reads the embedding cache only when there is one", () =>
     yield* promise(() => mkdir(dirname(file)))
     expect(yield* promise(() => readdir(dirname(file)))).toEqual([])
     yield* promise(() => writeFile(file, "no database ".repeat(100)))
-    expect(yield* Effect.flip(inspected)).toMatchObject({ path: file })
+    expect(yield* Effect.flip(inspected)).toMatchObject({ path: file, reason: "damaged" })
     yield* promise(() => rm(file))
     change(file, "CREATE TABLE embeddings (key TEXT)")
     expect(yield* inspected).toEqual(Option.some(file))
@@ -342,7 +415,12 @@ it.effect("names directories that pix cannot write, without creating any", () =>
     expect(yield* promise(() => readdir(directory))).toEqual(["project"])
 
     yield* promise(() => writeFile(path, ""))
-    expect(yield* models).toEqual({ path, failure: `${path} is not a directory` })
+    expect(yield* models).toEqual({
+      path,
+      failure: { kind: "not-a-directory", message: `${path} is not a directory` },
+    })
+    vi.stubEnv("PIX_MODEL_DIR", join(path, "inside"))
+    expect((yield* models).failure?.kind).toBe("not-a-directory")
     vi.stubEnv("PIX_EMBEDDING_CACHE", "off")
     vi.stubEnv("PIX_QUERY_LOG", "off")
     expect(yield* others).toHaveLength(2)
@@ -351,10 +429,17 @@ it.effect("names directories that pix cannot write, without creating any", () =>
 
 it.runIf(hasPermissions)("names files and directories without permission", async () => {
   const failure = () =>
-    Effect.runPromise(inspect((inspector) => inspector.projectDirectory).pipe(Effect.map(String)))
+    Effect.runPromise(
+      inspect((inspector) => inspector.projectDirectory).pipe(
+        Effect.map((found) => Option.getOrThrow(found).message),
+      ),
+    )
   await mkdir(".pix")
   await writeFile(".pix/index.db", "", { mode: 0o444 })
   expect(await failure()).toContain("index.db is not readable and writable (EACCES)")
+  await chmod(".pix/index.db", 0o000)
+  const unreadable = inspect((inspector) => inspector.index)
+  expect(await Effect.runPromise(Effect.flip(unreadable))).toMatchObject({ reason: "no-access" })
   await chmod(".pix", 0o555)
   expect(await failure()).toContain(".pix is not readable and writable (EACCES)")
   await chmod(".pix", 0o755)
@@ -363,5 +448,8 @@ it.runIf(hasPermissions)("names files and directories without permission", async
   vi.stubEnv("PIX_MODEL_DIR", models)
   const inspected = await Effect.runPromise(inspect((inspector) => inspector.modelDirectory))
   await chmod(project, 0o755)
-  expect(inspected.failure).toBe(`${models} cannot be opened (EACCES)`)
+  expect(inspected.failure).toEqual({
+    kind: "no-access",
+    message: `${models} cannot be opened (EACCES)`,
+  })
 })

@@ -12,7 +12,7 @@ import {
   UNKNOWN_FILE_TYPE,
   type IndexDiagnostic,
 } from "../domain/diagnostics.js"
-import type { AllConfigErrors, StoreError } from "../domain/errors.js"
+import type { AllConfigErrors, UnreadableDatabaseError } from "../domain/errors.js"
 import { fitsContract, INDEX_CONTENT_VERSION } from "../domain/index-data.js"
 import {
   DEFAULT_LLAMA_EMBEDDING_MODEL,
@@ -24,14 +24,13 @@ import {
 import type { ParserName } from "../domain/parsers.js"
 import {
   ConfigStore,
-  ModelServer,
   ProjectRegistry,
   QueryAliasStore,
   Scanner,
   SetupInspector,
 } from "../domain/ports.js"
 import { DEFAULT_ALIAS, type QueryAlias } from "../domain/query-alias.js"
-import type { IndexInspection, SetupCheck, SetupCheckId } from "../domain/setup.js"
+import type { IndexInspection, SetupCheck, SetupCheckId, WriteFailure } from "../domain/setup.js"
 import {
   SPARSE_CONTRACT,
   SPARSE_DOCUMENT_MODEL,
@@ -61,6 +60,10 @@ const problem = (message: string, next: string): Finding => ({ state: "problem",
 
 const UPDATE_PIX = "npm install --global @lucas-bur/pix"
 const ACCESS = "Give your user read and write access to it"
+const REPAIR: Readonly<Record<WriteFailure["kind"], string>> = {
+  "no-access": ACCESS,
+  "not-a-directory": "Move or delete this file",
+}
 const FIX_ALIASES =
   "Fix the file or delete it. In a linked worktree it can be that of the main checkout"
 
@@ -89,7 +92,7 @@ const managedModels = (config: Config | undefined): readonly string[] => {
 
 const describeIndex = (index: IndexInspection, config: Config | undefined): Finding => {
   const updates = (reason: string) =>
-    warning(`${reason}. The next query updates it first, which can take minutes`, "pix index")
+    ok(`${reason}. The next query updates the index, which can take minutes`)
   const newer = warning("A newer pix version wrote the index", UPDATE_PIX)
   const older = updates("An older pix version wrote the index")
   if (index.layout !== "current") return index.layout === "newer" ? newer : older
@@ -122,15 +125,33 @@ const describeIndex = (index: IndexInspection, config: Config | undefined): Find
   return ok(`It is intact and was last refreshed on ${time}`)
 }
 
-type ReadIndex = Effect.Effect<Option.Option<IndexInspection>, StoreError>
+type ReadIndex = Effect.Effect<Option.Option<IndexInspection>, UnreadableDatabaseError>
 
-const checkIndex = (index: ReadIndex, config: Config | undefined) =>
+const describeUnreadableIndex = ({ reason, message, path }: UnreadableDatabaseError): Finding => {
+  if (reason === "damaged")
+    return problem(`${path} is damaged: ${message}`, `Delete ${path}, then run pix index`)
+  if (reason === "locked")
+    return warning(`Not checked, because ${message}`, "Try again in a moment")
+  return warning(
+    `Not checked, because pix doctor cannot read ${path} without changing it: ${message}`,
+    "Run pix status, which opens the index like a query and shows whether it works",
+  )
+}
+
+const checkIndex = (
+  index: ReadIndex,
+  config: Config | undefined,
+  directoryFailure: WriteFailure | undefined,
+) =>
   Effect.match(index, {
-    onSuccess: Option.match({
-      onNone: () => ok("There is none yet. The next query creates it"),
-      onSome: (inspection) => describeIndex(inspection, config),
-    }),
-    onFailure: ({ message }) => problem(message, "Delete .pix/index.db, then run pix index"),
+    onSuccess: (found) => {
+      if (Option.isSome(found)) return describeIndex(found.value, config)
+      // Without access to the directory, pix can neither see nor create an index.
+      return directoryFailure ? undefined : ok("There is none yet. The next query creates it")
+    },
+    // The check of the directory reports missing access.
+    onFailure: (error) =>
+      error.reason === "no-access" ? undefined : describeUnreadableIndex(error),
   })
 
 /** Files that a user may expect to find. Other file types are never part of an index. */
@@ -160,7 +181,6 @@ const make = Effect.gen(function* () {
   const aliasStore = yield* QueryAliasStore
   const projects = yield* ProjectRegistry
   const scanner = yield* Scanner
-  const modelServer = yield* ModelServer
   const inspector = yield* SetupInspector
 
   const checkRuntime = Effect.map(inspector.runtime, ({ node, minimumNode, failures }) => {
@@ -232,13 +252,10 @@ const make = Effect.gen(function* () {
     ),
   )
 
-  const checkProjectDirectory = Effect.map(
-    inspector.projectDirectory,
-    Option.match({
-      onNone: () => ok("Pix can write its index to .pix"),
-      onSome: (failure) => problem(`Pix cannot write its index. ${failure}`, ACCESS),
-    }),
-  )
+  const checkProjectDirectory = (failure: WriteFailure | undefined) =>
+    failure
+      ? problem(`Pix cannot write its index. ${failure.message}`, REPAIR[failure.kind])
+      : ok("Pix can write its index to .pix")
 
   /** Parsers that the files of the project need, and how many files need each of them. */
   const findNeededParsers = (config: Config) =>
@@ -265,17 +282,22 @@ const make = Effect.gen(function* () {
       const names = (parsers: readonly { readonly parser: ParserName }[]) =>
         parsers.map(({ parser }) => parser).join(" ")
       const crashing = inState("crashing")
-      if (crashing.length > 0)
-        return problem(
-          `Pix crashes when it loads these damaged parsers: ${names(crashing)}`,
-          `pix parser remove ${names(crashing)}, then pix parser add ${names(crashing)}`,
-        )
       const unusable = [...inState("missing"), ...inState("broken")]
-      if (unusable.length === 0) return ok(`${names(needed)} installed, as this project needs`)
-      return warning(
-        `Pix splits these files along lines, because their parser is not installed or does not load: ${unusable.map(({ parser, files }) => `${files} ${parser}`).join(", ")}`,
-        `pix parser add ${names(unusable)}`,
-      )
+      const messages = [
+        ...(crashing.length > 0
+          ? [`Pix crashes when it loads these damaged parsers: ${names(crashing)}`]
+          : []),
+        ...(unusable.length > 0
+          ? [
+              `Pix splits these files along lines, because their parser is not installed or does not load: ${unusable.map(({ parser, files }) => `${files} ${parser}`).join(", ")}`,
+            ]
+          : []),
+      ]
+      if (messages.length === 0) return ok(`${names(needed)} installed, as this project needs`)
+      const add = `pix parser add ${names([...crashing, ...unusable])}`
+      return crashing.length > 0
+        ? problem(messages.join(". "), `pix parser remove ${names(crashing)}, then ${add}`)
+        : warning(messages.join(". "), add)
     })
 
   const checkLlamaServer = Effect.map(
@@ -348,14 +370,6 @@ const make = Effect.gen(function* () {
             ),
         })
 
-  const checkModelServer = Effect.map(modelServer.status, (status) =>
-    ok(
-      status === null
-        ? "Not running. Pix starts it when a command needs a model, unless PIX_KEEP_ALIVE is 0"
-        : `Running as process ${status.pid} with ${plural(status.models.length, "model")} loaded`,
-    ),
-  )
-
   /** The directory is only read once everything is downloaded. */
   const checkModelDirectory = (models: readonly string[]) =>
     Effect.gen(function* () {
@@ -366,13 +380,15 @@ const make = Effect.gen(function* () {
       const needsDownload =
         inspections.some(Option.exists((inspection) => inspection.needsDownload)) ||
         Option.exists(server, Option.isNone)
-      const next = `${ACCESS}, or select another directory with PIX_MODEL_DIR`
-      return needsDownload
-        ? problem(`Pix cannot download what is missing. ${failure}`, next)
-        : warning(
-            `Pix cannot start its background model server, so every command loads the models again. ${failure}`,
+      const next = `${REPAIR[failure.kind]}, or select another directory with PIX_MODEL_DIR`
+      if (needsDownload)
+        return problem(`Pix cannot download what is missing. ${failure.message}`, next)
+      return (yield* inspector.sharesModels)
+        ? warning(
+            `Pix cannot start its background model server, so every command loads the models again. ${failure.message}`,
             next,
           )
+        : ok(`${path}. Pix only has to read it, because PIX_KEEP_ALIVE is 0`)
     })
 
   const checkEmbeddingCache = Effect.match(inspector.embeddingCache, {
@@ -380,20 +396,26 @@ const make = Effect.gen(function* () {
       onNone: () => ok("Switched off with PIX_EMBEDDING_CACHE=off"),
       onSome: (path) => ok(path),
     }),
-    onFailure: ({ message, path }) =>
-      warning(
-        `Pix may compute known embeddings again, because it cannot read the cache: ${message}`,
-        `Delete ${path}. Pix creates it again`,
-      ),
+    onFailure: ({ reason, message, path }) => {
+      // The check of the user directories reports missing access.
+      if (reason === "no-access") return undefined
+      return reason === "damaged"
+        ? warning(
+            `Pix may compute known embeddings again, because ${path} is damaged: ${message}`,
+            `Delete ${path}. Pix creates it again`,
+          )
+        : ok(`${path}. Its content is not checked: ${message}`)
+    },
   })
 
   const checkOtherDirectories = Effect.map(inspector.otherDirectories, (directories) => {
     const failures = directories.flatMap(({ failure }) => (failure === undefined ? [] : [failure]))
+    const list = (texts: readonly string[]) => [...new Set(texts)].join("; ")
     return failures.length === 0
       ? ok("Pix can write its parsers, cache, project list, and query log")
       : warning(
-          `Pix cannot save all data that projects share. ${[...new Set(failures)].join("; ")}`,
-          ACCESS,
+          `Pix cannot save all data that projects share. ${list(failures.map(({ message }) => message))}`,
+          list(failures.map(({ kind }) => REPAIR[kind])),
         )
   })
 
@@ -421,7 +443,11 @@ const make = Effect.gen(function* () {
     )
 
   /** Checks of the current directory, which make no sense outside of a project. */
-  const checkProject = (config: Config | undefined, canLoadParsers: boolean) =>
+  const checkProject = (
+    config: Config | undefined,
+    canLoadParsers: boolean,
+    directoryFailure: WriteFailure | undefined,
+  ) =>
     Effect.gen(function* () {
       const index = yield* Effect.cached(inspector.index)
       const parsers = canLoadParsers
@@ -433,43 +459,51 @@ const make = Effect.gen(function* () {
             ),
           )
       const checks = [
-        report("project-directory", checkProjectDirectory),
-        report("index", checkIndex(index, config)),
+        report("project-directory", Effect.succeed(checkProjectDirectory(directoryFailure))),
+        report("index", checkIndex(index, config, directoryFailure)),
         report("skipped-files", checkSkippedFiles(index)),
         report("parsers", parsers),
       ]
       return (yield* Effect.all(checks, { concurrency: "unbounded" })).flat()
     })
 
-  const checkModels = (config: Config | undefined) => {
-    const reranker = config && activeReranker(config)
-    const unknownSettings = Effect.succeed(
-      warning(
-        "Not checked, because the settings are invalid",
-        "Fix the settings and run pix doctor",
-      ),
-    )
-    return [
-      report("dense-model", config ? checkDense(config.embedder) : unknownSettings),
-      report("sparse-model", checkManagedModel(SPARSE_DOCUMENT_MODEL)),
-      report("reranker", reranker ? checkReranker(reranker) : Effect.undefined),
-    ]
-  }
+  /** Checks that need the files in `.pix`. */
+  const checkSettingsFiles = (
+    settings: Result.Result<Config, AllConfigErrors>,
+    isProject: boolean,
+  ) => [report("settings", checkSettings(settings, isProject)), report("aliases", checkAliases)]
+
+  const checkDenseSettings = (config: Config | undefined) =>
+    config
+      ? checkDense(config.embedder)
+      : Effect.succeed(
+          warning(
+            "Not checked, because the settings are invalid",
+            "Fix the settings and run pix doctor",
+          ),
+        )
 
   const check = Effect.gen(function* () {
     const settings = yield* Effect.result(configStore.readConfig)
     const config = settingsOf(settings)
     const isProject = !isTooBroad(process.cwd()) || (yield* configStore.configExists)
+    const directoryFailure = isProject
+      ? Option.getOrUndefined(yield* inspector.projectDirectory)
+      : undefined
+    // One reason must not appear as the failure of every file in the directory.
+    const canReadSettings =
+      !directoryFailure || Result.isSuccess(settings) || settings.failure._tag !== "ConfigError"
     const runtime = yield* report("runtime", checkRuntime)
     const canLoadParsers = runtime.every(({ state }) => state !== "problem")
+    const reranker = config && activeReranker(config)
     const checks = yield* Effect.all(
       [
-        report("settings", checkSettings(settings, isProject)),
-        report("aliases", checkAliases),
-        isProject ? checkProject(config, canLoadParsers) : Effect.succeed([]),
+        ...(canReadSettings ? checkSettingsFiles(settings, isProject) : []),
+        isProject ? checkProject(config, canLoadParsers, directoryFailure) : Effect.succeed([]),
         report("llama-server", checkLlamaServer),
-        ...checkModels(config),
-        report("model-server", checkModelServer),
+        ...(canReadSettings ? [report("dense-model", checkDenseSettings(config))] : []),
+        report("sparse-model", checkManagedModel(SPARSE_DOCUMENT_MODEL)),
+        report("reranker", reranker ? checkReranker(reranker) : Effect.undefined),
         report("model-directory", checkModelDirectory(managedModels(config))),
         report("embedding-cache", checkEmbeddingCache),
         report("user-directories", checkOtherDirectories),
