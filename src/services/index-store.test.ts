@@ -62,6 +62,7 @@ const storeFixture = (
       chunks: chunks.map(
         (chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, { terms: [] }] as const,
       ),
+      documentTexts: [],
       identifierIndex: { exact: {}, split: {} },
       fileVectors: [],
       importNames: buildImportNameIndex([]),
@@ -314,6 +315,7 @@ it.effect("IndexStore.searchSparse executes exact IDF-weighted inner product in 
           { terms: [{ tokenId: 7, weight: 1 }] },
         ],
       ],
+      documentTexts: [],
       identifierIndex: { exact: {}, split: {} },
       fileVectors: [],
       importNames: buildImportNameIndex([]),
@@ -340,6 +342,7 @@ it.effect("IndexStore.persistIndex replaces sparse postings without stale terms"
     const persist = (tokenId: number) =>
       store.persistIndex({
         chunks: [[makeStoredChunk(), makeEmbedding(), { terms: [{ tokenId, weight: 1 }] }]],
+        documentTexts: [],
         identifierIndex: { exact: {}, split: {} },
         fileVectors: [],
         importNames: buildImportNameIndex([]),
@@ -492,6 +495,7 @@ it.effect("IndexStore.persistIndex rolls back when a chunk is invalid", () =>
             { terms: [] },
           ],
         ],
+        documentTexts: [],
         identifierIndex: { exact: {}, split: {} },
         fileVectors: [],
         importNames: buildImportNameIndex([]),
@@ -523,6 +527,7 @@ it.effect("IndexStore.searchFiles returns the closest files and forgets them on 
         { file: "near.ts", contentHash: "2", vector: near.vector },
         { file: "opposite.ts", contentHash: "3", vector: opposite.vector },
       ],
+      documentTexts: [],
       identifierIndex: { exact: {}, split: {} },
       importNames: buildImportNameIndex([]),
       bm25Index: buildBm25Index([{ index: 0, text: "hello" }]),

@@ -95,6 +95,7 @@ const createIndex = Effect.gen(function* () {
     bm25Index: indexSeed.bm25Index,
     identifierIndex: { exact: {}, split: {} },
     fileVectors: [],
+    documentTexts: [],
     importNames: buildImportNameIndex([]),
     files: [],
     sparseIdf: [],
@@ -160,6 +161,32 @@ it.effect("survives damaged parsers and tells them from missing and working ones
     yield* promise(() => truncate(rust, 100_000))
     const damaged = yield* inspect((inspector) => inspector.parsers(["rust"]))
     expect(damaged.get("rust")).toBe(process.platform === "linux" ? "crashing" : "broken")
+  }),
+)
+
+it.live("tells a working PDF parser from a missing, damaged, and crashing one", () =>
+  Effect.gen(function* () {
+    const inspected = inspect((inspector) => inspector.pdfParser)
+    expect(yield* inspected).toEqual({ state: "usable" })
+    const installed = dirname(bindingPath("pdf"))
+
+    vi.stubEnv("PIX_PARSER_DIR", join(directory, "parsers"))
+    expect(yield* inspected).toEqual({ state: "missing" })
+
+    const copy = dirname(bindingPath("pdf"))
+    yield* promise(() => cp(installed, copy, { recursive: true }))
+    const library = (yield* promise(() => readdir(copy))).find((name) => name.includes("pdfium"))!
+    yield* promise(() => writeFile(join(copy, library), "damaged"))
+    expect(yield* inspected).toMatchObject({ state: "broken" })
+
+    yield* promise(() => rm(copy, { recursive: true }))
+    yield* promise(() => mkdir(bindingPath("pdf"), { recursive: true }))
+    const module = join(bindingPath("pdf"), "index.js")
+    yield* promise(() => writeFile(module, "process.abort()"))
+    expect(yield* inspected).toMatchObject({
+      state: "broken",
+      reason: expect.stringContaining("crashed"),
+    })
   }),
 )
 

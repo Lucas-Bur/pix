@@ -17,6 +17,16 @@ packages, the port `ParserStore` installs and removes them, and `loadParser` in 
 their native modules. The extension registry names the grammar of each file type. A file without its parser is split
 along lines, and its diagnostic names the `parser`. The next refresh after an installation processes these files again.
 Tests copy all parsers from the dev dependencies (`tests/test-utils/install-parsers.ts`). See ADR-0035.
+The parser `pdf` is not a grammar but LiteParse, and PDFs without it are not indexed.
+
+### PDF
+
+The port `PdfParser` returns the pages of a PDF as Markdown. `readPdf` in `src/services/pdf-parser.ts` runs the native module in a
+process of its own with limits for time and memory. `joinPages` puts a line with a form feed between the pages, and the
+chunker sets the `page` of each chunk. Lines and offsets of these chunks refer to the extracted text, which the table
+`document_texts` in `.pix/index.db` keeps, so queries need neither the PDF nor the parser. The manifest has the hash of the PDF bytes.
+An `UnreadableFile` error, for example for a scan, leaves the file in the manifest without chunks, so it is not read again until
+it changes. See ADR-0036.
 
 ### Chunk
 
@@ -24,7 +34,7 @@ A piece of source code produced by the chunker. The chunks of a file cover all o
 whitespace between them. In AST-supported files the syntax tree suggests where to cut, and small
 neighbours are greedily packed by composite token count. Markdown is cut at its `#` headings. Other files
 without a parser use a token-aware line fallback. Stored as one metadata row in `.pix/index.db`; source text remains in the
-source file and is loaded only for selected query results. The effective per-chunk limit is the
+source file, or for a PDF in the index, and is loaded only for selected query results. The effective per-chunk limit is the
 optional configured `chunkTokens` cap constrained by the active Dense and Sparse `maxInputTokens`.
 `overlapLines` applies only to parserless fallback chunks. Chunk IDs use the exact source range.
 
@@ -520,7 +530,7 @@ Users add extensions to `skipExtensions` in `config.json` to opt out of indexing
 
 ### Lazy source text and context
 
-SQLite stores no source text or context. Query ranks persisted metadata first, then reads exact source offsets and requested context only for selected top-K results. The chunk content hash verifies that displayed source produced the ranked embedding. See ADR-0017.
+SQLite stores no source text or context, except for the text of PDFs. Query ranks persisted metadata first, then reads exact source offsets and requested context only for selected top-K results. The chunk content hash verifies that displayed source produced the ranked embedding. See ADR-0017.
 
 ### Multi-core search readiness
 
@@ -537,7 +547,7 @@ with ports-as-tags and adapters-as-layers. See [ADR 0003](docs/adr/0003-hexagona
 
 ### ContentExtractor
 
-Domain-level lookup table mapping file extensions to processing functions (`ContentExtractor`). Each processor is an `Effect<string, ProcessorError, FileSystem>` that extracts text from a file. Default processors: identity (code/text files read as-is), skip (binary/unsupported formats fail with `UnsupportedFormat`), transform (future: PDF extraction, Whisper transcription, etc.). Config allows users to add extensions to `skipExtensions` to opt out. Unknown extensions are skipped and reported at end of scan. Lives in `src/lib/config/processors.ts`.
+Domain-level lookup table mapping file extensions to processing functions (`ContentExtractor`). Each processor is an `Effect<string, ProcessorError, FileSystem>` that extracts text from a file. Default processors: identity (code/text files read as-is), skip (opted-out formats fail with `UnsupportedFormat`), transform (`pdfProcessor`). Config allows users to add extensions to `skipExtensions` to opt out. Unknown extensions are skipped and reported at end of scan. Lives in `src/lib/config/processors.ts`.
 
 ### Secret Patterns
 
@@ -550,11 +560,11 @@ contain only formats that identify a credential on their own.
 
 `maxFileBytes` in the config (1 MiB) leaves large files out before they are read and names each one as a
 `skipped-file` diagnostic. In the Alacritty repository, four generated JSON files caused 37,403 of the
-55,764 chunks.
+55,764 chunks. PDFs have a limit of 100 MiB, because their size depends on images.
 
 ### ProcessorError
 
-Domain error type for content extraction failures. Tagged variants: `UnsupportedFormat` (binary/unknown file type), `ExtractionFailed` (transform pipeline error). Distinct from `ChunkerError` — extraction happens before chunking.
+Domain error type for content extraction failures. Tagged variants: `UnsupportedFormat` (binary/unknown file type), `ExtractionFailed` (reading failed, another attempt may work), `UnreadableFile` (no accessible text until the file changes or its parser is installed). Distinct from `ChunkerError` — extraction happens before chunking.
 
 ### Chunker
 
@@ -590,7 +600,7 @@ Replaced `files: Record<string, number>` (unused) with `skipExtensions: readonly
 Lookup table that decides how each file extension is processed:
 
 - **Known code extensions** (`.ts`, `.py`, `.rs`, etc.) → ContentExtractor (identity) → Chunker → Embedder (MVP behavior)
-- **Known binary extensions** (`.pdf`, `.mp4`, `.jpg`, `.zip`, `.exe`, etc.) → Skip with info log; unknown/unrecognized extensions trigger a warning. Future Phase 2+ converts to text first (e.g. PDF→text extraction, MP4→Whisper transcription)
+- **Known binary extensions** (`.mp4`, `.jpg`, `.zip`, `.exe`, etc.) → Skip with info log; unknown/unrecognized extensions trigger a warning. Future Phase 2+ converts to text first (e.g. MP4→Whisper transcription)
 - **Future: AST preprocessing** — language-specific improvements beyond the shared top-level units
 - **Future: Extension→Processor mapping** — lookup table that decides how each file extension is processed
 - Multi-model support (OpenAI, Mistral, OpenRouter)

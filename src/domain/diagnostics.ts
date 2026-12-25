@@ -9,6 +9,8 @@ export const IndexDiagnosticSchema = Schema.Struct({
   message: Schema.String,
   /** Parser that the file needs and that was missing or did not load. */
   parser: Schema.optional(ParserNameSchema),
+  /** Reading the file reached a limit. `pix index` tries it again, a query does not. */
+  hitLimit: Schema.optional(Schema.Boolean),
   startLine: Schema.optional(Schema.Finite),
   endLine: Schema.optional(Schema.Finite),
   model: Schema.optional(Schema.String),

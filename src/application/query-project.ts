@@ -108,6 +108,7 @@ const fuseResults = (
       startOffset: entry.startOffset,
       endOffset: entry.endOffset,
       contentHash: entry.contentHash,
+      ...(entry.page !== undefined && { page: entry.page }),
       text: null,
       contextBefore: null,
       contextAfter: null,
@@ -167,21 +168,28 @@ const make = Effect.gen(function* () {
       startOffset: result.startOffset,
       endOffset: result.endOffset,
       contentHash: result.contentHash,
+      page: result.page,
       contextLines,
     })
 
   /**
    * Add the declaration around each result that is only a part of one. Each file is parsed once. A
-   * file that changed since indexing or cannot be read gets none, because the lines may be wrong.
+   * file that changed since indexing or cannot be read gets none, because the lines may be wrong. A
+   * PDF has no declarations.
    */
   const addDeclarations = <T extends RankedResult>(results: readonly T[]) =>
     Effect.gen(function* () {
       const declarations = new Map<T, EnclosingDeclaration>()
       yield* Effect.forEach(
-        Object.entries(Array.groupBy(results, ({ file }) => file)),
+        Object.entries(
+          Array.groupBy(
+            results.filter(({ page }) => page === undefined),
+            ({ file }) => file,
+          ),
+        ),
         ([file, matches]) =>
           Effect.gen(function* () {
-            const text = yield* contentExtractor.extract(file)
+            const { text } = yield* contentExtractor.extract(file)
             const current = matches.filter(
               (match) =>
                 contentHash(text.slice(match.startOffset, match.endOffset)) === match.contentHash,

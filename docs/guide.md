@@ -1,7 +1,7 @@
 # Guide
 
 - Search: [results](#results), [similar places](#find-similar-places), [several projects](#search-several-projects), [aliases](#aliases)
-- Set up: [indexed files](#indexed-files), [parsers](#parsers), [settings](#settings), [MCP server](#mcp-server)
+- Set up: [indexed files](#indexed-files), [parsers](#parsers), [PDF files](#pdf-files), [settings](#settings), [MCP server](#mcp-server)
 - Maintain: [index and status](#index-and-status), [check the setup](#check-the-setup), [stored data](#stored-data), [query log](#query-log)
 - Models: [llama.cpp setup](./llama-cpp.md)
 
@@ -14,6 +14,8 @@
 A match that is only a part of a function, class, or similar declaration also names it with its lines: `src/parser.ts:30-60 in parse (12-90)`. In JSON this is `"within": { "name": "parse", "startLine": 12, "endLine": 90 }`. If a match covers parts of two methods, pix names their class. This works for the languages that pix [splits along functions and classes](#indexed-files).
 
 `--only-path` (`--include`) and `--ignore-path` filter by path pattern. `--no-content` leaves out the source text, and `--context-lines` adds lines around it.
+
+A match in a PDF has a page instead of lines, see [PDF files](#pdf-files).
 
 With `--json`, `root` names the project that the paths belong to, and `otherRanges` lists the further matches. Errors go to stdout as well, with exit code 1 and a stable `code`:
 
@@ -86,6 +88,8 @@ The place is a file of the current project, relative to the current directory:
 | `src/a.ts:40`    | the smallest function, class, or similar declaration around the line |
 | `src/a.ts`       | the whole file                                                       |
 
+A PDF has no lines, so it is always searched as a whole. As a result it shows the [page](#pdf-files), in JSON as `page`.
+
 The two lists answer different questions, so their numbers cannot be compared:
 
 - **Same structure** lists copies, also with other names, values, comments, and formatting. The percentage says how much of the structure is equal, and places below 60 % are left out. This works for every programming language, also without a parser. It needs about 25 names, operators, and brackets, because shorter code looks alike everywhere. Imports do not count. Documents and data files have no structure to compare.
@@ -142,7 +146,8 @@ The options of the alias `default` apply to every query of the project, also ove
 
 Pix follows `.gitignore` and leaves out:
 
-- files above 1 MiB, see `maxFileBytes` in `.pix/config.json`
+- files above 1 MiB, see `maxFileBytes` in `.pix/config.json`. For PDF files the limit is 100 MiB.
+- PDF files, until their [parser](#pdf-files) is installed
 - files that contain a private key or an access token of AWS, GitHub, GitLab, or Slack. `pix index` names them. The patterns are in `secretPatterns`. After changing them, run `pix reset` and `pix index`.
 - symbolic links. Use `--root` to search a directory elsewhere.
 - files without an extension, unless their first line starts with `#!`
@@ -176,8 +181,56 @@ pix parser remove python
 | `go`         | Go                                                                                |
 | `c`          | C files. Headers need `cpp`, because C and C++ share the extension                |
 | `cpp`        | C++, and the headers of C and C++                                                 |
+| `pdf`        | No language, but the text of [PDF files](#pdf-files)                              |
 
 Parsers are installed once for all projects, from registry.npmjs.org. `pix index` and `pix status` name the parsers that indexed files are missing. With `--json`, `pix index` lists them as `missingParsers`, and a query has a `ParsersMissing` warning when a language first needs a parser. After an installation, the next query splits the affected files again. If pix crashes while it loads a damaged parser, for example after an incomplete copy, run `pix parser remove NAME` and then `add`. After a removal, indexed files stay as they are until they change.
+
+## PDF files
+
+Pix can search the text of PDF files, for example a specification next to the code. This needs the PDF parser, which takes 35 MB and is installed once for all projects:
+
+```bash
+pix parser add pdf
+```
+
+The next query reads the PDF files of the project. A result names the page, followed by the pages of further matches:
+
+```console
+$ pix query "integer division by zero" --top 1 --no-content
+#1  docs/riscv.pdf page 84, also 85, 65, 33 (score: 0.949)
+```
+
+Pages count from 1 at the start of the file, as in the page field of a PDF viewer. The numbers printed on the pages can differ. `--context-lines` stays on the page.
+
+With `--json` and over MCP, results and their `otherRanges` have an additional `page`. The lines are those of the extracted text and do not exist in the PDF:
+
+```json
+{
+  "rank": 1,
+  "score": 0.949,
+  "file": "docs/riscv.pdf",
+  "page": 84,
+  "startLine": 2395,
+  "endLine": 2417,
+  "otherRanges": [{ "page": 85, "startLine": 2419, "endLine": 2432 }]
+}
+```
+
+Pix does not search these PDF files. `pix index` and `pix status` name them with the reason, and the exit code stays 0:
+
+- PDF files that need a password
+- PDF files without text, such as scans. Pix does not recognize text in images. If only some pages are scanned, the others are searchable.
+- damaged files
+- files that take more than a minute for 50 pages or more than 2 GB of memory. This can also happen on a busy machine, so `pix index` tries them again each time. A query does not, because it would have to wait.
+- files above 100 MiB. A higher `maxFileBytes` raises this limit too.
+
+Pix tries the other files again when they change, or after `pix reset`. Lines that repeat at the top or bottom of the pages are left out.
+
+Reading takes about 5 ms per page. Computing the embeddings takes much longer, but only once: 2,134 pages took 160 seconds with an NVIDIA GPU, and 51 pages 13 seconds on a CPU. To leave PDF files out, add `".pdf"` to `skipExtensions` in `.pix/config.json`, or single paths to `ignoredPaths`.
+
+The index in `.pix` stores the text of the PDF files. Pix removes it when a PDF is deleted, changed, or contains a [secret](#indexed-files), and with `pix reset`. A linked worktree can have a copy of the main checkout's index, which keeps the old text until `pix reset` runs in that worktree. A token that a PDF wraps over two lines is not recognized as a secret.
+
+The parser is [LiteParse](https://github.com/run-llama/liteparse) under the Apache 2.0 license. Its package also contains PDFium, Tesseract, Leptonica, FreeType, and other libraries under their own licenses. The parser runs in a process of its own and does not use the network. On Linux it needs glibc 2.30, on macOS version 13, and on Windows the [Visual C++ runtime](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist).
 
 ## Settings
 
@@ -200,7 +253,7 @@ pix config show
 | `ignoredPaths`     | build folders  | Files to leave out, with the patterns of `.gitignore`                                                               |
 | `skipExtensions`   | none           | File types to leave out, for example `[".csv"]`                                                                     |
 | `ignoreGitignore`  | `false`        | With `true`, pix also indexes what Git ignores                                                                      |
-| `maxFileBytes`     | 1 MiB          | Larger files are left out                                                                                           |
+| `maxFileBytes` | 1 MiB | Larger files are left out. PDF files have a limit of 100 MiB, unless this is higher |
 | `secretPatterns`   | access tokens  | Regular expressions. A file with a match is left out, see [indexed files](#indexed-files)                           |
 | `testFiles`        | off            | Rank test files lower, see [path weights](#path-weights)                                                            |
 | `pathWeights`      | none           | Rank other files lower, see [path weights](#path-weights)                                                           |
@@ -259,7 +312,7 @@ The exit code is 1 if there is a problem, and 0 otherwise, also with warnings.
 | `project-directory` | Whether pix can write the index                                                                                                 |
 | `index`             | Whether the index is intact and fits the settings and this pix version, and when it was last refreshed                          |
 | `skipped-files`     | Files left out because of their size, a secret, or missing read access. Only if there are any                                   |
-| `parsers`           | The parsers that files of this project need                                                                                     |
+| `parsers`           | The parsers that files of this project need, and whether the PDF parser reads a small PDF                                       |
 | `llama-server`      | The llama.cpp that pix uses, by running `llama-server --version`                                                                |
 | `dense-model`       | The SHA-256 of the model file, or whether [your own server](./llama-cpp.md#project-settings-and-model-presets) offers the model |
 | `sparse-model`      | The SHA-256 of the model files                                                                                                  |
@@ -314,7 +367,7 @@ Limits:
 | Embedding cache | `~/.cache/pix/embeddings-1.db` | `%LOCALAPPDATA%\pix\embeddings-1.db` | `PIX_EMBEDDING_CACHE` |
 | Query log       | `~/.cache/pix/queries`         | `%LOCALAPPDATA%\pix\queries`         | `PIX_QUERY_LOG`       |
 
-All projects share the models, the parsers, and the cache. The cache holds up to about 1 GiB of hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE=off` turns it off, and `pix cache clear` empties it.
+The index also contains the text of PDF files. All projects share the models, the parsers, and the cache. The cache holds up to about 1 GiB of hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE=off` turns it off, and `pix cache clear` empties it.
 
 The first command that needs a model starts a [background process](./llama-cpp.md#background-model-server) that keeps it loaded for ten minutes after its last use.
 

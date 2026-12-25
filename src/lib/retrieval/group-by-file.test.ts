@@ -27,3 +27,10 @@ test("stops at the first file beyond the limit", () => {
     chunk("a.md", 1),
   ])
 })
+
+test("lists each page of a PDF once", () => {
+  const onPage = (page: number, startLine: number) => ({ ...chunk("a.pdf", startLine), page })
+  expect(groupByFile([onPage(2, 9), onPage(2, 14), onPage(5, 30), onPage(5, 33)], 1)).toEqual([
+    { ...onPage(2, 9), otherRanges: [{ page: 5, startLine: 30, endLine: 30 }] },
+  ])
+})

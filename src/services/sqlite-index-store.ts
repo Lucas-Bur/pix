@@ -18,6 +18,7 @@ import { ConfigStore, IndexStore } from "../domain/ports.js"
 import type {
   ChunkEntry,
   ChunkMetadata,
+  DocumentText,
   FileVector,
   IndexSnapshot,
   IndexStats,
@@ -31,6 +32,7 @@ import type {
 import { sparseContractsEqual } from "../domain/sparse.js"
 import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "../domain/sparse.js"
 import { contentHash } from "../lib/content-hash.js"
+import { PAGE_BREAK } from "../lib/pdf-pages.js"
 import { ConfigStoreLive } from "./config-store.js"
 import { makeBaseIndexes, noBaseIndexes, type BaseIndex } from "./sqlite-index-store/base-index.js"
 import { ExistingIndexDatabaseLive, SqliteIndexDatabaseLive } from "./sqlite-index-store/client.js"
@@ -94,6 +96,15 @@ const validateVector = (
         }),
       )
 
+/** Whether a refresh deletes or replaces the text of a PDF. */
+const lostText = (
+  previous: ReadonlyMap<string, string>,
+  current: readonly DocumentText[],
+): boolean => {
+  const texts = new Map(current.map(({ file, text }) => [file, text]))
+  return [...previous].some(([file, text]) => texts.get(file) !== text)
+}
+
 /** The part of an index that is stored in its base. */
 interface Overlay {
   readonly base: BaseIndex
@@ -114,12 +125,26 @@ const toIndexMeta = (row: IndexMetaRow): IndexMeta => ({
   devices: row.devices,
 })
 
+const toChunkMetadata = (row: ChunkMetadataRow): ChunkMetadata => ({
+  index: row.ordinal,
+  id: row.id,
+  idx: row.idx,
+  file: row.file,
+  startLine: row.startLine,
+  endLine: row.endLine,
+  startOffset: row.startOffset,
+  endOffset: row.endOffset,
+  contentHash: row.contentHash,
+  ...(row.page !== null && { page: row.page }),
+})
+
 /** Same position and text. Lines are compared because text before the chunk may have changed. */
 const isSameChunk = (known: ChunkMetadataRow, chunk: StoredChunk): boolean =>
   known.contentHash === chunk.contentHash &&
   known.startOffset === chunk.startOffset &&
   known.startLine === chunk.startLine &&
   known.endLine === chunk.endLine &&
+  known.page === (chunk.page ?? null) &&
   known.idx === chunk.idx
 
 const make = (directory: string | null) =>
@@ -165,10 +190,10 @@ const make = (directory: string | null) =>
       execute: (row) => sql`
       INSERT INTO chunks (
         ordinal, id, idx, file, start_line, end_line, start_offset, end_offset, content_hash,
-        embedding
+        page, embedding
       ) VALUES (
         ${row.ordinal}, ${row.id}, ${row.idx}, ${row.file}, ${row.startLine}, ${row.endLine},
-        ${row.startOffset}, ${row.endOffset}, ${row.contentHash},
+        ${row.startOffset}, ${row.endOffset}, ${row.contentHash}, ${row.page},
         vector_as_f32(${row.embedding}, ${row.embedding.byteLength / Float32Array.BYTES_PER_ELEMENT})
       )
     `,
@@ -241,6 +266,17 @@ const make = (directory: string | null) =>
     `,
     })
 
+    /** Store the text of each PDF, unless the base already has the same one. */
+    const insertDocumentTexts = (
+      texts: readonly DocumentText[],
+      baseTexts: ReadonlyMap<string, string>,
+    ) =>
+      Effect.forEach(
+        texts.filter(({ file, text }) => baseTexts.get(file) !== text),
+        ({ file, text }) => sql`INSERT INTO document_texts (file, text) VALUES (${file}, ${text})`,
+        { discard: true },
+      )
+
     const insertRetrievalIndexes = SqlSchema.void({
       Request: RetrievalIndexesRow.insert,
       execute: ({ id, bm25Index, identifierIndex, importNames }) => sql`
@@ -279,6 +315,7 @@ const make = (directory: string | null) =>
         COALESCE(SUM(end_line - start_line + 1), 0) AS total_lines,
         COALESCE(SUM(length(embedding)), 0) +
           (SELECT COALESCE(SUM(length(embedding)), 0) FROM file_vectors) +
+          (SELECT COALESCE(SUM(octet_length(text)), 0) FROM document_texts) +
           (SELECT COUNT(*) * 12 FROM sparse_terms) +
           (SELECT COUNT(*) * 12 FROM sparse_idf) AS byte_size
       FROM chunks
@@ -401,15 +438,7 @@ const make = (directory: string | null) =>
         return yield* Effect.forEach(rows, (row) =>
           row.embedding.length === dims
             ? Effect.succeed({
-                index: row.ordinal,
-                id: row.id,
-                idx: row.idx,
-                file: row.file,
-                startLine: row.startLine,
-                endLine: row.endLine,
-                startOffset: row.startOffset,
-                endOffset: row.endOffset,
-                contentHash: row.contentHash,
+                ...toChunkMetadata(row),
                 vector: row.embedding,
                 sparseVector: { terms: termsByOrdinal.get(row.ordinal) ?? [] },
               })
@@ -428,18 +457,12 @@ const make = (directory: string | null) =>
         vector: embedding,
       }))
 
-    const toMetadata = (rows: readonly ChunkMetadataRow[]): readonly ChunkMetadata[] =>
-      rows.map((row) => ({
-        index: row.ordinal,
-        id: row.id,
-        idx: row.idx,
-        file: row.file,
-        startLine: row.startLine,
-        endLine: row.endLine,
-        startOffset: row.startOffset,
-        endOffset: row.endOffset,
-        contentHash: row.contentHash,
-      }))
+    /** Texts by file. Those of the index replace the ones of its base. */
+    const readDocumentTexts = (reader: IndexReader) =>
+      Effect.map(
+        reader.selectDocumentTexts(undefined),
+        (rows) => new Map(rows.map(({ file, text }) => [file, text])),
+      )
 
     const buildQuantization = (dims: number) =>
       Effect.gen(function* () {
@@ -463,10 +486,18 @@ const make = (directory: string | null) =>
       yield* sql`DELETE FROM retrieval_indexes`
       yield* sql`DELETE FROM files`
       yield* sql`DELETE FROM file_vectors`
+      yield* sql`DELETE FROM document_texts`
       yield* sql`DELETE FROM chunks`
       yield* sql`DELETE FROM base_ref`
       yield* sql`DELETE FROM base_chunks`
     })
+
+    /** Remove deleted data from the write-ahead log. Another process that reads now delays this. */
+    const emptyLog = sql`PRAGMA wal_checkpoint(TRUNCATE)`
+
+    /** New worktrees must not start from the old text either. Those with a base keep their link. */
+    const removeOldText = (base: BaseIndex | undefined) =>
+      Effect.andThen(emptyLog, base ? Effect.void : bases.clear)
 
     /** Store the chunks, or only their place in the base when it already has them. */
     const insertChunks = (
@@ -485,7 +516,12 @@ const make = (directory: string | null) =>
             yield* sql`INSERT INTO base_chunks (ordinal, base_ordinal)
             VALUES (${ordinal}, ${known.ordinal})`
           } else {
-            yield* insertChunk({ ordinal, ...chunk, embedding: copyVector(embedding.vector) })
+            yield* insertChunk({
+              ordinal,
+              ...chunk,
+              page: chunk.page ?? null,
+              embedding: copyVector(embedding.vector),
+            })
             yield* insertSparseTerms(ordinal, sparseVector)
           }
           ordinal++
@@ -531,11 +567,24 @@ const make = (directory: string | null) =>
               ])
             : [],
         )
+        const baseTexts = base
+          ? yield* readDocumentTexts(base.reader).pipe(
+              Effect.mapError(asStoreError("read base texts")),
+            )
+          : new Map<string, string>()
         const transaction = Effect.gen(function* () {
           yield* deleteRows
           const chunkStats = yield* insertChunks(input, baseChunks)
           const fileBytes = yield* insertFileVectors(input)
-          const stats = { ...chunkStats, byteSize: chunkStats.byteSize + fileBytes }
+          yield* insertDocumentTexts(input.documentTexts, baseTexts)
+          const textBytes = input.documentTexts.reduce(
+            (sum, { text }) => sum + Buffer.byteLength(text),
+            0,
+          )
+          const stats = {
+            ...chunkStats,
+            byteSize: chunkStats.byteSize + fileBytes + textBytes,
+          }
           yield* Effect.forEach(input.files, insertFile)
           yield* insertRetrievalIndexes({
             id: 1,
@@ -574,6 +623,9 @@ const make = (directory: string | null) =>
           return stats
         })
 
+        const previousTexts = yield* readDocumentTexts(local).pipe(
+          Effect.mapError(asStoreError("read stored texts")),
+        )
         const stats = yield* sql
           .withTransaction(transaction)
           .pipe(
@@ -586,6 +638,9 @@ const make = (directory: string | null) =>
         yield* removeLegacyIndexFiles().pipe(
           Effect.mapError(asStoreError("remove obsolete flat index files")),
         )
+        if (lostText(previousTexts, input.documentTexts)) {
+          yield* removeOldText(base).pipe(Effect.mapError(asStoreError("remove deleted text")))
+        }
         if (isNewBase) yield* bases.publish(sql, input)
         return stats
       })
@@ -593,7 +648,7 @@ const make = (directory: string | null) =>
     const loadSearchData: Effect.Effect<SearchData, StoreError | NoIndexError | VectorDecodeError> =
       Effect.gen(function* () {
         const meta = yield* requireMeta()
-        const entries = toMetadata(yield* readChunkMetadata(yield* readOverlay(meta)))
+        const entries = (yield* readChunkMetadata(yield* readOverlay(meta))).map(toChunkMetadata)
         const indexes = yield* readRetrievalIndexes()
         return {
           entries,
@@ -777,9 +832,18 @@ const make = (directory: string | null) =>
             ]
           }
           const indexes = yield* readRetrievalIndexes()
+          const files = yield* local.selectFiles(undefined)
+          const texts = new Map([
+            ...(overlay ? yield* readDocumentTexts(overlay.base.reader) : []),
+            ...(yield* readDocumentTexts(local)),
+          ])
           return Option.some({
             ...own,
-            files: yield* local.selectFiles(undefined),
+            files,
+            documentTexts: files.flatMap(({ file }) => {
+              const text = texts.get(file)
+              return text === undefined ? [] : [{ file, text }]
+            }),
             entries: yield* toEntries(rows, own.meta.dims, sparseRows),
             fileVectors: toFileVectors(yield* local.selectFileVectors(undefined)),
             bm25Index: indexes.bm25Index,
@@ -825,6 +889,7 @@ const make = (directory: string | null) =>
             yield* reader.selectSparseTerms(undefined),
           ),
           fileVectors: toFileVectors(yield* reader.selectFileVectors(undefined)),
+          documentTexts: yield* reader.selectDocumentTexts(undefined),
           bm25Index: indexes.bm25Index,
           identifierIndex: indexes.identifierIndex,
           importNames: indexes.importNames,
@@ -840,11 +905,38 @@ const make = (directory: string | null) =>
         Option.isSome(own) ? Effect.succeed(own) : loadBaseSnapshot(contract),
       )
 
+    /** Text of a PDF as it was extracted for the index, or an empty one if it is missing. */
+    const readDocumentText = (file: string) =>
+      Effect.gen(function* () {
+        const own = yield* local.selectDocumentText(file)
+        if (Option.isSome(own)) return own.value.text
+        const meta = yield* readMeta()
+        const overlay = Option.isSome(meta) ? yield* readOverlay(meta.value) : null
+        const inherited = overlay
+          ? yield* overlay.base.reader.selectDocumentText(file)
+          : Option.none()
+        return Option.isSome(inherited) ? inherited.value.text : ""
+      })
+
+    const loadVectors: IndexStore["Service"]["loadVectors"] = (file) =>
+      Effect.gen(function* () {
+        const meta = yield* readMeta()
+        const overlay = Option.isSome(meta) ? yield* readOverlay(meta.value) : null
+        const own = yield* local.selectFileChunks(file)
+        const inherited = overlay
+          ? fromBase(overlay, yield* overlay.base.reader.selectFileChunks(file), "ordinal")
+          : []
+        return [...own, ...inherited]
+          .sort((left, right) => left.ordinal - right.ordinal)
+          .map(({ embedding }) => ({ vector: embedding, dims: embedding.length }))
+      }).pipe(Effect.mapError(asStoreError(`read the vectors of ${file}`)))
+
     const loadSource = (request: SourceRequest): Effect.Effect<SourceContent, StoreError> =>
       Effect.gen(function* () {
-        const source = yield* fs
-          .readFileString(request.file)
-          .pipe(Effect.mapError(asStoreError(`read selected source ${request.file}`)))
+        const isPaged = request.page !== undefined
+        const source = yield* (
+          isPaged ? readDocumentText(request.file) : fs.readFileString(request.file)
+        ).pipe(Effect.mapError(asStoreError(`read selected source ${request.file}`)))
         const text = source.slice(request.startOffset, request.endOffset)
         if (contentHash(text) !== request.contentHash) {
           return yield* new StoreError({
@@ -856,15 +948,17 @@ const make = (directory: string | null) =>
         const lines = source.split("\n")
         const beforeStart = Math.max(0, request.startLine - 1 - request.contextLines)
         const afterEnd = Math.min(lines.length, request.endLine + request.contextLines)
+        let before = lines.slice(beforeStart, request.startLine - 1)
+        let after = lines.slice(request.endLine, afterEnd)
+        if (isPaged) {
+          // Context stays on the page of the result.
+          before = before.slice(before.lastIndexOf(PAGE_BREAK) + 1)
+          after = after.slice(0, [...after, PAGE_BREAK].indexOf(PAGE_BREAK))
+        }
         return {
           text,
-          contextBefore:
-            lines
-              .slice(beforeStart, request.startLine - 1)
-              .map(stripCarriageReturn)
-              .join("\n") || null,
-          contextAfter:
-            lines.slice(request.endLine, afterEnd).map(stripCarriageReturn).join("\n") || null,
+          contextBefore: before.map(stripCarriageReturn).join("\n") || null,
+          contextAfter: after.map(stripCarriageReturn).join("\n") || null,
         }
       })
 
@@ -886,6 +980,7 @@ const make = (directory: string | null) =>
       }
       const status = yield* readStatusTotals
       yield* sql.withTransaction(deleteRows)
+      yield* emptyLog
       return {
         deletedChunks: status.chunks > 0,
         deletedVectors: status.chunks > 0,
@@ -899,6 +994,7 @@ const make = (directory: string | null) =>
       searchDense,
       searchFiles,
       searchSparse,
+      loadVectors,
       loadSource,
       getFreshStatus,
       loadIndexSnapshot,

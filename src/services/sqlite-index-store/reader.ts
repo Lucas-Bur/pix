@@ -8,6 +8,7 @@ import {
   ChunkRow,
   DenseMatchRow,
   DenseSearchRequest,
+  DocumentTextRow,
   FileManifestRow,
   FileObservationRow,
   FileMatchRow,
@@ -37,9 +38,19 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     Result: ChunkRow,
     execute: () => sql`
       SELECT ordinal, id, idx, file, start_line, end_line, start_offset, end_offset,
-             content_hash, embedding
+             content_hash, page, embedding
       FROM chunks
       ORDER BY ordinal
+    `,
+  })
+
+  const selectFileChunks = SqlSchema.findAll({
+    Request: Schema.String,
+    Result: ChunkRow,
+    execute: (file) => sql`
+      SELECT ordinal, id, idx, file, start_line, end_line, start_offset, end_offset,
+             content_hash, page, embedding
+      FROM chunks WHERE file = ${file}
     `,
   })
 
@@ -68,7 +79,8 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     Request: Schema.Void,
     Result: ChunkMetadataRow,
     execute: () => sql`
-      SELECT ordinal, id, idx, file, start_line, end_line, start_offset, end_offset, content_hash
+      SELECT ordinal, id, idx, file, start_line, end_line, start_offset, end_offset, content_hash,
+             page
       FROM chunks
       ORDER BY ordinal
     `,
@@ -109,6 +121,18 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     Request: Schema.Void,
     Result: FileVectorRow,
     execute: () => sql`SELECT file, content_hash, embedding FROM file_vectors ORDER BY file`,
+  })
+
+  const selectDocumentTexts = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: DocumentTextRow,
+    execute: () => sql`SELECT file, text FROM document_texts ORDER BY file`,
+  })
+
+  const selectDocumentText = SqlSchema.findOneOption({
+    Request: Schema.String,
+    Result: DocumentTextRow,
+    execute: (file) => sql`SELECT file, text FROM document_texts WHERE file = ${file}`,
   })
 
   const selectFiles = SqlSchema.findAll({
@@ -184,6 +208,7 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
   return {
     selectMeta,
     selectChunks,
+    selectFileChunks,
     selectSparseMeta,
     selectSparseTerms,
     selectSparseIdf,
@@ -196,6 +221,8 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     selectFileObservations,
     selectFileVectors,
     fileSearch,
+    selectDocumentTexts,
+    selectDocumentText,
     selectFiles,
     selectRetrievalIndexes,
   } as const

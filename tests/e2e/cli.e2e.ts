@@ -3,6 +3,7 @@ import { join } from "node:path"
 
 import { expect, it } from "@effect/vitest"
 
+import { makePdf } from "../test-utils/pdf.js"
 import { openFixture } from "./pix.js"
 
 it("indexes a project, finds an edited file, and rebuilds after a reset", async () => {
@@ -124,6 +125,54 @@ it("splits files again after their parser was installed", async () => {
   const { indexRefresh } = await query("retry a failed request with growing pauses")
   expect(indexRefresh).toMatchObject({ kind: "incremental", processedFiles: 2, reusedFiles: 1 })
   expect(await json("index")).toMatchObject({ refresh: "none", diagnostics: [] })
+})
+
+it("finds the page of a PDF after its parser was installed", async () => {
+  const { root, json, query, startMcp } = await openFixture("ts-docs")
+  const pages = [
+    ["Installation", "Mount the pump on a level floor."],
+    ["Maintenance", "Replace the gasket every winter."],
+  ]
+  await writeFile(join(root, "docs/pump.pdf"), makePdf(pages))
+
+  expect(await json("index")).toMatchObject({
+    files: 3,
+    missingParsers: expect.arrayContaining([{ parser: "pdf", files: 1 }]),
+  })
+  expect(await json("parser", "add", "pdf")).toMatchObject({ added: ["pdf"] })
+
+  const { indexRefresh, results } = await query("when does the gasket need to be replaced")
+  expect(indexRefresh).toMatchObject({ kind: "incremental", processedFiles: 1, reusedFiles: 3 })
+  expect(results[0]).toMatchObject({
+    file: "docs/pump.pdf",
+    page: 2,
+    text: expect.stringContaining("every winter"),
+  })
+
+  const { send, receive, close } = startMcp()
+  send({
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "pix-e2e", version: "1.0.0" },
+    },
+  })
+  await receive()
+  send({ method: "notifications/initialized" })
+  const search = { query: "when does the gasket need to be replaced", includeText: true }
+  send({ id: 2, method: "tools/call", params: { name: "query", arguments: search } })
+  expect(await receive()).toHaveProperty(
+    "result.structuredContent.results.0",
+    expect.objectContaining({
+      file: "docs/pump.pdf",
+      page: 2,
+      startLine: expect.any(Number),
+      text: expect.stringContaining("every winter"),
+    }),
+  )
+  expect(await close()).toBe(0)
 })
 
 it("checks a project without changing it and fails for a damaged index", async () => {

@@ -7,17 +7,21 @@ import { Display } from "../domain/ports.js"
 import type { EnclosingDeclaration, LineRange } from "../domain/query.js"
 import { parsePlace, type SimilarResult } from "../domain/similar.js"
 import { reportError } from "../lib/errors/error-format.js"
+import { isPdf } from "../lib/indexable-files.js"
 
-/** Location with the declaration that it is or belongs to. */
+/** Location with the declaration that it is or belongs to. A PDF has pages instead of lines. */
 const formatLocation = ({
   file,
+  page,
   startLine,
   endLine,
   within,
 }: LineRange & {
   readonly file: string
+  readonly page?: number | undefined
   readonly within?: EnclosingDeclaration | undefined
 }): string => {
+  if (page !== undefined) return `${file} page ${page}`
   const isWhole = within?.startLine === startLine && within.endLine === endLine
   const name = within
     ? ` in ${within.name}${isWhole ? "" : ` (${within.startLine}-${within.endLine})`}`
@@ -32,7 +36,9 @@ const formatRelated = ({
   otherRanges = [],
   ...related
 }: SimilarResult["related"][number]): string => {
-  const others = otherRanges.map((range) => `${range.startLine}-${range.endLine}`).join(", ")
+  const others = otherRanges
+    .map((range) => range.page ?? `${range.startLine}-${range.endLine}`)
+    .join(", ")
   return `${formatLocation(related)}${others && `, also ${others}`}  (score: ${related.score.toFixed(2)})`
 }
 
@@ -57,7 +63,7 @@ export const similarCommand = Command.make(
     place: Argument.String("place").pipe(
       Argument.withMetavar("FILE[:LINE[-LINE]]"),
       Argument.withDescription(
-        "Lines of an indexed file. One line stands for the function or class around it, and a file without lines for all of it",
+        "Lines of an indexed file. One line stands for the function or class around it, and a file without lines for all of it. A PDF has no lines",
       ),
       Argument.filterMap(
         (text) => Option.fromNullOr(parsePlace(text)),
@@ -91,7 +97,8 @@ export const similarCommand = Command.make(
       const d = yield* Display
       const result = yield* d.spinner("Searching...", (yield* FindSimilar).find(place, options))
       yield* d.json(result)
-      yield* d.log(`Similar to ${formatLocation(result.place)}`, "info")
+      const { place: found } = result
+      yield* d.log(`Similar to ${isPdf(found.file) ? found.file : formatLocation(found)}`, "info")
       yield* d.log(describeCopies(result), "info")
       if (result.copies.length > 0) yield* d.text(result.copies.map(formatCopy).join("\n"))
       yield* d.log(

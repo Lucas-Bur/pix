@@ -211,6 +211,7 @@ export const testLayer = (opts: TestLayerOptions = {}) => {
                 ),
                 identifierIndex: indexSeed.identifierIndex ?? { exact: {}, split: {} },
                 fileVectors: [],
+                documentTexts: [],
                 importNames: buildImportNameIndex([]),
                 bm25Index: indexSeed.bm25Index,
                 files: indexSeed.files ?? [],

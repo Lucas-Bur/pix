@@ -220,3 +220,29 @@ test("a part of a declaration names the declaration and its lines in text and JS
   expect(formatResult(result)).toBe("#1  a.ts:30-60 in parse (12-90), also 100-120 (score: 0.500)")
   expect(outputOf(result)[0]).toMatchObject({ within: result.within })
 })
+
+test("shows the pages of a PDF instead of lines, and keeps the lines in JSON", () => {
+  const result: QueryResponse["results"][number] = {
+    rank: 1,
+    score: 0.9,
+    file: "docs/pump.pdf",
+    page: 7,
+    startLine: 210,
+    endLine: 224,
+    otherRanges: [
+      { page: 12, startLine: 340, endLine: 351 },
+      { page: 3, startLine: 80, endLine: 80 },
+    ],
+    text: null,
+    contextBefore: null,
+    contextAfter: null,
+  }
+  expect(formatResult(result)).toBe("#1  docs/pump.pdf page 7, also 12, 3 (score: 0.900)")
+  const { results } = toQueryOutput({
+    indexRefresh: { kind: "none", processedFiles: 0, reusedFiles: 1, cacheHits: 0, cacheMisses: 0 },
+    results: [result],
+    validationErrors: [],
+    warnings: [],
+  })
+  expect(results[0]).toMatchObject({ page: 7, startLine: 210, endLine: 224 })
+})

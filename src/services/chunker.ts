@@ -13,6 +13,7 @@ import { readComponent, type Component } from "../lib/parsing/component.js"
 import { loadParser } from "../lib/parsing/load-parser.js"
 import { markdownSectionStarts } from "../lib/parsing/markdown.js"
 import { LEADING_NODE, parseTreeSitterSource } from "../lib/parsing/tree-sitter.js"
+import { PAGE_BREAK } from "../lib/pdf-pages.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { ConfigStoreLive } from "./config-store.js"
 
@@ -519,23 +520,57 @@ const buildAstChunks = (
   })
 
 /** Join Markdown sections up to the token limit, and split longer ones along lines. */
+const markdownRanges = (
+  file: string,
+  content: string,
+  { start: offset, end: contentEnd }: Range,
+  options: ChunkingOptions,
+  lineStarts: readonly number[],
+): Effect.Effect<readonly Range[], ChunkingError> =>
+  Effect.gen(function* () {
+    const starts = markdownSectionStarts(content.slice(offset, contentEnd))
+    const sections = starts.map((start, index) => ({
+      start: offset + start,
+      end: offset + (starts[index + 1] ?? contentEnd - offset),
+    }))
+    const joined = yield* packRanges(content, sections, options)
+    const ranges = yield* Effect.forEach(joined, (section) =>
+      packLines(file, content, linesOf(content, section), options, lineStarts),
+    )
+    return ranges.flat()
+  })
+
 const buildMarkdownChunks = (
+  file: string,
+  content: string,
+  options: ChunkingOptions,
+): Effect.Effect<readonly Chunk[], ChunkingError> => {
+  const lineStarts = lineStartOffsets(content)
+  return Effect.map(
+    markdownRanges(file, content, { start: 0, end: content.length }, options, lineStarts),
+    (ranges) => rangeChunks(file, content, ranges, lineStarts),
+  )
+}
+
+/** Split each page of a PDF like Markdown. A chunk never covers two pages. */
+const buildPdfChunks = (
   file: string,
   content: string,
   options: ChunkingOptions,
 ): Effect.Effect<readonly Chunk[], ChunkingError> =>
   Effect.gen(function* () {
     const lineStarts = lineStartOffsets(content)
-    const starts = markdownSectionStarts(content)
-    const sections = starts.map((start, index) => ({
-      start,
-      end: starts[index + 1] ?? content.length,
-    }))
-    const joined = yield* packRanges(content, sections, options)
-    const ranges = yield* Effect.forEach(joined, (section) =>
-      packLines(file, content, linesOf(content, section), options, lineStarts),
-    )
-    return rangeChunks(file, content, ranges.flat(), lineStarts)
+    const chunks: Chunk[] = []
+    let start = 0
+    for (const [index, text] of content.split(PAGE_BREAK).entries()) {
+      const range = { start, end: start + text.length }
+      const ranges = yield* markdownRanges(file, content, range, options, lineStarts)
+      for (const chunk of rangeChunks(file, content, ranges, lineStarts)) {
+        chunks.push({ ...chunk, idx: chunks.length, page: index + 1 })
+      }
+      start = range.end + PAGE_BREAK.length
+    }
+    return chunks
   })
 
 const buildParserlessChunks = (
@@ -579,6 +614,7 @@ export const chunkTextWithRegistry = (
 
   const extension = getExtension(file)
   if (MARKDOWN_EXTENSIONS.has(extension)) return buildMarkdownChunks(file, text, options)
+  if (extension === ".pdf") return buildPdfChunks(file, text, options)
   const entry = registry[extension]
   if (!entry?.grammar) return buildParserlessChunks(file, text, options)
 

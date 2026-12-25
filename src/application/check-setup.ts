@@ -30,7 +30,13 @@ import {
   SetupInspector,
 } from "../domain/ports.js"
 import { DEFAULT_ALIAS, type QueryAlias } from "../domain/query-alias.js"
-import type { IndexInspection, SetupCheck, SetupCheckId, WriteFailure } from "../domain/setup.js"
+import type {
+  IndexInspection,
+  PdfParserInspection,
+  SetupCheck,
+  SetupCheckId,
+  WriteFailure,
+} from "../domain/setup.js"
 import {
   SPARSE_CONTRACT,
   SPARSE_DOCUMENT_MODEL,
@@ -154,6 +160,14 @@ const checkIndex = (
       error.reason === "no-access" ? undefined : describeUnreadableIndex(error),
   })
 
+/** Why PDFs are not searched, or `undefined` for a working parser. */
+const describePdfParser = (parser: PdfParserInspection, files: number): string | undefined => {
+  if (parser.state === "usable") return undefined
+  const unread = `Pix does not search ${plural(files, "PDF file")}, because the parser for them`
+  if (parser.state === "missing") return `${unread} is not installed`
+  return `${unread} does not work. ${parser.reason}. It needs glibc 2.30 on Linux, macOS 13, or the Visual C++ runtime on Windows`
+}
+
 /** Files that a user may expect to find. Other file types are never part of an index. */
 const checkSkippedFiles = (index: ReadIndex) =>
   Effect.gen(function* () {
@@ -161,7 +175,9 @@ const checkSkippedFiles = (index: ReadIndex) =>
     if (inspection?.layout !== "current") return undefined
     const count = (kind: IndexDiagnostic["kind"]) =>
       inspection.meta.diagnostics.filter(
-        (entry) => entry.kind === kind && entry.message !== UNKNOWN_FILE_TYPE,
+        // The check of the parsers names PDFs without their parser.
+        (entry) =>
+          entry.kind === kind && entry.message !== UNKNOWN_FILE_TYPE && entry.parser === undefined,
       ).length
     const secrets = count("skipped-secret")
     const others = count("skipped-file")
@@ -277,12 +293,18 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const needed = yield* findNeededParsers(config)
       if (needed.length === 0) return ok("No file of this project needs one")
-      const states = yield* inspector.parsers(needed.map(({ parser }) => parser))
-      const inState = (state: string) => needed.filter(({ parser }) => states.get(parser) === state)
+      const languages = needed.flatMap(({ parser, files }) =>
+        parser === "pdf" ? [] : [{ parser, files }],
+      )
+      const states = yield* inspector.parsers(languages.map(({ parser }) => parser))
+      const inState = (state: string) =>
+        languages.filter(({ parser }) => states.get(parser) === state)
       const names = (parsers: readonly { readonly parser: ParserName }[]) =>
         parsers.map(({ parser }) => parser).join(" ")
       const crashing = inState("crashing")
       const unusable = [...inState("missing"), ...inState("broken")]
+      const pdf = needed.filter(({ parser }) => parser === "pdf")
+      const pdfMessage = pdf[0] && describePdfParser(yield* inspector.pdfParser, pdf[0].files)
       const messages = [
         ...(crashing.length > 0
           ? [`Pix crashes when it loads these damaged parsers: ${names(crashing)}`]
@@ -292,9 +314,10 @@ const make = Effect.gen(function* () {
               `Pix splits these files along lines, because their parser is not installed or does not load: ${unusable.map(({ parser, files }) => `${files} ${parser}`).join(", ")}`,
             ]
           : []),
+        ...(pdfMessage ? [pdfMessage] : []),
       ]
       if (messages.length === 0) return ok(`${names(needed)} installed, as this project needs`)
-      const add = `pix parser add ${names([...crashing, ...unusable])}`
+      const add = `pix parser add ${names([...crashing, ...unusable, ...(pdfMessage ? pdf : [])])}`
       return crashing.length > 0
         ? problem(messages.join(". "), `pix parser remove ${names(crashing)}, then ${add}`)
         : warning(messages.join(". "), add)

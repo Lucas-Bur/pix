@@ -29,7 +29,9 @@ export const installationDirectory = (name: ParserName): string =>
 
 /** Path of the native module for this system inside an installation or package. */
 export const bindingFile = (name: ParserName): string =>
-  join("prebuilds", currentSystem(), `${PARSERS[name].packageName.replace("/", "+")}.node`)
+  name === "pdf"
+    ? `liteparse.${PARSERS.pdf.builds[currentSystem()]?.target}.node`
+    : join("prebuilds", currentSystem(), `${PARSERS[name].packageName.replace("/", "+")}.node`)
 
 /** Native module of an installed parser. */
 export const bindingPath = (name: ParserName): string =>
@@ -66,6 +68,9 @@ export const loadParser = (grammar: Grammar): Parser | null => {
   }
 }
 
-/** Whether a parser is installed at this moment and loads on this system. */
+/**
+ * Whether a parser is installed at this moment and loads on this system. The PDF parser never loads
+ * in this process, so its files have to be enough. `pix parser add` checked that it runs.
+ */
 export const isParserUsable = (name: ParserName): boolean =>
-  isParserInstalled(name) && loadParser(name) !== null
+  isParserInstalled(name) && (name === "pdf" || loadParser(name) !== null)

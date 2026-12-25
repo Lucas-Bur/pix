@@ -9,6 +9,8 @@ export const ChunkLocationSchema = Schema.Struct({
   endLine: Schema.Finite,
   startOffset: Schema.Finite,
   endOffset: Schema.Finite,
+  /** Page of a PDF, starting at 1. Lines and offsets then refer to its extracted text. */
+  page: Schema.optional(Schema.Finite),
 })
 
 /** Runtime schema for a working chunk before source text is removed for persistence. */

@@ -190,6 +190,7 @@ export const persistBenchmarkCorpus = (
         ([chunk, embedding], index) => [chunk, embedding, sparseVectors[index]!] as const,
       ),
       fileVectors,
+      documentTexts: [],
       identifierIndex: corpus.identifierIndex,
       bm25Index: corpus.bm25Index,
       importNames: corpus.importNames,

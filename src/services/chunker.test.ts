@@ -7,6 +7,7 @@ import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
 import type { Chunk } from "../domain/chunk.js"
 import type { IndexDiagnostic } from "../domain/diagnostics.js"
 import { Chunker } from "../domain/ports.js"
+import { joinPages } from "../lib/pdf-pages.js"
 import { createTokenAwareChunking } from "../lib/token-count.js"
 import { ChunkerLive } from "./chunker.js"
 import { ConfigStoreLive } from "./config-store.js"
@@ -563,4 +564,21 @@ it.effect("Chunker starts a chunk at a C function that has to be split", () =>
     expect(chunks[0]?.text).toBe("int limit = 3;")
     expect(chunks[1]?.text).toMatch(/^static int run/u)
   }).pipe(Effect.provide(testLayer), Effect.scoped),
+)
+
+it.effect("Chunker splits each page of a PDF at its headings and never joins pages", () =>
+  Effect.gen(function* () {
+    const chunker = yield* Chunker
+    const long = `# Setup\n${"one two three four\n".repeat(4)}# Usage\nfive six`
+    const text = joinPages(["# Title", long, "", "last page"])
+    const chunks = yield* chunker.chunkText(text, "manual.PDF", wordLimit(10))
+    expectPartition(text.replaceAll("\f", " "), chunks)
+    expect(chunks.map(({ page, text: chunk }) => [page, chunk.split("\n")[0]])).toEqual([
+      [1, "# Title"],
+      [2, "# Setup"],
+      [2, "one two three four"],
+      [2, "# Usage"],
+      [4, "last page"],
+    ])
+  }).pipe(Effect.provide(testLayer)),
 )

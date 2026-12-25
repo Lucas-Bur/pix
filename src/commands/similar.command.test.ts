@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer, Ref } from "effect"
+import { vi } from "vitest"
 
 import {
   assertCommandError,
@@ -8,9 +9,10 @@ import {
   runCommand,
 } from "../../tests/test-utils/command.js"
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
+import { makePdf } from "../../tests/test-utils/pdf.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
-import { FindSimilarLive } from "../application/find-similar.js"
+import { FindSimilar, FindSimilarLive } from "../application/find-similar.js"
 import { Embedder } from "../domain/ports.js"
 import { StartDirectory } from "../domain/start-directory.js"
 import { ScannerLive } from "../services/scanner.js"
@@ -48,10 +50,10 @@ const embedderLayer = Layer.succeed(Embedder, {
   getDevice: Effect.succeed(undefined),
 })
 
-const project = () => {
+const project = (files: Readonly<Record<string, string>> = {}) => {
   const { ref, layer } = silentDisplay()
   const base = testLayer({
-    contents: { ".pix/config.json": makeConfigJson(), ...FILES },
+    contents: { ".pix/config.json": makeConfigJson(), ...FILES, ...files },
     scannerLayer: ScannerLive,
     embedderLayer,
     displayLayer: layer,
@@ -139,5 +141,67 @@ it.effect.each([
   return Effect.gen(function* () {
     yield* assertCommandError(run([place!]), ref)
     yield* expectLogEntry(ref, { severity: "error", messageIncludes: message! })
+  }).pipe(Effect.provide(layer))
+})
+
+const PDF = makePdf([
+  ["User guide", "Users are loaded from a file."],
+  ["Sizes", "The size is one."],
+  ["Teams", "A user belongs to a team."],
+])
+
+it.live("pix similar names the pages of a PDF and reads it only for the index", () => {
+  const { ref, layer } = project({ "docs/guide.pdf": PDF })
+  return Effect.gen(function* () {
+    yield* run(["docs/load.md"])
+    yield* expectJsonEntry(ref, (data) => {
+      expect(data).toHaveProperty(
+        "related",
+        expect.arrayContaining([
+          expect.objectContaining({
+            file: "docs/guide.pdf",
+            page: 1,
+            otherRanges: expect.arrayContaining([expect.objectContaining({ page: 3 })]),
+          }),
+        ]),
+      )
+    })
+    yield* expectLogEntry(ref, { severity: "info", messageIncludes: "Similar to docs/load.md:1-3" })
+    expect((yield* Ref.get(ref)).filter(({ _tag }) => _tag === "text")).toContainEqual(
+      expect.objectContaining({
+        message: expect.stringContaining("docs/guide.pdf page 1, also 3"),
+      }),
+    )
+
+    // Another extraction of a PDF would fail now.
+    vi.stubEnv("PIX_PARSER_DIR", "/nonexistent")
+    yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()))
+    yield* Ref.set(ref, [])
+    yield* run(["docs/guide.pdf"])
+    yield* expectLogEntry(ref, { severity: "info", messageIncludes: "Similar to docs/guide.pdf" })
+    yield* expectJsonEntry(ref, (data) => {
+      expect(data).toMatchObject({
+        place: { file: "docs/guide.pdf", startLine: 1 },
+        copies: [],
+        copiesSkipped: "not-code",
+      })
+      expect(data).toHaveProperty("related.0.file", "docs/load.md")
+      expect(data).not.toHaveProperty("related.0.page")
+    })
+  }).pipe(Effect.provide(layer), Effect.scoped)
+})
+
+it.live("pix similar rejects lines of a PDF", () => {
+  const { layer } = project({ "docs/guide.pdf": PDF })
+  return Effect.gen(function* () {
+    const error = yield* Effect.flip(
+      Effect.flatMap(FindSimilar, ({ find }) =>
+        find({ path: "docs/guide.pdf", startLine: 2 }, { top: 5, ignorePaths: [], onlyPaths: [] }),
+      ),
+    )
+    expect(error).toMatchObject({
+      _tag: "PlaceError",
+      message: expect.stringContaining("name only the file: docs/guide.pdf"),
+    })
   }).pipe(Effect.provide(layer))
 })

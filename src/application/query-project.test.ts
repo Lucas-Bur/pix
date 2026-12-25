@@ -66,6 +66,7 @@ const indexFixture = (
       chunks: chunks.map(
         (chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, sparseVectors[i]!] as const,
       ),
+      documentTexts: [],
       identifierIndex: { exact: {}, split: {} },
       fileVectors,
       importNames: buildImportNameIndex([]),

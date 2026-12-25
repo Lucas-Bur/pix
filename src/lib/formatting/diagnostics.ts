@@ -7,12 +7,24 @@ export const NO_PARSERS =
   "No language parsers are installed, so pix splits all code along lines and finds no identifiers. Before the first search, choose your languages with pix parser, or install them by name, for example pix parser add typescript python."
 
 /** Tell the user how to install the parsers that indexed files need, or `null` without any. */
-export const formatMissingParsers = (missing: readonly MissingParser[]): string | null =>
-  missing.length === 0
-    ? null
-    : `Files split along lines, because their parser is not installed or does not load: ${missing
-        .map(({ parser, files }) => `${files} ${parser}`)
-        .join(", ")}. Run pix parser add ${missing.map(({ parser }) => parser).join(" ")}`
+export const formatMissingParsers = (missing: readonly MissingParser[]): string | null => {
+  if (missing.length === 0) return null
+  const languages = missing.filter(({ parser }) => parser !== "pdf")
+  const pdf = missing.find(({ parser }) => parser === "pdf")
+  const problems = [
+    ...(languages.length > 0
+      ? [
+          `Files split along lines, because their parser is not installed or does not load: ${languages
+            .map(({ parser, files }) => `${files} ${parser}`)
+            .join(", ")}`,
+        ]
+      : []),
+    ...(pdf
+      ? [`PDF files not searched, because the parser for them is not installed: ${pdf.files}`]
+      : []),
+  ]
+  return `${problems.join(". ")}. Run pix parser add ${missing.map(({ parser }) => parser).join(" ")}`
+}
 
 const isPlainText = ({ kind, message }: IndexDiagnostic) =>
   kind === "parser-fallback" && message.startsWith("No AST parser")
