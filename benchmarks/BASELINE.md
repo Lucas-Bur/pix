@@ -55,6 +55,24 @@ questions in four forms, so they are not independent. The patterns added to `TES
 no indexed file of these corpora. In the complete file lists of the benchmark repositories they match 21 more files, all of
 them in `e2e` folders.
 
+## No warning for weak results
+
+Measured on 2026-12-25. Idea: tell the user when probably nothing in the project answers a query. The test used 457 authored queries
+for nine repositories, 351 queries from another of these repositories, and 64 questions about features that a repository does not have. A logistic regression
+over the raw channel scores, the length of the query, and the number of chunks was fitted on eight repositories and
+tested on the ninth.
+
+| Signals                                           | Warned although the answer was in the first 5 | Highest rate in one repository | Warned for queries of another repository | Warned for missing features |
+| ------------------------------------------------- | --------------------------------------------: | -----------------------------: | ---------------------------------------: | --------------------------: |
+| best Dense score                                  |                                         2.8 % |                           10 % |                                     47 % |                        28 % |
+| best Dense and Sparse score, query length, chunks |                                         2.5 % |                            8 % |                                     60 % |                        47 % |
+| all                                               |                                         4.0 % |                           16 % |                                     75 % |                        76 % |
+
+Pix has no such warning, because the result did not carry over to real use. For 15 real questions from a private project
+to which pix had found nothing suitable, the second and a seven-signal variant warned at most once. Such questions use the
+words of the project, so their scores look good. The variants also warned for 1 to 4 of the 4 German questions
+about English code that pix had answered correctly.
+
 ## Signals for whole files
 
 Measured on 2026-12-23 with the variant `production`, no reranker. 328 questions: the router corpora without Effect, and
