@@ -3,6 +3,7 @@ import { Context, Effect, Layer, Option, Path } from "effect"
 import type { Embedding } from "../domain/chunk.js"
 import {
   PlaceError,
+  type AllProcessorErrors,
   type IndexError,
   type NoIndexError,
   type VectorDecodeError,
@@ -14,7 +15,7 @@ import {
   IndexStore,
   type ChunkMetadata,
 } from "../domain/ports.js"
-import type { LineRange } from "../domain/query.js"
+import type { EnclosingDeclaration, LineRange } from "../domain/query.js"
 import { overlaps, type Place, type SimilarResult } from "../domain/similar.js"
 import { StartDirectory } from "../domain/start-directory.js"
 import { pathMatcher } from "../lib/path-filter.js"
@@ -67,6 +68,8 @@ const lineOffsets = (text: string): readonly number[] => [
 
 /** Place in the index. */
 interface Located extends LineRange {
+  /** Declaration that the place is or belongs to. A PDF has none. */
+  readonly within?: EnclosingDeclaration
   readonly file: string
   /** Complete text of the file. Empty for a PDF. */
   readonly text: string
@@ -147,7 +150,10 @@ const make = Effect.gen(function* () {
       .pipe(Effect.map(([found]) => (found ? Option.getOrUndefined(found) : undefined)))
 
   /** Find the place in the index, and the lines that a single line stands for. */
-  const locate = (place: Place, entries: readonly ChunkMetadata[]) =>
+  const locate = (
+    place: Place,
+    entries: readonly ChunkMetadata[],
+  ): Effect.Effect<Located, PlaceError | AllProcessorErrors> =>
     Effect.gen(function* () {
       const root = process.cwd()
       const absolute = path.resolve(yield* StartDirectory, place.path)
@@ -258,8 +264,7 @@ const make = Effect.gen(function* () {
         yield* indexProject.index({ brief: true })
       const { entries } = yield* store.loadSearchData
       const located = yield* locate(place, entries)
-      const { file, startLine, endLine } = located
-      const within = "within" in located ? located.within : undefined
+      const { file, startLine, endLine, within } = located
 
       const isIgnored = pathMatcher(ignorePaths)
       const isOnly = pathMatcher(onlyPaths)
