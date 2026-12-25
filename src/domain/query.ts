@@ -122,6 +122,16 @@ const LineRangeSchema = Schema.Struct({ startLine: Schema.Finite, endLine: Schem
 /** Inclusive 1-based line range. */
 export type LineRange = typeof LineRangeSchema.Type
 
+/** Page of a PDF. Lines keep their meaning for all other files, so existing clients still work. */
+const page = Schema.optional(
+  Schema.Finite.pipe(
+    Schema.annotate({
+      description:
+        "Page of a PDF, starting at 1. Open the PDF at this page. The lines of a result with a page count its extracted text and do not exist in the file.",
+    }),
+  ),
+)
+
 const EnclosingDeclarationSchema = Schema.Struct({
   name: Schema.String,
   ...LineRangeSchema.fields,
@@ -158,6 +168,7 @@ const QueryResultSchema = Schema.Struct({
     ),
   ),
   file: Schema.String,
+  page,
   ...LineRangeSchema.fields,
   within: Schema.optional(
     EnclosingDeclarationSchema.pipe(
@@ -168,7 +179,7 @@ const QueryResultSchema = Schema.Struct({
     ),
   ),
   otherRanges: Schema.optional(
-    Schema.Array(LineRangeSchema).pipe(
+    Schema.Array(Schema.Struct({ page, ...LineRangeSchema.fields })).pipe(
       Schema.annotate({
         description: "Further matches in the same file, best first. Their text is not included.",
       }),
@@ -216,7 +227,7 @@ const QueryWarningSchema = Schema.Union([
     parsers: Schema.Array(MissingParserSchema),
   }).annotate({
     description:
-      "Files of these languages were indexed along lines instead of functions and classes. To change that, run `pix parser add NAME` in a shell.",
+      "Files of these languages were indexed along lines instead of functions and classes, and PDFs were not indexed at all. To change that, run `pix parser add NAME` in a shell.",
   }),
 ])
 

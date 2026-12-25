@@ -8,6 +8,8 @@ A match that is only a part of a function, class, or similar declaration also na
 
 `--only-path` (`--include`) and `--ignore-path` filter by path pattern. `--no-content` leaves out the source text, and `--context-lines` adds lines around it.
 
+A match in a PDF has a page instead of lines, see [PDF files](#pdf-files).
+
 With `--json`, `root` names the project that the paths belong to, and `otherRanges` lists the further matches. Errors go to stdout as well, with exit code 1 and a stable `code`:
 
 ```json
@@ -89,7 +91,8 @@ The options of the alias `default` apply to every query of the project, also ove
 
 Pix follows `.gitignore` and leaves out:
 
-- files above 1 MiB, see `maxFileBytes` in `.pix/config.json`
+- files above 1 MiB, see `maxFileBytes` in `.pix/config.json`. For PDF files the limit is 100 MiB.
+- PDF files, until their [parser](#pdf-files) is installed
 - files that contain a private key or an access token of AWS, GitHub, GitLab, or Slack. `pix index` names them. The patterns are in `secretPatterns`. After changing them, run `pix reset` and `pix index`.
 - symbolic links. Use `--root` to search a directory elsewhere.
 - files without an extension, unless their first line starts with `#!`
@@ -121,8 +124,53 @@ pix parser remove python
 | `go`         | Go                                                                 |
 | `c`          | C files. Headers need `cpp`, because C and C++ share the extension |
 | `cpp`        | C++, and the headers of C and C++                                  |
+| `pdf`        | No language, but the text of [PDF files](#pdf-files)               |
 
 Parsers are installed once for all projects, from registry.npmjs.org. `pix index` and `pix status` name the parsers that indexed files are missing. With `--json`, `pix index` lists them as `missingParsers`, and a query has a `ParsersMissing` warning when a language first needs a parser. After an installation, the next query splits the affected files again. If pix crashes while it loads a damaged parser, for example after an incomplete copy, run `pix parser remove NAME` and then `add`. After a removal, indexed files stay as they are until they change.
+
+## PDF files
+
+Pix can search the text of PDF files, for example a specification next to the code. This needs the PDF parser, which takes 35 MB and is installed once for all projects:
+
+```bash
+pix parser add pdf
+```
+
+The next query reads the PDF files of the project. A result names the page, followed by the pages of further matches:
+
+```console
+$ pix query "integer division by zero" --top 1 --no-content
+#1  docs/riscv.pdf page 84, also 85, 65, 33 (score: 0.949)
+```
+
+Pages count from 1 at the start of the file, as in the page field of a PDF viewer. The numbers printed on the pages can differ. `--context-lines` stays on the page.
+
+With `--json` and over MCP, results and their `otherRanges` have an additional `page`. The lines are those of the extracted text and do not exist in the PDF:
+
+```json
+{
+  "rank": 1,
+  "score": 0.949,
+  "file": "docs/riscv.pdf",
+  "page": 84,
+  "startLine": 2395,
+  "endLine": 2417,
+  "otherRanges": [{ "page": 85, "startLine": 2419, "endLine": 2432 }]
+}
+```
+
+Pix does not search these PDF files. `pix index` and `pix status` name them with the reason, and the exit code stays 0:
+
+- PDF files that need a password
+- PDF files without text, such as scans. Pix does not recognize text in images. If only some pages are scanned, the others are searchable.
+- damaged files, and files that take more than a minute for 50 pages or more than 2 GB of memory
+- files above 100 MiB. A higher `maxFileBytes` raises this limit too.
+
+Pix tries such a file again when it changes, or after `pix reset`. Lines that repeat at the top or bottom of the pages are left out.
+
+Reading takes about 5 ms per page. Computing the embeddings takes much longer, but only once: 2,134 pages took 160 seconds with an NVIDIA GPU, and 51 pages 13 seconds on a CPU. To leave PDF files out, add `".pdf"` to `skipExtensions` in `.pix/config.json`, or single paths to `ignoredPaths`.
+
+The parser is [LiteParse](https://github.com/run-llama/liteparse) with PDFium, under the Apache 2.0 license. It runs in a process of its own and does not use the network. On Linux it needs glibc 2.30, on macOS version 13, and on Windows the [Visual C++ runtime](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist).
 
 ## Stored data
 
@@ -134,7 +182,7 @@ Parsers are installed once for all projects, from registry.npmjs.org. `pix index
 | Embedding cache | `~/.cache/pix/embeddings-1.db` | `%LOCALAPPDATA%\pix\embeddings-1.db` | `PIX_EMBEDDING_CACHE` |
 | Query log       | `~/.cache/pix/queries`         | `%LOCALAPPDATA%\pix\queries`         | `PIX_QUERY_LOG`       |
 
-All projects share the models, the parsers, and the cache. The cache holds up to about 1 GiB of hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE=off` turns it off, and `pix cache clear` empties it.
+The index also contains the text of PDF files. All projects share the models, the parsers, and the cache. The cache holds up to about 1 GiB of hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE=off` turns it off, and `pix cache clear` empties it.
 
 The first command that needs a model starts a [background process](./llama-cpp.md#background-model-server) that keeps it loaded for ten minutes after its last use.
 

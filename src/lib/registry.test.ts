@@ -1,14 +1,12 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
 import * as FileSystem from "effect/FileSystem"
 
+import { PdfParser } from "../domain/ports.js"
 import { buildExtensionRegistry } from "./registry.js"
 
-/**
- * Stub FileSystem layer. The skip processor never reads the FS, so any implementation suffices --
- * we just need the service in scope for the type check.
- */
-const noopFileSystemLayer = FileSystem.layerNoop({})
+/** The skip processor uses no service. These are only here for the type check. */
+const noopServices = Layer.merge(FileSystem.layerNoop({}), Layer.mock(PdfParser, {}))
 
 describe("buildExtensionRegistry", () => {
   it("includes all default extensions with no skip", () => {
@@ -75,10 +73,8 @@ describe("buildExtensionRegistry", () => {
     // The override replaces the entry -- skip processor + null grammar
     expect(registry[".md"]?.grammar).toBeNull()
     // processor becomes skipProcessor -- calling it must fail with UnsupportedFormat.
-    // The skip effect is synchronous; provide a stub FileSystem so the type
-    // check passes (the FS is never read at runtime).
     const program = Effect.flip(registry[".md"]!.processor("foo.md"))
-    const error = Effect.runSync(Effect.provide(program, noopFileSystemLayer))
+    const error = Effect.runSync(Effect.provide(program, noopServices))
     expect(error._tag).toBe("UnsupportedFormat")
     if (error._tag === "UnsupportedFormat") {
       expect(error.extension).toBe(".md")

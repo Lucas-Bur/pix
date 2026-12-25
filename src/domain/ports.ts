@@ -22,6 +22,8 @@ import type {
   InferenceError,
   TokenLimitError,
   AllProcessorErrors,
+  ExtractionFailed,
+  UnreadableFile,
   VectorDecodeError,
 } from "./errors.js"
 import type { IdentifierIndexMaps } from "./identifier-index.js"
@@ -123,14 +125,42 @@ export class Scanner extends Context.Service<
 
 // === ContentExtractor Port ===
 
+/** Text of a file, and the hash that tells whether the file changed. */
+export interface ExtractedText {
+  /** For a PDF, its pages as Markdown with `PAGE_BREAK` between them. */
+  readonly text: string
+  /** Hash of the text, or of the bytes when extracting the text is slow. */
+  readonly contentHash: string
+}
+
 /** Port for extracting text content from files. */
 export class ContentExtractor extends Context.Service<
   ContentExtractor,
   {
-    /** Extract text from a file. Fails with AllProcessorErrors if the format is unsupported. */
-    readonly extract: (file: string) => Effect.Effect<string, AllProcessorErrors>
+    /**
+     * Extract text from a file. Returns `known` without another extraction when the bytes of a PDF
+     * still have its hash.
+     */
+    readonly extract: (
+      file: string,
+      known?: ExtractedText,
+    ) => Effect.Effect<ExtractedText, AllProcessorErrors>
   }
 >()("ContentExtractor") {}
+
+// === PdfParser Port ===
+
+/** Port for the PDF parser that the user can install. */
+export class PdfParser extends Context.Service<
+  PdfParser,
+  {
+    /** Read the text of all pages as Markdown. A page without text is an empty string. */
+    readonly parse: (
+      file: string,
+      bytes: Uint8Array,
+    ) => Effect.Effect<readonly string[], UnreadableFile | ExtractionFailed>
+  }
+>()("PdfParser") {}
 
 // === Chunker Port ===
 
@@ -315,6 +345,13 @@ export interface ChunkMetadata {
   readonly startOffset: number
   readonly endOffset: number
   readonly contentHash: string
+  readonly page?: number | undefined
+}
+
+/** Text of a file that is not readable as text, such as a PDF. */
+export interface DocumentText {
+  readonly file: string
+  readonly text: string
 }
 
 /** Dense vector of the path and the start of a file. */
@@ -404,6 +441,8 @@ export interface PersistIndexInput extends IndexContract {
   readonly chunks: readonly (readonly [StoredChunk, Embedding, SparseVector])[]
   /** One vector for every file that has chunks. */
   readonly fileVectors: readonly FileVector[]
+  /** Texts of all files whose chunks have pages. */
+  readonly documentTexts: readonly DocumentText[]
   /** Identifier index for the five-channel hybrid retrieval. */
   readonly identifierIndex: IdentifierIndexMaps
   /** Complete BM25 index for retained and newly processed chunks. */
@@ -432,6 +471,7 @@ export interface IndexSnapshot extends SearchData, IndexManifest {
   readonly files: readonly FileManifestEntry[]
   readonly entries: readonly ChunkEntry[]
   readonly fileVectors: readonly FileVector[]
+  readonly documentTexts: readonly DocumentText[]
   readonly sparseIdf: readonly SparseTerm[]
 }
 
@@ -443,6 +483,7 @@ export interface SourceRequest {
   readonly startOffset: number
   readonly endOffset: number
   readonly contentHash: string
+  readonly page?: number | undefined
   readonly contextLines: number
 }
 

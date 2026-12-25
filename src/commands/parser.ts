@@ -32,7 +32,7 @@ const changeParsers = (add: readonly ParserName[], remove: readonly ParserName[]
     }
     for (const name of new Set(add)) {
       const isNew = yield* d.spinner(
-        `Installing ${PARSERS[name].label}...`,
+        `Installing the parser for ${PARSERS[name].label}...`,
         store.install(name).pipe(Effect.mapError(withProgress)),
       )
       if (isNew) added.push(name)
@@ -44,7 +44,7 @@ const changeParsers = (add: readonly ParserName[], remove: readonly ParserName[]
     yield* d.json({ added, removed, installed })
     if (added.length > 0)
       yield* d.log(
-        `Installed: ${added.join(", ")}. The next pix index or pix query splits the files of these languages again.`,
+        `Installed: ${added.join(", ")}. The next pix index or pix query reads the files for them again.`,
         "success",
       )
     if (removed.length > 0) yield* d.log(`Removed: ${removed.join(", ")}`, "success")
@@ -62,7 +62,7 @@ const listParsers = Effect.gen(function* () {
   }))
   yield* d.json({ parsers })
   yield* d.table(
-    ["Name", "Language", "Size", "Installed"],
+    ["Name", "Files", "Size", "Installed"],
     parsers.map((parser) => [
       parser.name,
       parser.label,
@@ -134,11 +134,12 @@ export const makeParserCommand = <const Subcommands extends readonly any[]>(
   ).pipe(
     Command.withSubcommands(subcommands),
     Command.withDescription(
-      "Choose the languages that pix splits along functions and classes. Opens a menu in a terminal",
+      "Choose the languages that pix splits along functions and classes, and whether it searches PDF documents. Opens a menu in a terminal",
     ),
-    Command.withShortDescription("Choose and install language parsers"),
+    Command.withShortDescription("Choose and install parsers for languages and PDFs"),
     Command.withExamples([
       { command: "pix parser", description: "Choose parsers in a menu" },
       { command: "pix parser add python", description: "Install a parser without a menu" },
+      { command: "pix parser add pdf", description: "Search the text of PDF documents" },
     ]),
   )

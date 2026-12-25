@@ -42,6 +42,8 @@
   is bundled.
 - Grammars are not dependencies of the package. Pin a new one in `src/domain/parsers.ts` and as an exact dev
   dependency with the same version. Its package needs a native module for every system that pix supports.
+- Native code that reads untrusted documents runs in a process of its own with limits for time and memory, like the PDF
+  parser in `src/services/pdf-parser.ts`.
 - Native dependencies with install scripts, including transitive ones, must be explicitly enabled
   in `pnpm-workspace.yaml#allowBuilds` and verified with a clean pnpm 11 install.
 - Fallow analyses source imports, not Vite+ bundle boundaries, so bundled dev dependencies can appear

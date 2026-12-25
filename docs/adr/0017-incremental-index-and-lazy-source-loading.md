@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. ADR-0027 replaces the per-project embedding cache.
+Accepted. ADR-0027 replaces the per-project embedding cache. ADR-0036 stores the text of PDFs in the index.
 
 ## Context
 

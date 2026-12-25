@@ -94,7 +94,13 @@ const indexFiles = (
       Effect.gen(function* () {
         const snapshot = yield* store.loadIndexSnapshot(contract)
         const chunks = Object.entries(files).map(([file, text]) =>
-          makeChunk({ id: `${file}:0:${text.length}`, file, text, endOffset: text.length }),
+          makeChunk({
+            id: `${file}:0:${text.length}`,
+            file,
+            text,
+            endOffset: text.length,
+            ...(file.endsWith(".pdf") && { page: 1 }),
+          }),
         )
         yield* store.persistIndex({
           ...contract,
@@ -104,6 +110,7 @@ const indexFiles = (
             const terms = [{ tokenId: chunk.text.length, weight: 2 }]
             return [makeStoredChunk(chunk), embedding, { terms }] as const
           }),
+          documentTexts: chunks.flatMap(({ file, text, page }) => (page ? [{ file, text }] : [])),
           identifierIndex: { exact: {}, split: {} },
           fileVectors: chunks.map(({ file, text }) => {
             const { vector } = makeEmbedding(0.01)
@@ -181,6 +188,36 @@ it.effect("a worktree stores only its changes and reads like a complete index", 
     // Refreshes keep the base, also when a file returns to its content there.
     yield* indexFiles(worktree, manyFiles)
     expect(yield* observe(worktree)).toEqual(yield* observe(repository.main))
+  }),
+)
+
+it.effect("a worktree reads the text of unchanged PDFs from the base", () =>
+  Effect.gen(function* () {
+    const repository = makeRepository()
+    const worktree = repository.addWorktree("w")
+    const changed = { "a.pdf": "same", "b.pdf": "edited" }
+    yield* indexFiles(repository.main, { "a.pdf": "same", "b.pdf": "original" })
+    const start = yield* indexFiles(worktree, changed)
+    expect(start?.documentTexts).toHaveLength(2)
+
+    const standalone = makeRepository()
+    yield* indexFiles(standalone.main, changed)
+    expect(yield* observe(worktree)).toEqual(yield* observe(standalone.main))
+    const database = new DatabaseSync(join(worktree, ".pix", "index.db"), { readOnly: true })
+    const own = database.prepare("SELECT file FROM document_texts").all()
+    database.close()
+    expect(own.map(({ file }) => file)).toEqual(["b.pdf"])
+
+    for (const [file, text] of Object.entries(changed)) {
+      const { endOffset, startLine, endLine, contentHash } = makeStoredChunk(
+        makeChunk({ file, text, endOffset: text.length }),
+      )
+      const request = { file, startLine, endLine, startOffset: 0, endOffset, contentHash, page: 1 }
+      const source = yield* inCheckout(worktree, (store) =>
+        store.loadSource({ ...request, contextLines: 0 }),
+      )
+      expect(source.text).toBe(text)
+    }
   }),
 )
 

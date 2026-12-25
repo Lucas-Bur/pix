@@ -31,6 +31,7 @@ const errorCodes: Record<string, string> = {
   AliasNotFoundError: "ALIAS_NOT_FOUND",
   UnsupportedFormat: "UNSUPPORTED_FORMAT",
   ExtractionFailed: "EXTRACTION_FAILED",
+  UnreadableFile: "UNREADABLE_FILE",
 }
 
 /** Structured error printed by `--json`. */

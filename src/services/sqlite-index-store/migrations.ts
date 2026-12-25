@@ -15,6 +15,7 @@ import dropDtype from "./migrations/010-drop-dtype.js"
 import contentVersion from "./migrations/011-content-version.js"
 import importNames from "./migrations/012-import-names.js"
 import fileVectors from "./migrations/013-file-vectors.js"
+import pdfPages from "./migrations/014-pdf-pages.js"
 
 const migrations = {
   "001_initial_index": initialIndex,
@@ -30,6 +31,7 @@ const migrations = {
   "011_content_version": contentVersion,
   "012_import_names": importNames,
   "013_file_vectors": fileVectors,
+  "014_pdf_pages": pdfPages,
 } as const
 
 /** Number of the last migration. Databases with another number cannot be read together. */

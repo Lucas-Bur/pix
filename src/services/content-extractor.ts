@@ -3,18 +3,23 @@ import { FileSystem } from "effect/FileSystem"
 
 import { UnsupportedFormat } from "../domain/errors.js"
 import type { AllProcessorErrors } from "../domain/errors.js"
-import { ContentExtractor } from "../domain/ports.js"
+import { ContentExtractor, PdfParser } from "../domain/ports.js"
+import type { ExtractedText } from "../domain/ports.js"
 import { getExtension, getFilename } from "../lib/config/extension.js"
 import { identityProcessor } from "../lib/config/processors.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
+import { PdfParserLive } from "./pdf-parser.js"
 
 const SCRIPT = { processor: identityProcessor }
 
 const make = Effect.gen(function* () {
-  const fs = yield* FileSystem
+  const services = yield* Effect.context<FileSystem | PdfParser>()
   const registry = buildExtensionRegistry([])
 
-  const extract = (file: string): Effect.Effect<string, AllProcessorErrors> => {
+  const extract = (
+    file: string,
+    known?: ExtractedText,
+  ): Effect.Effect<ExtractedText, AllProcessorErrors> => {
     const ext = getExtension(file)
 
     // The scanner only passes on files without an extension when they are scripts.
@@ -27,10 +32,12 @@ const make = Effect.gen(function* () {
         }),
       )
     }
-    return entry.processor(file).pipe(Effect.provideService(FileSystem, fs))
+    return entry.processor(file, known).pipe(Effect.provideContext(services))
   }
 
   return { extract } as const
 })
 
-export const ContentExtractorLive = Layer.effect(ContentExtractor, make)
+export const ContentExtractorLive = Layer.effect(ContentExtractor, make).pipe(
+  Layer.provide(PdfParserLive),
+)

@@ -1,5 +1,7 @@
 import { Data, Schema } from "effect"
 
+import type { ParserName } from "./parsers.js"
+
 // === Config errors ===
 
 /** Generic config I/O failure (read, write, encode). */
@@ -164,8 +166,19 @@ export class ExtractionFailed extends Data.TaggedError("ExtractionFailed")<{
   readonly cause?: unknown
 }> {}
 
+/**
+ * The text of a document is not accessible. Another attempt gives the same result until the file
+ * changes or `parser` is installed.
+ */
+export class UnreadableFile extends Data.TaggedError("UnreadableFile")<{
+  readonly message: string
+  readonly file: string
+  /** Parser that the file needs and that is not installed. */
+  readonly parser?: ParserName
+}> {}
+
 /** All content extraction error types. */
-export type AllProcessorErrors = UnsupportedFormat | ExtractionFailed
+export type AllProcessorErrors = UnsupportedFormat | ExtractionFailed | UnreadableFile
 
 /** All errors that can arise during indexing. */
 export type IndexError =

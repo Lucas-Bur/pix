@@ -2,12 +2,13 @@ import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, join, relative, resolve } from "node:path"
+import { dirname, join, relative } from "node:path"
 
 import { afterEach, beforeEach, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { vi } from "vitest"
 
+import { parserPackageDirectory } from "../../tests/test-utils/install-parsers.js"
 import { ParserNameSchema, PARSERS, type ParserName } from "../domain/parsers.js"
 import { ParserStore } from "../domain/ports.js"
 import { bindingFile, installationDirectory, loadParser } from "../lib/parsing/load-parser.js"
@@ -40,10 +41,10 @@ afterEach(async () => {
 })
 
 it.each(ParserNameSchema.literals)("tests %s with the version that users install", (name) => {
-  const manifest = resolve("node_modules", PARSERS[name].packageName, "package.json")
+  const manifest = join(parserPackageDirectory(name), "package.json")
   expect(JSON.parse(readFileSync(manifest, "utf8"))).toMatchObject({
     version: PARSERS[name].version,
-    license: "MIT",
+    license: name === "pdf" ? "Apache-2.0" : "MIT",
   })
 })
 
@@ -95,7 +96,7 @@ it("loads a parser only while it is installed", () => {
 
 /** Pack a dev dependency like npm does and use it as the download. */
 const pack = async (name: ParserName) => {
-  const source = resolve("node_modules", PARSERS[name].packageName)
+  const source = parserPackageDirectory(name)
   const root = join(directory, "pack")
   await mkdir(dirname(join(root, "package", bindingFile(name))), { recursive: true })
   await copyFile(join(source, "LICENSE"), join(root, "package/LICENSE"))
