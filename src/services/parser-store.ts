@@ -10,7 +10,6 @@ import { rootMessage } from "../lib/errors/error-format.js"
 import { parserDirectory } from "../lib/model-directory.js"
 import {
   bindingFile,
-  bindingPath,
   currentSystem,
   installationDirectory,
   isParserInstalled,
@@ -18,23 +17,15 @@ import {
   requireParser,
 } from "../lib/parsing/load-parser.js"
 import { ensurePinnedFile, extractArchive, installDirectory } from "../lib/pinned-file.js"
-import { readPdf } from "./pdf-parser.js"
+import { checkPdfParser } from "./pdf-parser.js"
 
 /** Systems for which the packages contain a native module. */
 const SYSTEMS = ["darwin", "linux", "win32"].flatMap((os) => [`${os}-arm64`, `${os}-x64`])
 
-/** A page without text. PDFium repairs the missing parts of the file. */
-const EMPTY_PDF = `%PDF-1.4
-1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
-2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj
-trailer<</Root 1 0 R>>`
-
 /** Fail unless the parser runs on this system. */
 const checkParser = async (name: ParserName, signal: AbortSignal) => {
   if (name !== "pdf") return void requireParser(name)
-  const read = readPdf(bindingPath(name), "test.pdf", new TextEncoder().encode(EMPTY_PDF))
-  await Effect.runPromise(read, { signal })
+  await Effect.runPromise(checkPdfParser(), { signal })
 }
 
 /** Keep only the module for this system and the license, about a tenth of a grammar package. */

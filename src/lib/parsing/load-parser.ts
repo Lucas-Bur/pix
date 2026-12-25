@@ -33,7 +33,7 @@ export const bindingFile = (name: ParserName): string =>
     ? `liteparse.${PARSERS.pdf.builds[currentSystem()]?.target}.node`
     : join("prebuilds", currentSystem(), `${PARSERS[name].packageName.replace("/", "+")}.node`)
 
-/** Path of the installed native module of a parser. */
+/** Native module of an installed parser. */
 export const bindingPath = (name: ParserName): string =>
   join(installationDirectory(name), bindingFile(name))
 

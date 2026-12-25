@@ -24,6 +24,7 @@ import type {
   AllProcessorErrors,
   ExtractionFailed,
   UnreadableFile,
+  UnreadableDatabaseError,
   VectorDecodeError,
 } from "./errors.js"
 import type { IdentifierIndexMaps } from "./identifier-index.js"
@@ -37,7 +38,7 @@ import type {
   StoredChunk,
 } from "./index-data.js"
 import type { ModelServerStatus } from "./model-server.js"
-import type { ParserName } from "./parsers.js"
+import type { LanguageName, ParserName } from "./parsers.js"
 import type { RegisteredProject } from "./project.js"
 import type { QueryAlias } from "./query-alias.js"
 import type {
@@ -48,6 +49,16 @@ import type {
   SavedQueryOptions,
 } from "./query.js"
 import type { ExcludedRepositories } from "./repositories.js"
+import type {
+  IndexInspection,
+  LlamaServerInspection,
+  ModelInspection,
+  ParserState,
+  PdfParserInspection,
+  RuntimeInspection,
+  UserDirectoryInspection,
+  WriteFailure,
+} from "./setup.js"
 import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "./sparse.js"
 
 // === Index options ===
@@ -217,13 +228,14 @@ export class IdentifierExtractor extends Context.Service<
     readonly extractModule: (file: string, text: string) => Effect.Effect<FileModule>
     /**
      * Find the smallest named declaration around each line range of a file. A declaration that has
-     * no lines besides the range is not one, and files without a grammar have none. `text` is the
-     * complete file.
+     * no lines besides the range only counts with `orEqual`, and files without a grammar have none.
+     * `text` is the complete file.
      */
     readonly enclosingDeclarations: (
       file: string,
       text: string,
       ranges: readonly LineRange[],
+      orEqual?: boolean,
     ) => Effect.Effect<readonly Option.Option<EnclosingDeclaration>[]>
   }
 >()("IdentifierExtractor") {}
@@ -541,6 +553,8 @@ export class IndexStore extends Context.Service<
       query: SparseQuery,
     ) => Effect.Effect<readonly RankedChunk[], StoreError | NoIndexError>
     /** Load and verify source text for one selected chunk. */
+    /** Load the Dense vectors of the chunks of one file, in the order of the file. */
+    readonly loadVectors: (file: string) => Effect.Effect<readonly Embedding[], StoreError>
     readonly loadSource: (request: SourceRequest) => Effect.Effect<SourceContent, StoreError>
     /** Return status from the same commit when its manifest matches the scan. */
     readonly getFreshStatus: (
@@ -775,3 +789,42 @@ export class QueryLog extends Context.Service<
     readonly append: (entry: object) => Effect.Effect<void>
   }
 >()("QueryLog") {}
+
+// === Setup Inspector Port ===
+
+/**
+ * Port for looking at everything pix needs to run. No operation downloads, starts a model, or
+ * creates or changes a file.
+ */
+export class SetupInspector extends Context.Service<
+  SetupInspector,
+  {
+    readonly runtime: Effect.Effect<RuntimeInspection>
+    readonly pdfParser: Effect.Effect<PdfParserInspection>
+    /** Load each parser like a refresh does. */
+    readonly parsers: (
+      names: Iterable<LanguageName>,
+    ) => Effect.Effect<ReadonlyMap<LanguageName, ParserState>>
+    /** Nothing means that pix downloads one. Fails on systems without a download. */
+    readonly llamaServer: Effect.Effect<Option.Option<LlamaServerInspection>, StoreError>
+    /** Nothing means that pix cannot run this model itself. */
+    readonly model: (name: string) => Effect.Effect<Option.Option<ModelInspection>>
+    /** Check that a server of the user offers a model. */
+    readonly servedModel: (url: string, model: string) => Effect.Effect<void, ModelLoadError>
+    /** Check that a server of the user answers. */
+    readonly server: (url: string) => Effect.Effect<void, ModelLoadError>
+    /** Check that pix reaches a server on this machine. */
+    readonly localConnections: Effect.Effect<void, StoreError>
+    /** Nothing means that the project has no index. */
+    readonly index: Effect.Effect<Option.Option<IndexInspection>, UnreadableDatabaseError>
+    /** Why pix cannot write the index of the current project. */
+    readonly projectDirectory: Effect.Effect<Option.Option<WriteFailure>>
+    /** Path of the embedding cache, or nothing when it is off. */
+    readonly embeddingCache: Effect.Effect<Option.Option<string>, UnreadableDatabaseError>
+    /** Whether pix processes share their models through the background model server. */
+    readonly sharesModels: Effect.Effect<boolean>
+    readonly modelDirectory: Effect.Effect<UserDirectoryInspection>
+    /** Directories for parsers, the embedding cache, the project list, and the query log. */
+    readonly otherDirectories: Effect.Effect<readonly UserDirectoryInspection[]>
+  }
+>()("SetupInspector") {}

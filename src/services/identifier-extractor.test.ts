@@ -151,6 +151,31 @@ describe("IdentifierExtractor service", () => {
     }),
   )
 
+  it.effect("reads the scripts of components", () =>
+    Effect.gen(function* () {
+      const text = `<template><Item @click="load" /></template>
+<script setup lang="ts">
+import Item from "./Item.vue"
+
+/** Loads. */
+function load() {
+  first()
+  second()
+}
+</script>`
+      const names = yield* withExtractor((svc) => extractFromFile(svc, "src/App.vue", text))
+      expect(names).toEqual([{ name: "load", kind: "function", chunkIndex: 0 }])
+      expect(yield* withExtractor((svc) => svc.extractModule("src/App.vue", text))).toEqual({
+        imports: [{ from: "./Item.vue", names: ["Item"] }],
+      })
+      expect(
+        yield* withExtractor((svc) =>
+          svc.enclosingDeclarations("src/App.vue", text, [{ startLine: 7, endLine: 8 }]),
+        ),
+      ).toEqual([Option.some({ name: "load", startLine: 5, endLine: 9 })])
+    }),
+  )
+
   it.effect("returns empty for non-code file extensions", () =>
     Effect.gen(function* () {
       const result = yield* withExtractor((svc) =>
@@ -374,6 +399,24 @@ function outer() {
   ] as const)("%s: lines %j are in %s", ([file, range, expected, text]) =>
     Effect.gen(function* () {
       expect(yield* enclosing(file, text, [range])).toEqual([expected])
+    }),
+  )
+
+  it.effect("names a declaration that is the range itself when asked to", () =>
+    Effect.gen(function* () {
+      const text = "class Store {\n  load(id: string) { const part = id; return part }\n}\n"
+      const ranges = [
+        { startLine: 2, endLine: 2 },
+        { startLine: 1, endLine: 3 },
+        { startLine: 2, endLine: 4 },
+      ]
+      const named = (orEqual?: boolean) =>
+        Effect.map(
+          withExtractor((svc) => svc.enclosingDeclarations("a.ts", text, ranges, orEqual)),
+          (found) => found.map((entry) => Option.getOrUndefined(entry)?.name),
+        )
+      expect(yield* named(true)).toEqual(["load", "Store", undefined])
+      expect(yield* named()).toEqual(["Store", undefined, undefined])
     }),
   )
 

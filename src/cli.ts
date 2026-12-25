@@ -17,6 +17,7 @@ import {
 import { benchCommand } from "./commands/bench.js"
 import { clearCacheCommand, makeCacheCommand } from "./commands/cache.js"
 import { makeConfigCommand } from "./commands/config.js"
+import { doctorCommand } from "./commands/doctor.js"
 import { indexCommand } from "./commands/index-cmd.js"
 import { initCommand } from "./commands/init.js"
 import { mcpCommand } from "./commands/mcp.js"
@@ -36,6 +37,7 @@ import { makeQueryCommand } from "./commands/query.js"
 import { resetCommand } from "./commands/reset.js"
 import { serverCommand } from "./commands/server.js"
 import { showConfigCommand } from "./commands/settings.js"
+import { similarCommand } from "./commands/similar.js"
 import { statusCommand } from "./commands/status.js"
 import { loadLayer } from "./layers/load-layer.js"
 import { VERSION } from "./version.js"
@@ -74,10 +76,16 @@ export const pixCommand = rootCommand.pipe(
         loadLayer(() => import("./layers/status-layer.js").then((m) => m.StatusLayer)),
       ),
     ),
+    doctorCommand.pipe(
+      Command.provide(
+        loadLayer(() => import("./layers/doctor-layer.js").then((m) => m.DoctorLayer)),
+      ),
+    ),
     indexCommand.pipe(
       Command.provide(loadLayer(() => import("./layers/index-layer.js").then((m) => m.IndexLayer))),
     ),
     makeQueryCommand(queryLayer).pipe(Command.provide(projectSearchLayer)),
+    similarCommand.pipe(Command.provide(queryLayer)),
     resetCommand.pipe(
       Command.provide(loadLayer(() => import("./layers/reset-layer.js").then((m) => m.ResetLayer))),
     ),

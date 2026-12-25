@@ -44,6 +44,16 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     `,
   })
 
+  const selectFileChunks = SqlSchema.findAll({
+    Request: Schema.String,
+    Result: ChunkRow,
+    execute: (file) => sql`
+      SELECT ordinal, id, idx, file, start_line, end_line, start_offset, end_offset,
+             content_hash, page, embedding
+      FROM chunks WHERE file = ${file}
+    `,
+  })
+
   const selectSparseMeta = SqlSchema.findOneOption({
     Request: Schema.Void,
     Result: SparseIndexMetaRow,
@@ -198,6 +208,7 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
   return {
     selectMeta,
     selectChunks,
+    selectFileChunks,
     selectSparseMeta,
     selectSparseTerms,
     selectSparseIdf,

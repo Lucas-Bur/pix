@@ -17,10 +17,14 @@ const bytes = (text: string) => new TextEncoder().encode(text)
 
 const limits = { timeoutMs: 2000, memoryBytes: 250 * 1024 ** 2 }
 
-/** Replace the native module with one whose `openBatchSession` runs the given code. */
+/** Replace the native module with one that runs the given code for every PDF after the test one. */
 const fakeModule = (name: string, code: string): string => {
   const file = join(directory, `${name}.cjs`)
-  writeFileSync(file, `exports.LiteParse = class { async openBatchSession() { ${code} } }`)
+  writeFileSync(
+    file,
+    `let calls = 0
+    exports.LiteParse = class { async openBatchSession() { if (calls++ > 0) { ${code} } } }`,
+  )
   return file
 }
 
@@ -86,6 +90,11 @@ it.live.each([
   ["missing", undefined, "Cannot find module"],
   ["crashing", "process.abort()", "crashed"],
   ["blocking", "for (;;);", "more than 2 seconds"],
+  [
+    "without-pdfium",
+    'exports.LiteParse = class { async openBatchSession() { throw new Error("no libpdfium") } }',
+    "no libpdfium",
+  ],
 ] as const)(
   "allows another attempt after a parser that does not start: %s",
   ([name, code, cause]) =>

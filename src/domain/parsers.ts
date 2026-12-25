@@ -16,6 +16,9 @@ export const ParserNameSchema = Schema.Literals([
 /** Language or document type whose parser can be installed. */
 export type ParserName = typeof ParserNameSchema.Type
 
+/** Language whose parser is a tree-sitter grammar. */
+export type LanguageName = Exclude<ParserName, "pdf">
+
 /** What pix knows about every parser. */
 interface ParserInfo {
   /** Language and file types as shown to the user. */
@@ -40,11 +43,9 @@ interface PdfPackages extends ParserInfo {
 }
 
 /** All parsers that `pix parser` offers. */
-export const PARSERS: Readonly<
-  Record<Exclude<ParserName, "pdf">, GrammarPackage> & { pdf: PdfPackages }
-> = {
+export const PARSERS: Readonly<Record<LanguageName, GrammarPackage> & { pdf: PdfPackages }> = {
   typescript: {
-    label: "TypeScript and JavaScript",
+    label: "TypeScript and JavaScript (also in Vue and Svelte)",
     packageName: "tree-sitter-typescript",
     version: "0.23.2",
     hash: "0fdf63c35930a75885145d75ee63cb879da2d49db9bfe454bd8e60b08ba778a1",
@@ -134,7 +135,7 @@ export const PARSERS: Readonly<
 }
 
 /** Grammar of a file type. The TypeScript parser has a second one for files with JSX. */
-export type Grammar = Exclude<ParserName, "pdf"> | "tsx"
+export type Grammar = LanguageName | "tsx"
 
 /** Parser that contains a grammar. */
 export const parserOf = (grammar: Grammar): ParserName =>

@@ -2,7 +2,7 @@ import { Effect, Layer, Redacted, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 
 import { InferenceError } from "../domain/errors.js"
-import { managesReranker } from "../domain/llama-models.js"
+import { managesReranker, RERANKER_MODEL } from "../domain/llama-models.js"
 import { Reranker } from "../domain/ports.js"
 import { makeRestartable } from "../lib/restartable.js"
 import { acquireLlama } from "./model-server.js"
@@ -21,7 +21,7 @@ export const LlamaRerankerLive = Layer.effect(
   Reranker,
   Effect.gen(function* () {
     const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
-    const managed = yield* makeRestartable(acquireLlama("bge-reranker-v2-m3"))
+    const managed = yield* makeRestartable(acquireLlama(RERANKER_MODEL))
     const rankAt = (
       url: string,
       apiKey: Redacted.Redacted<string> | undefined,

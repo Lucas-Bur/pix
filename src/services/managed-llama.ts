@@ -10,9 +10,10 @@ import { Effect, Redacted } from "effect"
 
 import type { ChannelDevice } from "../domain/device.js"
 import { ModelLoadError } from "../domain/errors.js"
+import { RERANKER_MODEL } from "../domain/llama-models.js"
 import { SPARSE_DOCUMENT_MODEL, SPARSE_DOCUMENT_REVISION } from "../domain/sparse.js"
 import { modelDirectory } from "../lib/model-directory.js"
-import { ensurePinnedFile, pathExists, verifyFile } from "../lib/pinned-file.js"
+import { ensurePinnedFile, pathExists, verifyFile, type PinnedFile } from "../lib/pinned-file.js"
 import { findLlamaServer } from "./llama-binary.js"
 
 const hf = "https://huggingface.co/"
@@ -65,7 +66,7 @@ const artifacts: Readonly<Record<string, Artifact>> = {
     hash: "3bd1722f09350209aa3ada93df55882666c58194bfbbbe81c30545d731cb4e7a",
     pooling: "mean",
   },
-  "bge-reranker-v2-m3": {
+  [RERANKER_MODEL]: {
     name: "bge-reranker-v2-m3-Q4_K_M.gguf",
     source: "gpustack/bge-reranker-v2-m3-GGUF/resolve/3093af0/bge-reranker-v2-m3-Q4_K_M.gguf",
     hash: "e186a244ed455b4ab66ec64339ce7427a6ae13f5c0b5e544de96e50f0f8b3673",
@@ -87,11 +88,27 @@ const artifacts: Readonly<Record<string, Artifact>> = {
   },
 }
 
+const modelPaths = (root: string, { name, checkpoint }: Artifact) => {
+  const file = join(root, name)
+  return { file, source: checkpoint ? join(root, checkpoint.name) : file }
+}
+
+/** Files that pix needs to serve a model, or `undefined` for a model without a managed preset. */
+export const managedModelFiles = (model: string): readonly PinnedFile[] | undefined => {
+  const artifact = artifacts[model]
+  if (!artifact) return undefined
+  const { file, source } = modelPaths(modelDirectory(), artifact)
+  const { hash, checkpoint } = artifact
+  return [
+    { path: source, hash },
+    ...(checkpoint ? [{ path: file, hash: checkpoint.convertedHash }] : []),
+  ]
+}
+
 /** Download the model, converting a checkpoint once, and return the paths of both files. */
 const ensureModel = async (root: string, artifact: Artifact, signal: AbortSignal) => {
-  const file = join(root, artifact.name)
+  const { file, source } = modelPaths(root, artifact)
   const { checkpoint } = artifact
-  const source = checkpoint ? join(root, checkpoint.name) : file
   await ensurePinnedFile(source, hf + artifact.source, artifact.hash, signal)
   if (checkpoint && !(await pathExists(file))) {
     const { maskedLanguageModelToGguf, readSafetensors } =

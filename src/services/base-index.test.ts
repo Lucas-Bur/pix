@@ -218,6 +218,9 @@ it.effect("a worktree reads the text of unchanged PDFs from the base", () =>
         store.loadSource({ ...request, contextLines: 0 }),
       )
       expect(source.text).toBe(text)
+      const load = (store: IndexStore["Service"]) => store.loadVectors(file)
+      expect(yield* inCheckout(worktree, load)).toHaveLength(1)
+      expect(yield* inCheckout(worktree, load)).toEqual(yield* inCheckout(standalone.main, load))
     }
   }),
 )

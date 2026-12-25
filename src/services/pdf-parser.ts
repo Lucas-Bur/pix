@@ -17,6 +17,13 @@ const LIMITS = {
   memoryBytes: 2 * 1024 ** 3,
 }
 
+/** A page without text. PDFium repairs the missing parts of the file. */
+const EMPTY_PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj
+trailer<</Root 1 0 R>>`
+
 /**
  * Program of the process that reads one PDF. A damaged file can crash or block native code, so it
  * never runs inside pix. Text recognition stays off, because it downloads its models on its own.
@@ -28,31 +35,36 @@ setInterval(() => {
     process.send({ tooMuchMemory: true }, () => process.kill(process.pid, "SIGKILL"))
   }
 }, 100)
-let LiteParse
-try {
-  LiteParse = require(process.argv[1]).LiteParse
-  process.send({ ready: true })
-} catch (error) {
-  process.send({ error: String(error?.message ?? error) })
+const sendError = (error) => process.send({ error: String(error?.message ?? error) })
+const open = (bytes) => {
+  const { LiteParse } = require(process.argv[1])
+  const parser = new LiteParse({
+    ocrEnabled: false,
+    outputFormat: "markdown",
+    imageMode: "off",
+    extractLinks: false,
+    continueOnPageError: true,
+    maxPages: 1_000_000,
+    quiet: true,
+  })
+  return parser.openBatchSession(Buffer.from(bytes), ${BATCH_PAGES})
 }
 process.once("message", async (bytes) => {
+  // The module loads PDFium only with the first PDF, so a readable one tells whether both work.
   try {
-    const parser = new LiteParse({
-      ocrEnabled: false,
-      outputFormat: "markdown",
-      imageMode: "off",
-      extractLinks: false,
-      continueOnPageError: true,
-      maxPages: 1_000_000,
-      quiet: true,
-    })
-    const session = await parser.openBatchSession(Buffer.from(bytes), ${BATCH_PAGES})
+    await open(${JSON.stringify(EMPTY_PDF)})
+  } catch (error) {
+    return sendError(error)
+  }
+  process.send({ ready: true })
+  try {
+    const session = await open(bytes)
     for (let batch; (batch = await session.nextBatch()); ) {
       process.send({ pages: batch.result.pages.map(({ pageNum, markdown }) => ({ page: pageNum, text: markdown })) })
     }
     process.send({ pageCount: session.totalPages })
   } catch (error) {
-    process.send({ error: String(error?.message ?? error) })
+    sendError(error)
   }
 })
 `
@@ -143,6 +155,13 @@ export const readPdf = (
     // Sending to a child that already ended fails, but its exit tells the reason.
     child.send(bytes, () => {})
     return Effect.sync(stop)
+  })
+
+/** Fail unless the installed parser reads a small PDF. */
+export const checkPdfParser = (timeoutMs = LIMITS.timeoutMs) =>
+  readPdf(bindingPath("pdf"), "test.pdf", new TextEncoder().encode(EMPTY_PDF), {
+    ...LIMITS,
+    timeoutMs,
   })
 
 /** PDF parser that the user installed with `pix parser add pdf`. */

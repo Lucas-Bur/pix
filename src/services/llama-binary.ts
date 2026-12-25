@@ -130,24 +130,46 @@ const unsupportedPlatform = (platform: string) => {
   )
 }
 
-/** Find llama-server on PATH, or install the pinned portable build for this machine once. */
-export const findLlamaServer = async (root: string, signal: AbortSignal): Promise<string> => {
+/** Builds for this machine. Throws on systems for which llama.cpp publishes none. */
+const buildsForSystem = () => {
+  const platform = `${process.platform}-${process.arch}`
+  const flavors = builds[platform]
+  if (!flavors) throw unsupportedPlatform(platform)
+  return flavors
+}
+
+const buildDirectory = (root: string, flavor: string) => join(root, `llama-${RELEASE}-${flavor}`)
+
+/** An installed llama-server, either on PATH or a portable build that pix downloaded. */
+export interface LocatedLlamaServer {
+  readonly path: string
+  readonly isPortable: boolean
+}
+
+/**
+ * Find llama-server on PATH or in the model directory without installing it. Throws when there is
+ * none and pix cannot install one on this system.
+ */
+export const locateLlamaServer = async (root: string): Promise<LocatedLlamaServer | undefined> => {
   const executable = executableName()
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
     if (!dir) continue
     const path = resolve(dir, executable)
-    if (await pathExists(path)) return path
+    if (await pathExists(path)) return { path, isPortable: false }
   }
-  const platform = `${process.platform}-${process.arch}`
-  const flavors = builds[platform]
-  if (!flavors) throw unsupportedPlatform(platform)
-  const directoryOf = (flavor: string) => join(root, `llama-${RELEASE}-${flavor}`)
-  for (const flavor of Object.keys(flavors)) {
-    const installed = join(directoryOf(flavor), executable)
-    if (await pathExists(installed)) return installed
+  for (const flavor of Object.keys(buildsForSystem())) {
+    const path = join(buildDirectory(root, flavor), executable)
+    if (await pathExists(path)) return { path, isPortable: true }
   }
+  return undefined
+}
+
+/** Find llama-server on PATH, or install the pinned portable build for this machine once. */
+export const findLlamaServer = async (root: string, signal: AbortSignal): Promise<string> => {
+  const located = await locateLlamaServer(root)
+  if (located) return located.path
   const flavor = await preferredFlavor(signal)
-  const directory = directoryOf(flavor)
-  await install(directory, flavors[flavor] ?? [], signal)
-  return join(directory, executable)
+  const directory = buildDirectory(root, flavor)
+  await install(directory, buildsForSystem()[flavor] ?? [], signal)
+  return join(directory, executableName())
 }

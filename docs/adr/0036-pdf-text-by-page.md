@@ -26,7 +26,7 @@ crash or run forever on a bad file.
 - pix reads two PDFs at the same time, so all PDF processes together need at most about 4 GB. Six PDFs with 2,004 pages
   took 14.4 seconds one by one, 7.9 with two at a time, 7.3 with three, and 6.9 with eight. A search of several projects
   runs one pix process per project, and each has this limit of its own.
-- The process reports when it has loaded the module. A failure before that is one of the parser and not of the PDF. The
+- The process reports when it has loaded the module and opened a small PDF, because the module loads PDFium only then. A failure before that is one of the parser and not of the PDF. The
   file is then read again by every refresh, and its diagnostic asks to run `pix parser add pdf`, which repairs the parser.
 - `pix parser add pdf` reads a small PDF in the same way before it reports success.
 
@@ -37,6 +37,8 @@ crash or run forever on a bad file.
 - `document_texts` in `.pix/index.db` keeps this text. A query shows a result from there and does not need the PDF or the
   parser. Offsets, content hashes, context lines, and secret patterns work as for other files. A linked worktree reads
   the text of unchanged PDFs from its base index.
+- `pix similar` compares a PDF as a whole, with the stored vectors of its chunks, and rejects lines of a PDF. It never extracts one.
+- `pix doctor` reads a small PDF with the installed parser. This also finds a missing system library, whose name is in the reason.
 - The writable connection uses `secure_delete`, which overwrites deleted rows. When the text of a PDF was deleted or replaced,
   pix also empties the write-ahead log, and the main checkout deletes the shared base index. A worktree that already uses a base keeps
   its unchanging copy until `pix reset` runs there. In a bare repository the shared base stays, as described in ADR-0028.

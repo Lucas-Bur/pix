@@ -241,7 +241,10 @@ it.live("tries a PDF that reached a limit again with pix index, but not for a qu
     yield* Effect.scoped(
       Effect.gen(function* () {
         yield* withParser(
-          'exports.LiteParse = class { openBatchSession() { process.kill(process.pid, "SIGKILL") } }',
+          `let calls = 0
+          exports.LiteParse = class {
+            openBatchSession() { if (calls++ > 0) process.kill(process.pid, "SIGKILL") }
+          }`,
         )
         expect((yield* index.index()).diagnostics).toMatchObject([{ hitLimit: true }])
       }),
@@ -257,8 +260,10 @@ it.live("reads at most two PDFs at the same time", () =>
     // Every parser process counts how many of them run.
     yield* withParser(`
       const { readdirSync, rmSync, writeFileSync } = require("node:fs")
+      let calls = 0
       exports.LiteParse = class {
         async openBatchSession() {
+          if (calls++ === 0) return
           const own = __dirname + "/" + process.pid + ".running"
           writeFileSync(own, "")
           await new Promise((done) => setTimeout(done, 200))

@@ -192,6 +192,9 @@ const QueryResultSchema = Schema.Struct({
   contextAfter: Schema.Union([Schema.String, Schema.Null]),
 })
 
+/** Fields of a result, shared with other searches. */
+export const QueryResultFields = QueryResultSchema.fields
+
 /** Result with the raw channel scores and path weight that `mergeProjects` needs to score it again. */
 const ProjectQueryResultSchema = Schema.Struct({
   ...QueryResultSchema.fields,

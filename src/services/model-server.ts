@@ -35,7 +35,7 @@ import { startManagedLlama } from "./managed-llama.js"
 const DEFAULT_KEEP_ALIVE_MINUTES = 10
 
 /** Minutes an unused model stays loaded. Zero turns the shared server off. */
-const keepAliveMinutes = () => {
+export const keepAliveMinutes = () => {
   const minutes = Number.parseFloat(process.env.PIX_KEEP_ALIVE ?? "")
   return minutes >= 0 ? minutes : DEFAULT_KEEP_ALIVE_MINUTES
 }

@@ -56,6 +56,54 @@ With `--lower-tests on`, the right file came first for 280 instead of 269 out of
 
 An enabled reranker orders its candidates by its own score. The weights only decide which files become candidates. When several projects are searched, each one uses its own weights.
 
+## Find similar places
+
+`pix similar` starts from code that you already have. Use it before you change something that may exist more than once, or to see whether the project already solves the same problem elsewhere:
+
+```console
+$ pix similar src/lib/parsing/rust.ts --top 3
+●  Similar to src/lib/parsing/rust.ts:1-14
+●  Same structure, names and values can differ (3 of 11, more with --top)
+│  src/lib/parsing/java.ts:4-14 in javaMapKind (3-14)  100 % equal
+│  src/lib/parsing/typescript.ts:25-38 in typescriptMapKind (17-38)  100 % equal
+│  src/lib/parsing/c.ts:8-17 in cMapKind (3-19)  99 % equal
+●  Similar meaning
+│  src/lib/parsing/rust.test.ts:1-29  (score: 0.70)
+│  src/domain/identifier.test.ts:1-22  (score: 0.65)
+│  src/lib/parsing/typescript.test.ts:1-37  (score: 0.59)
+```
+
+The place is a file of the current project, relative to the current directory:
+
+| Place            | Searched                                                             |
+| ---------------- | -------------------------------------------------------------------- |
+| `src/a.ts:40-72` | these lines                                                          |
+| `src/a.ts:40`    | the smallest function, class, or similar declaration around the line |
+| `src/a.ts`       | the whole file                                                       |
+
+A PDF has no lines, so it is always searched as a whole. As a result it shows the [page](#pdf-files), in JSON as `page`.
+
+The two lists answer different questions, so their numbers cannot be compared:
+
+- **Same structure** lists copies, also with other names, values, comments, and formatting. The percentage says how much of the structure is equal, and places below 60 % are left out. This works for every programming language, also without a parser. It needs about 25 names, operators, and brackets, because shorter code looks alike everywhere. Imports do not count. Documents and data files have no structure to compare.
+- **Similar meaning** lists places about the same topic, which can look quite different. The score depends on the embedding model. The list always has results, so the last ones can be unrelated.
+
+`--top` sets the number of places in each list. `--ignore-path` and `--only-path` filter the results like in `pix query`. The command refreshes the index first and searches only the current project. The exit code is 0 also when nothing was found.
+
+With `--json`, the lists are `copies` and `related`:
+
+```json
+{
+  "root": "/code/app",
+  "place": { "file": "src/a.ts", "startLine": 40, "endLine": 72 },
+  "copies": [{ "file": "src/b.ts", "startLine": 12, "endLine": 44, "score": 0.93 }],
+  "copyCount": 1,
+  "related": [{ "file": "docs/a.md", "startLine": 1, "endLine": 20, "score": 0.61 }]
+}
+```
+
+It also has `indexRefresh` like a query. `within` names the declaration that a place is or belongs to. `copyCount` counts all copies, also those beyond `--top`. If no copies were searched, `copiesSkipped` is `not-code` or `too-short`.
+
 ## Projects
 
 Pix works from any subdirectory. It uses the closest directory with a `.pix` folder inside the Git checkout. `pix init` creates a separate project in the current directory. Pix does not index the home directory or the root of a drive unless `pix init` was run there.
@@ -100,7 +148,9 @@ Pix follows `.gitignore` and leaves out:
 
 Pix splits code along functions and classes if the [parser](#parsers) of its language is installed, and Markdown at its headings. It splits all other text files along lines.
 
-Pix also compares each query with the path and the first 1,500 characters of a file. In TypeScript, JavaScript, Python, and Rust with an installed parser, a file is found as well by the names under which other files of the project import it. This includes `~/` and `@/` for the `src` directory and the packages of a workspace.
+In Vue and Svelte components, pix reads the `<script>` elements like TypeScript files: it finds their functions and imports and splits them along functions. A component that fits into one chunk stays whole. In a longer one, each script, the `<template>`, and the `<style>` start a new chunk if they have to be split, and templates and styles are split along lines. Scripts in other languages, for example `lang="coffee"` or `type="application/json"`, count as text.
+
+Pix also compares each query with the path and the first 1,500 characters of a file. In TypeScript, JavaScript, Vue, Svelte, Python, and Rust with an installed parser, a file is found as well by the names under which other files of the project import it. This includes `~/` and `@/` for the `src` directory and the packages of a workspace.
 
 `pix index --ignore-path PATTERN` and `--skip-extension EXTENSION` leave out more for one run.
 
@@ -114,17 +164,17 @@ pix parser add typescript python
 pix parser remove python
 ```
 
-| Name         | Languages                                                          |
-| ------------ | ------------------------------------------------------------------ |
-| `typescript` | TypeScript and JavaScript, with JSX                                |
-| `python`     | Python                                                             |
-| `rust`       | Rust                                                               |
-| `java`       | Java                                                               |
-| `kotlin`     | Kotlin                                                             |
-| `go`         | Go                                                                 |
-| `c`          | C files. Headers need `cpp`, because C and C++ share the extension |
-| `cpp`        | C++, and the headers of C and C++                                  |
-| `pdf`        | No language, but the text of [PDF files](#pdf-files)               |
+| Name         | Languages                                                                         |
+| ------------ | --------------------------------------------------------------------------------- |
+| `typescript` | TypeScript and JavaScript, with JSX, and the scripts in Vue and Svelte components |
+| `python`     | Python                                                                            |
+| `rust`       | Rust                                                                              |
+| `java`       | Java                                                                              |
+| `kotlin`     | Kotlin                                                                            |
+| `go`         | Go                                                                                |
+| `c`          | C files. Headers need `cpp`, because C and C++ share the extension                |
+| `cpp`        | C++, and the headers of C and C++                                                 |
+| `pdf`        | No language, but the text of [PDF files](#pdf-files)                              |
 
 Parsers are installed once for all projects, from registry.npmjs.org. `pix index` and `pix status` name the parsers that indexed files are missing. With `--json`, `pix index` lists them as `missingParsers`, and a query has a `ParsersMissing` warning when a language first needs a parser. After an installation, the next query splits the affected files again. If pix crashes while it loads a damaged parser, for example after an incomplete copy, run `pix parser remove NAME` and then `add`. After a removal, indexed files stay as they are until they change.
 
@@ -174,6 +224,89 @@ Reading takes about 5 ms per page. Computing the embeddings takes much longer, b
 The index in `.pix` stores the text of the PDF files. Pix removes it when a PDF is deleted, changed, or contains a [secret](#indexed-files), and with `pix reset`. A linked worktree can have a copy of the main checkout's index, which keeps the old text until `pix reset` runs in that worktree. A token that a PDF wraps over two lines is not recognized as a secret.
 
 The parser is [LiteParse](https://github.com/run-llama/liteparse) under the Apache 2.0 license. Its package also contains PDFium, Tesseract, Leptonica, FreeType, and other libraries under their own licenses. The parser runs in a process of its own and does not use the network. On Linux it needs glibc 2.30, on macOS version 13, and on Windows the [Visual C++ runtime](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist).
+
+## Check the setup
+
+`pix doctor` checks everything that pix needs in the current project. Run it after the installation, when a query fails, or when results are worse than expected:
+
+```text
+$ pix doctor
+■  problem · Index: .pix/index.db is damaged: file is not a database
+│  Next: Delete .pix/index.db, then run pix index
+▲  warning · Parsers: Pix splits these files along lines, because their parser is not installed or does not load: 2 typescript
+│  Next: pix parser add typescript
+│  In order:
+│  Installation: Node.js 26.15.1, and the native modules load
+│  Settings: .pix/config.json is valid
+│  Project directory: Pix can write its index to .pix
+│  ...
+■  Problems: 1, warnings: 1
+```
+
+Each check has one of three states:
+
+- `ok`: nothing to do. This includes everything that the next query does by itself, such as downloading a missing model or updating an index of an older pix version.
+- `warning`: pix works, but not as well as it could, for example without a parser. `Next` says what to do.
+- `problem`: a query fails, crashes, or cannot start. `Next` says what to do.
+
+The exit code is 1 if there is a problem, and 0 otherwise, also with warnings.
+
+`pix doctor` only looks. It downloads nothing, starts no model, and creates no index, settings, or log. It also works in a directory without an index, and with invalid settings. Then it checks everything that does not depend on them.
+
+`pix status` answers another question: what is in the index of this project. It shows the number of chunks and files, the size, the devices, and every file that was left out. It does not look at anything outside the index except the parsers.
+
+| `id`                | Checks                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `runtime`           | The Node.js version, and whether the native modules of pix load on this system                                                  |
+| `settings`          | `.pix/config.json`, in a linked worktree also that of the main checkout                                                         |
+| `aliases`           | `.pix/aliases.json` and the saved roots. Only with saved aliases or an invalid file                                             |
+| `project-directory` | Whether pix can write the index                                                                                                 |
+| `index`             | Whether the index is intact and fits the settings and this pix version, and when it was last refreshed                          |
+| `skipped-files`     | Files left out because of their size, a secret, or missing read access. Only if there are any                                   |
+| `parsers`           | The parsers that files of this project need, and whether the PDF parser reads a small PDF                                       |
+| `llama-server`      | The llama.cpp that pix uses, by running `llama-server --version`                                                                |
+| `dense-model`       | The SHA-256 of the model file, or whether [your own server](./llama-cpp.md#project-settings-and-model-presets) offers the model |
+| `sparse-model`      | The SHA-256 of the model files                                                                                                  |
+| `reranker`          | The same for the reranker. With your own server, whether it answers. Only if the reranker is on                                 |
+| `model-directory`   | Whether pix can write there                                                                                                     |
+| `embedding-cache`   | Whether the file is intact                                                                                                      |
+| `user-directories`  | Whether pix can write the directories for parsers, the cache, the project list, and the query log                               |
+| `local-connections` | Whether pix reaches a server on 127.0.0.1, which a [proxy](./llama-cpp.md#proxies-and-certificates) can prevent                 |
+
+In the home directory or the root of a drive, the four checks from `project-directory` to `parsers` are left out, because pix does not index them.
+
+With `--json`, `pix doctor` prints one object. `ok` is false if there is a problem, and `next` is missing for the state `ok`. The values of `id` and `state` stay the same between versions, the texts can change:
+
+```json
+{
+  "ok": true,
+  "version": "1.6.0",
+  "root": "/home/me/project",
+  "checks": [
+    {
+      "id": "parsers",
+      "state": "warning",
+      "message": "Pix splits these files along lines, because their parser is not installed or does not load: 2 typescript",
+      "next": "pix parser add typescript"
+    }
+  ]
+}
+```
+
+This lists only what needs attention:
+
+```bash
+pix doctor --json | jq '.checks[] | select(.state != "ok")'
+```
+
+If a file is in the way of `.pix`, or your user has no access to it, only `project-directory` reports that, and the checks that need its files are left out. The same applies to the cache and `user-directories`.
+
+Limits:
+
+- It does not check an index while another process writes it or after an interrupted write. Then `index` is a warning and says so.
+- It does not test the network, so a blocked download shows up only with the next query.
+- It does not run your models. A server of your own can still have the wrong pooling mode or dimensions.
+- On Windows, it cannot see that access rules of a directory forbid writing.
 
 ## Stored data
 

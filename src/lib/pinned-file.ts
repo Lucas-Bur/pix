@@ -8,6 +8,12 @@ import { promisify } from "node:util"
 
 const run = promisify(execFile)
 
+/** Location of a downloaded file and its expected SHA-256. */
+export interface PinnedFile {
+  readonly path: string
+  readonly hash: string
+}
+
 /** Whether a file or directory exists. */
 export const pathExists = (path: string) =>
   access(path).then(

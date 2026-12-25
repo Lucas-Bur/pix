@@ -1,4 +1,4 @@
-import { DateTime, Effect, Exit, Schema } from "effect"
+import { Context, DateTime, Effect, Exit, Schema } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
 import { DisplayLogError } from "../domain/errors.js"
@@ -29,11 +29,17 @@ const withLogError = <A>(
   path?: string,
 ): Effect.Effect<A, DisplayLogError> => op.pipe(Effect.mapError(toLogError(operation, path)))
 
+/** Whether output is also written to the event log. A command that must not change files sets false. */
+export const WritesEventLog = Context.Reference<boolean>("pix/WritesEventLog", {
+  defaultValue: () => true,
+})
+
 export const appendLogEntry = (
   fs: typeof FileSystem.Service,
   entry: Record<string, unknown>,
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
+    if (!(yield* WritesEventLog)) return
     // Only a project has a log. Other directories stay unchanged.
     if (!(yield* withLogError(fs.exists(PROJECT_DIR), "check project dir", PROJECT_DIR))) return
     const dirExists = yield* withLogError(fs.exists(LOG_DIR), "check log dir", LOG_DIR)

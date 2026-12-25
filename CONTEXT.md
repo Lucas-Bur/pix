@@ -187,6 +187,15 @@ results a reranker scored; it then decides the order, and its scale depends on t
 `within` names the smallest declaration that has all lines of the result and more, including the
 comments and decorators in front of it. See ADR-0017.
 
+### Similar Places
+
+`pix similar` (`FindSimilar` in `src/application/find-similar.ts`) returns two lists that are never mixed. `copies`
+compares structures: `codeStructure` (`src/lib/similarity/code-structure.ts`) turns a file into hashes of six
+consecutive tokens, where all names, all strings, and all numbers are the same. `createCopyFinder` slides a window with the length of the
+place over each file. Rare runs count more. All code files are read for each search, nothing of this is in the index.
+`related` ranks the chunks by the stored Dense vectors against the average vector of the place, embedded as a
+document. See ADR-0037.
+
 ### Model Server
 
 Background process (`pix server run`, `src/services/model-server.ts`) that owns the managed llama-server
@@ -210,6 +219,15 @@ They also list the saved aliases as of the server start. `query` takes an `alias
 `includeText` is set, and rejects unknown parameters with the list of accepted ones. Source text is limited to
 20,000 characters per response unless an alias sets `maxCharacters`. A `TextTruncated` warning reports the cut. Calls with a progress token get the current activity every
 two seconds (`src/mcp/progress.ts`).
+
+### Setup Check
+
+`pix doctor` (`src/application/check-setup.ts`) returns one `SetupCheck` per part of the setup, with a stable `id`, a
+`state`, and the `next` step. The port `SetupInspector` looks at the machine and never changes anything. It uses the
+functions that a real run uses, such as `locateLlamaServer`, `managedModelFiles`, and `isParserUsable`, so both agree.
+It loads native modules in a process of their own first, because a damaged one crashes the process. `DoctorLayer`
+contains no adapter that opens the index or loads a native module, so it builds on a damaged installation. A check that
+crashes becomes a warning and never hides the others.
 
 ### Query Alias
 
@@ -428,12 +446,14 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 ### CLI Commands
 
 - `pix init` — Create `.pix/config.json` and the self-ignoring `.pix/.gitignore` with the default settings.
+- `pix similar FILE[:LINE[-LINE]] [--top N] [--ignore-path P] [--only-path P]` — Refresh the index, then list copies of a place and places with a similar meaning
 - `pix index` — Incrementally refresh the index. Unchanged files reuse chunk metadata, vectors, BM25 terms, and identifier postings; changed chunks use the embedding cache before inference. Repeat `--ignore-path PATTERN` and `--skip-extension EXTENSION` for one-shot exclusions. `--only-path PATTERN` (`--include`) refreshes only matching files and keeps the others as indexed.
 - `pix query ["<text>"] [--alias NAME] [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
 - `pix project list|name` — List indexed projects, or name the current one for `--project` and `--root`. `pix project query` is internal, see Search Across Projects
 - `pix parser [list|add|remove]` — Choose the installed parsers in a menu, or by name for agents and scripts
 - `pix status` — Show index statistics and diagnostics. Like `pix reset`, it leaves a directory without an index unchanged
+- `pix doctor` — Check everything pix needs and name the next step. Exit code 1 for a problem that keeps pix from searching
 - `pix reset` — Delete the active SQLite index snapshot, in the main checkout also the base for new worktrees. The shared embedding cache stays
 - `pix cache clear` — Delete the embeddings shared by all projects.
 - `pix bench` — Measure repeated `--batch-size` and `--sparse-batch-size` candidates. `--apply` saves the fastest ones.
@@ -554,7 +574,10 @@ suggests cut positions, also when it contains syntax errors. The chunks partitio
 over the composite Dense/Sparse token limit is cut between AST children that have a structure of their
 own, then between lines, then at safe lexical boundaries, and small neighbours are greedily packed
 again. A signature that fits into a chunk stays with the first statements of its body, and a named
-declaration that has to be split starts a new chunk. Markdown is cut at `#` headings outside of fenced
+declaration that has to be split starts a new chunk. In a Vue or Svelte component, `readComponent`
+(`src/lib/parsing/component.ts`) replaces everything outside its scripts with spaces for the TypeScript parser, so all
+offsets stay those of the file, and a component that does not fit into one chunk is cut at its scripts, template, and
+style first. Markdown is cut at `#` headings outside of fenced
 code (`src/lib/parsing/markdown.ts`), and long sections between lines. Other parserless extensions and files in which the
 parser finds no structure use the token-aware line fallback; only an unsplittable leaf is skipped.
 Parser and skip events are reported as persisted `IndexDiagnostic` entries instead of aborting the

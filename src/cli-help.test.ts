@@ -30,6 +30,7 @@ it.effect("root help describes the CLI and its subcommands", () =>
     expect(help).toContain("Local semantic code search for humans and AI agents")
     expect(help).toContain("Refresh the local semantic index")
     expect(help).toContain("Search the indexed project")
+    expect(help).toContain("Find copies of a place and related code")
     expect(help).toContain("Run the MCP server over stdio")
     expect(help).toContain("query, q")
     expect(help).toContain("--json, -j")
@@ -88,6 +89,17 @@ it.effect("index help documents resource controls and canonical repeated flags",
     expect(help).toContain("--chunk-tokens, -t TOKENS")
     expect(help).toContain("--skip-extension, -s EXTENSION")
     expect(help).toContain("--ignore-path PATTERN")
+  }),
+)
+
+it.effect("doctor help documents its exit code and the difference to pix status", () =>
+  Effect.gen(function* () {
+    const help = yield* captureHelp(["doctor", "--help"])
+
+    expect(help).toContain("Changes and downloads nothing")
+    expect(help).toContain("The exit code is 1 only if a problem keeps pix from searching")
+    expect(help).toContain("run pix status")
+    expect(help).toContain("pix doctor --json")
   }),
 )
 

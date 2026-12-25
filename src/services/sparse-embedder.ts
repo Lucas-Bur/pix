@@ -15,7 +15,7 @@ import {
   type SparseTerm,
 } from "../domain/sparse.js"
 import { modelDirectory } from "../lib/model-directory.js"
-import { ensurePinnedFile, verifyFile } from "../lib/pinned-file.js"
+import { ensurePinnedFile, verifyFile, type PinnedFile } from "../lib/pinned-file.js"
 import { makeRestartable } from "../lib/restartable.js"
 import { buildSparseQueryTokenIds } from "../lib/sparse/encoding.js"
 import { ConfigStoreLive } from "./config-store.js"
@@ -25,12 +25,21 @@ const TOKENIZER_HASH = "91f1def9b9391fdabe028cd3f3fcc4efd34e5d1f08c3bf2de513ebb5
 
 const JsonObject = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
 
+const queryFilePath = (name: string, hash: string) =>
+  join(modelDirectory(), `sparse-${hash.slice(0, 12)}-${name}`)
+
+/** Files of the query model. Pix replaces a missing or damaged one by itself. */
+export const sparseQueryFiles = (): readonly PinnedFile[] =>
+  [
+    { name: "tokenizer.json", hash: TOKENIZER_HASH },
+    { name: "idf.json", hash: SPARSE_CONTRACT.idfContentHash },
+  ].map(({ name, hash }) => ({ path: queryFilePath(name, hash), hash }))
+
 /** Read a pinned file of the query model and download it when it is missing or damaged. */
 const readQueryFile = (name: string, hash: string) =>
   Effect.tryPromise(async (signal) => {
-    const directory = modelDirectory()
-    const file = join(directory, `sparse-${hash.slice(0, 12)}-${name}`)
-    await mkdir(directory, { recursive: true })
+    const file = queryFilePath(name, hash)
+    await mkdir(modelDirectory(), { recursive: true })
     // A damaged file would give wrong weights without an error, so it is downloaded again.
     await verifyFile(file, hash, signal).catch(() => {
       // An interrupted check says nothing about the file.

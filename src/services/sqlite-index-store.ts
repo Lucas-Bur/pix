@@ -918,6 +918,19 @@ const make = (directory: string | null) =>
         return Option.isSome(inherited) ? inherited.value.text : ""
       })
 
+    const loadVectors: IndexStore["Service"]["loadVectors"] = (file) =>
+      Effect.gen(function* () {
+        const meta = yield* readMeta()
+        const overlay = Option.isSome(meta) ? yield* readOverlay(meta.value) : null
+        const own = yield* local.selectFileChunks(file)
+        const inherited = overlay
+          ? fromBase(overlay, yield* overlay.base.reader.selectFileChunks(file), "ordinal")
+          : []
+        return [...own, ...inherited]
+          .sort((left, right) => left.ordinal - right.ordinal)
+          .map(({ embedding }) => ({ vector: embedding, dims: embedding.length }))
+      }).pipe(Effect.mapError(asStoreError(`read the vectors of ${file}`)))
+
     const loadSource = (request: SourceRequest): Effect.Effect<SourceContent, StoreError> =>
       Effect.gen(function* () {
         const isPaged = request.page !== undefined
@@ -981,6 +994,7 @@ const make = (directory: string | null) =>
       searchDense,
       searchFiles,
       searchSparse,
+      loadVectors,
       loadSource,
       getFreshStatus,
       loadIndexSnapshot,

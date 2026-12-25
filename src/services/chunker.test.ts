@@ -151,6 +151,45 @@ func Load(input string) (string, error) {
 
 type Point struct { X int; Y int }
 `,
+  vue: `<!-- Doc. -->
+<script lang="ts">
+export default { name: "Store" }
+</script>
+
+<script setup lang="ts">
+import { ref } from "vue"
+
+const size = ref(1)
+function load(input: string) {
+  if (input) { return input.trim() }
+
+  return size.value
+}
+</script>
+
+<template>
+  <ul title="list">
+    <li v-for="item in items" :key="item.id">{{ item.name }}</li>
+  </ul>
+</template>
+
+<style scoped>
+ul { color: red }
+</style>
+`,
+  svelte: `<script>
+  let { count } = $props()
+  const double = () => { return count * 2 }
+</script>
+
+{#if count > 1}
+  <p class="many">{double()}</p>
+{/if}
+
+<style>
+  p { color: red }
+</style>
+`,
 }
 
 const COVERAGE_CASES = Object.entries(SOURCES).flatMap(([extension, source]) => {
@@ -246,6 +285,53 @@ it.effect("Chunker reports a file without any structure and splits it along line
     expectPartition(source, chunks)
     expect(chunks).toHaveLength(7)
     expect(diagnostics.map(({ kind }) => kind)).toEqual(["parser-fallback"])
+  }).pipe(Effect.provide(testLayer), Effect.scoped),
+)
+
+it.effect("Chunker cuts a component at its elements and functions", () =>
+  Effect.gen(function* () {
+    const chunker = yield* Chunker
+    const load = "function load(input) {\n  one(input)\n  two(input)\n}"
+    const save = "function save(input) {\n  one(input)\n  two(input)\n}"
+    const template = "<template>\n  <p>one two three four</p>\n</template>"
+    const style = "<style>\n  p { color: red; margin: 0; top: 1px }\n</style>"
+    const source = `<script setup>\n${load}\n\n${save}\n</script>\n\n${template}\n\n${style}\n`
+
+    const chunksFor = (limit: number) => chunker.chunkText(source, "src/A.vue", wordLimit(limit))
+
+    expect((yield* chunksFor(11)).map(({ text }) => text)).toEqual([
+      `<script setup>\n${load}`,
+      `${save}\n</script>`,
+      template,
+      style,
+    ])
+    expect((yield* chunksFor(100)).map(({ text }) => text)).toEqual([source.trim()])
+  }).pipe(Effect.provide(testLayer), Effect.scoped),
+)
+
+it.effect("Chunker covers a component whose first script is not closed", () =>
+  Effect.gen(function* () {
+    const chunker = yield* Chunker
+    const lines = Array.from({ length: 20 }, (_, index) => `  call${index}(input)`).join("\n")
+    const source = `<script module>
+function open(input) {
+${lines}
+</script>
+
+<script>
+function first(input) {
+${lines}
+}
+function second(input) {
+${lines}
+}
+</script>
+`
+    for (const limit of [3, 10, 30, 60]) {
+      const chunks = yield* chunker.chunkText(source, "src/A.svelte", wordLimit(limit))
+      expectPartition(source, chunks)
+      expect(new Set(chunks.map(({ id }) => id)).size).toBe(chunks.length)
+    }
   }).pipe(Effect.provide(testLayer), Effect.scoped),
 )
 
