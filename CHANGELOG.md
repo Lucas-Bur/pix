@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.0.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.6.0...pix-v2.0.0) (2026-12-25)
+
+### Breaking changes
+
+- pix no longer contains language parsers. Run `pix parser` once after the update, or for example `pix parser add typescript python` in scripts. Until then, pix splits new and changed code files along lines and finds no identifiers in them. The installed size drops from 185 to 7 MB. [#284](https://github.com/Lucas-Bur/pix/pull/284)
+
+### Features
+
+- `pix query` and `pix mcp` find text in PDF files and name the page. `pix parser add pdf` installs the reader (35 MB). Text in scanned images is not read. Not tested on macOS, Windows, and Linux arm64. [#290](https://github.com/Lucas-Bur/pix/pull/290)
+- `pix similar FILE:LINES` lists copies of a place, also with other names and values, and separately code on the same subject. [#289](https://github.com/Lucas-Bur/pix/pull/289)
+- `pix doctor` checks the installation, settings, index, parsers, and models, and names the next step for each problem. [#288](https://github.com/Lucas-Bur/pix/pull/288)
+- The scripts of Vue and Svelte components are split along functions, and pix finds the names they declare and import. [#287](https://github.com/Lucas-Bur/pix/pull/287)
+- `pix config --lower-tests on` ranks test files a little lower, and `--test-path` adds your own patterns. It is off by default. [#285](https://github.com/Lucas-Bur/pix/pull/285)
+- `pix query` writes to the same local query log as `pix mcp`. `PIX_QUERY_LOG=off` turns it off for both. [#286](https://github.com/Lucas-Bur/pix/pull/286)
+
+### Documentation
+
+- The guide describes all settings, and the help has examples for nearly every command. [#291](https://github.com/Lucas-Bur/pix/pull/291)
+
+### Upgrade
+
+- pix reads existing indexes again once, at the next query. The vectors of unchanged chunks are kept. Linked worktrees build their index anew, with vectors from the cache.
+
 ## [1.6.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.5.1...pix-v1.6.0) (2026-12-24)
 
 ### Features
