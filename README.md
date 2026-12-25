@@ -80,6 +80,7 @@ names, then read the returned line ranges. Use text search for known identifiers
 | Command                       | Description                                                  |
 | ----------------------------- | ------------------------------------------------------------ |
 | `pix query "<text>"`          | Search, after refreshing the index                           |
+| `pix similar <file>:<lines>`  | Find copies of a piece of code, and related places           |
 | `pix index`                   | Refresh the index without searching                          |
 | `pix status`                  | Show index statistics and the devices in use                 |
 | `pix doctor`                  | Check whether everything pix needs is in order               |

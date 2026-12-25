@@ -30,6 +30,7 @@ it.effect("root help describes the CLI and its subcommands", () =>
     expect(help).toContain("Local semantic code search for humans and AI agents")
     expect(help).toContain("Refresh the local semantic index")
     expect(help).toContain("Search the indexed project")
+    expect(help).toContain("Find copies of a place and related code")
     expect(help).toContain("Run the MCP server over stdio")
     expect(help).toContain("query, q")
     expect(help).toContain("--json, -j")

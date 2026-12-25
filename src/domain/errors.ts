@@ -194,6 +194,12 @@ export class ProjectSearchError extends Data.TaggedError("ProjectSearchError")<{
   readonly cause?: unknown
 }> {}
 
+/** A place such as `src/a.ts:10-20` does not exist or is not in the index. */
+export class PlaceError extends Data.TaggedError("PlaceError")<{
+  readonly message: string
+  readonly file: string
+}> {}
+
 // === Display log errors ===
 
 /** Structured file logging failed (write, mkdir, permission). */
