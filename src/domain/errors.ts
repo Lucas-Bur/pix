@@ -77,6 +77,17 @@ export class StoreError extends Data.TaggedError("StoreError")<{
   readonly cause?: unknown
 }> {}
 
+/**
+ * A database could not be read without changing it. Only a `damaged` one has to be deleted. An
+ * `unchecked` one can be in order.
+ */
+export class UnreadableDatabaseError extends Data.TaggedError("UnreadableDatabaseError")<{
+  readonly message: string
+  readonly path: string
+  readonly reason: "damaged" | "locked" | "no-access" | "unchecked"
+  readonly cause?: unknown
+}> {}
+
 /** A stored or requested vector does not have the dimensions of the index. */
 export class VectorDecodeError extends Data.TaggedError("VectorDecodeError")<{
   readonly message: string

@@ -1,5 +1,5 @@
 import { OpenAiClient, OpenAiEmbeddingModel } from "@effect/ai-openai-compat"
-import { Cache, Effect, Layer, Redacted, Schema } from "effect"
+import { Cache, type Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { EmbeddingModel } from "effect/ai/EmbeddingModel"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 
@@ -11,6 +11,35 @@ import { Embedder } from "../domain/ports.js"
 const ModelsSchema = Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Schema.String })) })
 const TokensSchema = Schema.Struct({ tokens: Schema.Array(Schema.Int) })
 const timeout = "30 seconds"
+
+/** Check that a running server offers the model under its alias. */
+export const checkServedModel = (
+  http: HttpClient.HttpClient,
+  baseUrl: string,
+  model: string,
+  limit: Duration.Input,
+) =>
+  Effect.gen(function* () {
+    const { data } = yield* http.get(`${baseUrl}/v1/models`).pipe(
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(ModelsSchema)),
+      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+      Effect.timeout(limit),
+      Effect.mapError(
+        (cause) =>
+          new ModelLoadError({
+            message: `Could not read models from llama-server at ${baseUrl}`,
+            model,
+            cause,
+          }),
+      ),
+    )
+    if (!data.some(({ id }) => id === model)) {
+      return yield* new ModelLoadError({
+        message: `llama-server at ${baseUrl} does not expose "${model}". Start it with the matching --alias.`,
+        model,
+      })
+    }
+  })
 
 /** Provide the Dense port from llama-server, with an optional runtime origin override. */
 export const llamaEmbedderLayer = (
@@ -39,26 +68,7 @@ export const llamaEmbedderLayer = (
           : client,
       )
       const noRedirect = Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" })
-      const models = yield* http.get(`${baseUrl}/v1/models`).pipe(
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(ModelsSchema)),
-        noRedirect,
-        Effect.timeout(timeout),
-        Effect.mapError(
-          (cause) =>
-            new ModelLoadError({
-              message: `Could not read models from llama-server at ${baseUrl}`,
-              model,
-              cause,
-            }),
-        ),
-      )
-      if (!models.data.some(({ id }) => id === model)) {
-        return yield* new ModelLoadError({
-          message: `llama-server at ${baseUrl} does not expose "${model}". Start it with the matching --alias.`,
-          model,
-        })
-      }
-
+      yield* checkServedModel(http, baseUrl, model, timeout)
       // Cutting text can split an emoji in two. llama-server rejects a request with half of one.
       const lookup = (text: string) =>
         HttpClientRequest.post(`${baseUrl}/tokenize`).pipe(

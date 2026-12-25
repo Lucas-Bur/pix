@@ -91,6 +91,17 @@ it.effect("index help documents resource controls and canonical repeated flags",
   }),
 )
 
+it.effect("doctor help documents its exit code and the difference to pix status", () =>
+  Effect.gen(function* () {
+    const help = yield* captureHelp(["doctor", "--help"])
+
+    expect(help).toContain("Changes and downloads nothing")
+    expect(help).toContain("The exit code is 1 only if a problem keeps pix from searching")
+    expect(help).toContain("run pix status")
+    expect(help).toContain("pix doctor --json")
+  }),
+)
+
 it.effect("bench help documents list formats, units, defaults, and examples", () =>
   Effect.gen(function* () {
     const help = yield* captureHelp(["bench", "--help"])

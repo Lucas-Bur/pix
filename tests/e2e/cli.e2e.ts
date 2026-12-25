@@ -1,4 +1,4 @@
-import { appendFile } from "node:fs/promises"
+import { appendFile, readdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { expect, it } from "@effect/vitest"
@@ -124,6 +124,33 @@ it("splits files again after their parser was installed", async () => {
   const { indexRefresh } = await query("retry a failed request with growing pauses")
   expect(indexRefresh).toMatchObject({ kind: "incremental", processedFiles: 2, reusedFiles: 1 })
   expect(await json("index")).toMatchObject({ refresh: "none", diagnostics: [] })
+})
+
+it("checks a project without changing it and fails for a damaged index", async () => {
+  const { root, json, run } = await openFixture("ts-docs")
+  const directory = join(root, "..")
+  const filesBefore = await readdir(directory, { recursive: true })
+
+  expect(await json("doctor")).toMatchObject({
+    ok: true,
+    root,
+    checks: expect.arrayContaining([
+      expect.objectContaining({ id: "runtime", state: "ok" }),
+      expect.objectContaining({ id: "index", state: "ok" }),
+      expect.objectContaining({ id: "parsers", next: "pix parser add typescript" }),
+      expect.objectContaining({ id: "sparse-model", state: "ok" }),
+    ]),
+  })
+  expect(await readdir(directory, { recursive: true })).toEqual(filesBefore)
+
+  await json("index")
+  await writeFile(join(root, ".pix/index.db"), "no database ".repeat(100))
+  const { exitCode, stdout } = await run("doctor")
+  expect(exitCode).toBe(1)
+  expect(JSON.parse(stdout)).toMatchObject({
+    ok: false,
+    checks: expect.arrayContaining([expect.objectContaining({ id: "index", state: "problem" })]),
+  })
 })
 
 it("logs a search of other projects once", async () => {

@@ -31,7 +31,8 @@ export const installationDirectory = (name: ParserName): string =>
 export const bindingFile = (name: ParserName): string =>
   join("prebuilds", currentSystem(), `${PARSERS[name].packageName.replace("/", "+")}.node`)
 
-const bindingPath = (name: ParserName): string =>
+/** Native module of an installed parser. */
+export const bindingPath = (name: ParserName): string =>
   join(installationDirectory(name), bindingFile(name))
 
 const loadedKey = (grammar: Grammar): string => `${bindingPath(parserOf(grammar))} ${grammar}`

@@ -16,6 +16,9 @@ import contentVersion from "./migrations/011-content-version.js"
 import importNames from "./migrations/012-import-names.js"
 import fileVectors from "./migrations/013-file-vectors.js"
 
+/** Index database of the current project. */
+export const INDEX_PATH = ".pix/index.db"
+
 const migrations = {
   "001_initial_index": initialIndex,
   "002_sparse_index": sparseIndex,

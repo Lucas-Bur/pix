@@ -17,6 +17,7 @@ import {
 import { benchCommand } from "./commands/bench.js"
 import { clearCacheCommand, makeCacheCommand } from "./commands/cache.js"
 import { makeConfigCommand } from "./commands/config.js"
+import { doctorCommand } from "./commands/doctor.js"
 import { indexCommand } from "./commands/index-cmd.js"
 import { initCommand } from "./commands/init.js"
 import { mcpCommand } from "./commands/mcp.js"
@@ -72,6 +73,11 @@ export const pixCommand = rootCommand.pipe(
     statusCommand.pipe(
       Command.provide(
         loadLayer(() => import("./layers/status-layer.js").then((m) => m.StatusLayer)),
+      ),
+    ),
+    doctorCommand.pipe(
+      Command.provide(
+        loadLayer(() => import("./layers/doctor-layer.js").then((m) => m.DoctorLayer)),
       ),
     ),
     indexCommand.pipe(

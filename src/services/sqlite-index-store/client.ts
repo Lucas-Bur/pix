@@ -7,19 +7,17 @@ import { getPlatformPackageName } from "@sqliteai/sqlite-vector"
 import { Context, Effect, Layer, Path, Schema, String } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
-import { isSqlError } from "effect/sql/SqlError"
 
 import { StoreError } from "../../domain/errors.js"
 import { rootMessage } from "../../lib/errors/error-format.js"
+import { isLocked } from "../../lib/errors/sqlite-error.js"
 import { isTooBroad } from "../../lib/project-directory.js"
-import { IndexMigratorLive } from "./migrations.js"
-
-const INDEX_PATH = ".pix/index.db"
+import { INDEX_PATH, IndexMigratorLive } from "./migrations.js"
 
 const PlatformPackageSchema = Schema.Struct({ path: Schema.String })
 
 /** Resolve sqlite-vector from its own package context for pnpm's isolated linker. */
-const getVectorExtensionPath = (): string => {
+export const getVectorExtensionPath = (): string => {
   const projectRequire = createRequire(import.meta.url)
   const vectorRequire = createRequire(projectRequire.resolve("@sqliteai/sqlite-vector"))
   const platformPackage = vectorRequire(getPlatformPackageName())
@@ -81,9 +79,6 @@ export const readonlyIndexDatabaseLayer = (filename: string) =>
       Context.get(context, SqliteClient.SqliteClient).loadExtension(getVectorExtensionPath()),
     ),
   )
-
-const isLocked = (cause: unknown): boolean =>
-  isSqlError(cause) && cause.reason._tag === "LockTimeoutError"
 
 /** Open the index of the current project, or an empty database in memory. */
 const projectDatabaseLayer = (useFile: () => boolean) => {
