@@ -65,21 +65,27 @@ const indexCommandConfig = {
     Flag.withSchema(PositiveIntSchema),
     Flag.withAlias("b"),
     Flag.withMetavar("COUNT"),
-    Flag.withDescription("Number of chunks embedded in one batch"),
+    Flag.withDescription(
+      "Chunks embedded in one batch (default: embedder.batchSize in .pix/config.json), see pix bench",
+    ),
     Flag.optional,
   ),
   chunkTokens: Flag.Int("chunk-tokens").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withAlias("t"),
     Flag.withMetavar("TOKENS"),
-    Flag.withDescription("Maximum composite tokens in one source chunk"),
+    Flag.withDescription(
+      "Maximum tokens in one chunk (default: chunkTokens in .pix/config.json, or the limit of the models)",
+    ),
     Flag.optional,
   ),
   chunkConcurrency: Flag.Int("chunk-concurrency").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withAlias("c"),
     Flag.withMetavar("COUNT"),
-    Flag.withDescription("Maximum chunks processed concurrently"),
+    Flag.withDescription(
+      "Files read and split at the same time (default: chunkConcurrency in .pix/config.json)",
+    ),
     Flag.optional,
   ),
   skipExtension: Flag.String("skip-extension").pipe(
@@ -111,13 +117,21 @@ export const indexCommand = Command.make("index", indexCommandConfig, (input) =>
   }).pipe(Effect.catch(reportError)),
 ).pipe(
   Command.withDescription(
-    "Scan project files, update changed chunks, and persist Dense and Sparse retrieval data",
+    "Read new and changed files into the index without searching. pix query does the same first, so this is only needed ahead of time, for example after cloning. The flags apply to this run, permanent settings are in .pix/config.json",
   ),
   Command.withShortDescription("Refresh the local semantic index"),
   Command.withExamples([
     {
-      command: 'pix index --ignore-path "dist/**"',
-      description: "Refresh while excluding an additional path pattern",
+      command: "pix index",
+      description: "Refresh the index ahead of the first search",
+    },
+    {
+      command: 'pix index --ignore-path "generated/"',
+      description: "Leave out more files in this run",
+    },
+    {
+      command: 'pix index --include "*.md"',
+      description: "Refresh only the Markdown files and keep the rest as indexed before",
     },
   ]),
 )

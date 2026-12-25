@@ -50,4 +50,11 @@ export const statusCommand = Command.make("status", {}, () =>
     "Show index size, active model, refresh time, and diagnostics. To find out why pix does not work, run pix doctor",
   ),
   Command.withShortDescription("Show index, model, and diagnostic status"),
+  Command.withExamples([
+    { command: "pix status", description: "Show the index of the current project" },
+    {
+      command: "pix status --json | jq '.diagnostics'",
+      description: "List all files that were left out or split along lines",
+    },
+  ]),
 )

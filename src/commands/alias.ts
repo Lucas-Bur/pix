@@ -106,6 +106,9 @@ export const aliasRemoveCommand = Command.make(
   Command.withAlias("rm"),
   Command.withDescription("Delete a saved query alias"),
   Command.withShortDescription("Delete a saved query alias"),
+  Command.withExamples([
+    { command: "pix alias remove backend", description: "Delete the alias backend" },
+  ]),
 )
 
 /**

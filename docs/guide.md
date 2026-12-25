@@ -1,5 +1,12 @@
 # Guide
 
+- Search: [results](#results), [similar places](#find-similar-places), [several projects](#search-several-projects), [aliases](#aliases)
+- Set up: [indexed files](#indexed-files), [parsers](#parsers), [PDF files](#pdf-files), [settings](#settings), [MCP server](#mcp-server)
+- Maintain: [index and status](#index-and-status), [check the setup](#check-the-setup), [stored data](#stored-data), [query log](#query-log)
+- Models: [llama.cpp setup](./llama-cpp.md)
+
+`pix <command> --help` lists the options of a command with their defaults.
+
 ## Results
 
 `pix query` returns each file once: its best chunk, followed by the line ranges of up to three further matches (`config.yaml:139-167, also 12-30`). `--top` counts files. `--no-group` ranks chunks individually, for example to get the text of several matches in one file.
@@ -224,6 +231,48 @@ Reading takes about 5 ms per page. Computing the embeddings takes much longer, b
 The index in `.pix` stores the text of the PDF files. Pix removes it when a PDF is deleted, changed, or contains a [secret](#indexed-files), and with `pix reset`. A linked worktree can have a copy of the main checkout's index, which keeps the old text until `pix reset` runs in that worktree. A token that a PDF wraps over two lines is not recognized as a secret.
 
 The parser is [LiteParse](https://github.com/run-llama/liteparse) under the Apache 2.0 license. Its package also contains PDFium, Tesseract, Leptonica, FreeType, and other libraries under their own licenses. The parser runs in a process of its own and does not use the network. On Linux it needs glibc 2.30, on macOS version 13, and on Windows the [Visual C++ runtime](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist).
+
+## Settings
+
+Each project has its settings in `.pix/config.json`. The first query creates the file with the defaults, so you only need to change what does not fit. `pix config` opens a menu for the most common settings, and scripts use its flags:
+
+```bash
+pix config --model qwen3-embedding-0.6b
+pix config --reranker on
+pix config --lower-tests on
+pix config show
+```
+
+`pix config show` prints all settings, including defaults that the file leaves out. The other settings are changed in the file. If a setting has a wrong type or value, searching fails and names it, and so does `pix doctor`.
+
+| Setting            | Default        | Meaning                                                                                                             |
+| ------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `embedder`         | `f2llm-v2-80m` | Embedding model, its batch size, and its server, see [models](./llama-cpp.md#project-settings-and-model-presets)    |
+| `sparseEmbedder`   | batch size 8   | Batch size and `device` (`auto` or `cpu`) of the model for related terms                                            |
+| `reranker`         | off            | Second model that reorders the best results, see [reranker](./llama-cpp.md#optional-reranker)                       |
+| `ignoredPaths`     | build folders  | Files to leave out, with the patterns of `.gitignore`                                                               |
+| `skipExtensions`   | none           | File types to leave out, for example `[".csv"]`                                                                     |
+| `ignoreGitignore`  | `false`        | With `true`, pix also indexes what Git ignores                                                                      |
+| `maxFileBytes`     | 1 MiB          | Larger files are left out. PDF files have a limit of 100 MiB, unless this is higher                                 |
+| `secretPatterns`   | access tokens  | Regular expressions. A file with a match is left out, see [indexed files](#indexed-files)                           |
+| `testFiles`        | off            | Rank test files lower, see [path weights](#path-weights)                                                            |
+| `pathWeights`      | none           | Rank other files lower, see [path weights](#path-weights)                                                           |
+| `chunkTokens`      | model limit    | Maximum size of a chunk in tokens                                                                                   |
+| `overlapLines`     | 10             | Lines that neighboring chunks share in files without a parser                                                       |
+| `chunkConcurrency` | 8              | Files that pix reads and splits at the same time                                                                    |
+| `vectorSearch`     | `exact`        | `mode` can be `turboquant` for a faster, approximate search, or `auto` to use it above `turboQuantThreshold` chunks |
+
+Changes apply to the next query. A new `embedder.model` or `chunkTokens` builds the index again, which can take minutes. `secretPatterns` need `pix reset` first, because pix does not read unchanged files again. A running MCP server needs a restart after a change of `embedder`.
+
+## Index and status
+
+Pix keeps its index fresh by itself, because `pix query` first reads new and changed files. Three commands are for the exceptions:
+
+- `pix index` does the same without a search. Run it after cloning a large project, so that the first query does not have to wait. `--ignore-path`, `--skip-extension`, and `--only-path` limit one run.
+- `pix status` shows what is in the index: files, chunks, the model and its device, the time of the last refresh, and which files were left out and why. `pix status --json` lists all of them under `diagnostics`.
+- `pix reset` deletes the index of the project. Settings and aliases stay. The next query builds it again and takes the embeddings of known text from the shared cache.
+
+`pix bench` measures how many chunks per second this machine embeds with different batch sizes. `pix bench --apply` saves the fastest ones as `batchSize`. This can speed up the first index of large projects.
 
 ## Check the setup
 

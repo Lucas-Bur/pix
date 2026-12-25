@@ -18,6 +18,9 @@ export const clearCacheCommand = Command.make("clear", {}, () =>
     "Delete the Dense and Sparse embeddings shared by all projects. Existing indexes keep working",
   ),
   Command.withShortDescription("Delete cached embeddings"),
+  Command.withExamples([
+    { command: "pix cache clear", description: "Free the disk space of the cache" },
+  ]),
 )
 
 /**
