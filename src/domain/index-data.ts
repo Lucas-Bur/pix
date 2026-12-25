@@ -43,8 +43,9 @@ export type FileObservation = Omit<FileManifestEntry, "module">
  * - 5: Files are found by the names under which others import them.
  * - 6: Files have a vector of their own.
  * - 7: C and C++ files are parsed.
+ * - 8: The scripts of Vue and Svelte components are parsed.
  */
-export const INDEX_CONTENT_VERSION = 7
+export const INDEX_CONTENT_VERSION = 8
 
 /** Runtime schema for index metadata persisted in `.pix/index.db`. */
 const IndexMetaSchema = Schema.Struct({

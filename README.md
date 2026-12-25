@@ -30,7 +30,7 @@ Requires Node.js 22.19 or later.
    pix query "where do we refresh the login token"
    ```
 
-`pix parser` opens a menu with the languages that pix can split along functions and classes: TypeScript and JavaScript, Python, Rust, Java, Kotlin, Go, C, and C++. Each parser takes 1 to 4 MB. Agents and scripts use `pix parser add typescript python` instead. Without a parser, pix splits the files of a language along lines.
+`pix parser` opens a menu with the languages that pix can split along functions and classes: TypeScript and JavaScript, also in Vue and Svelte components, Python, Rust, Java, Kotlin, Go, C, and C++. Each parser takes 1 to 4 MB. Agents and scripts use `pix parser add typescript python` instead. Without a parser, pix splits the files of a language along lines.
 
 The first query downloads what is missing and indexes the project, which can take minutes. Later queries index only what changed.
 
