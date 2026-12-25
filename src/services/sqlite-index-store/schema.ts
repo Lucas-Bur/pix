@@ -74,6 +74,7 @@ export class ChunkRow extends Model.Class<ChunkRow>("ChunkRow")({
   startOffset: Schema.Finite,
   endOffset: Schema.Finite,
   contentHash: Schema.String,
+  page: Schema.NullOr(Schema.Finite),
   embedding: Float32ArrayFromBlob,
 }) {}
 
@@ -88,6 +89,7 @@ export class ChunkMetadataRow extends Model.Class<ChunkMetadataRow>("ChunkMetada
   startOffset: Schema.Finite,
   endOffset: Schema.Finite,
   contentHash: Schema.String,
+  page: Schema.NullOr(Schema.Finite),
 }) {}
 
 /** Decoded result from an exact or quantized SQLite vector scan. */
@@ -101,6 +103,12 @@ export class FileVectorRow extends Model.Class<FileVectorRow>("FileVectorRow")({
   file: Schema.String,
   contentHash: Schema.String,
   embedding: Float32ArrayFromBlob,
+}) {}
+
+/** Extracted text of a PDF. */
+export class DocumentTextRow extends Model.Class<DocumentTextRow>("DocumentTextRow")({
+  file: Schema.String,
+  text: Schema.String,
 }) {}
 
 /** Decoded result from a vector scan over files. */

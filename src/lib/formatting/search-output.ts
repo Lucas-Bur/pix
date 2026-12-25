@@ -10,18 +10,22 @@ export const formatBytes = (bytes: number): string => {
   return `${(bytes / 1024 ** i).toFixed(1)} ${units[i]}`
 }
 
-/** Format a result's file location as metadata string */
+/** Format a result's file location as metadata string. A PDF has pages instead of lines. */
 const formatResultMetadata = ({
   root,
   file,
+  page,
   startLine,
   endLine,
   within,
   otherRanges = [],
 }: SearchResult): string => {
-  const others = otherRanges.map((range) => `${range.startLine}-${range.endLine}`).join(", ")
+  const location = page === undefined ? `:${startLine}-${endLine}` : ` page ${page}`
+  const others = otherRanges
+    .map((range) => range.page ?? `${range.startLine}-${range.endLine}`)
+    .join(", ")
   const enclosing = within ? ` in ${within.name} (${within.startLine}-${within.endLine})` : ""
-  return `${root === undefined ? "" : `${root}/`}${file}:${startLine}-${endLine}${enclosing}${others && `, also ${others}`}`
+  return `${root === undefined ? "" : `${root}/`}${file}${location}${enclosing}${others && `, also ${others}`}`
 }
 
 const formatScores = ({ score, rerankScore }: SearchResult): string =>
@@ -52,6 +56,7 @@ export const toQueryOutput = (response: QueryResponse): QueryOutput => ({
     ...(result.rerankScore !== undefined && { rerankScore: result.rerankScore }),
     ...(result.root !== undefined && { root: result.root }),
     file: result.file,
+    ...(result.page !== undefined && { page: result.page }),
     startLine: result.startLine,
     endLine: result.endLine,
     ...(result.within && { within: result.within }),

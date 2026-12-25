@@ -43,6 +43,12 @@ export interface RuntimeInspection {
 /** `broken` parsers do not load, and `crashing` ones end the process that loads them. */
 export type ParserState = "usable" | "missing" | "broken" | "crashing"
 
+/** Whether the PDF parser reads a small PDF. It runs in a process of its own, so it cannot end pix. */
+export type PdfParserInspection =
+  | { readonly state: "usable" }
+  | { readonly state: "missing" }
+  | { readonly state: "broken"; readonly reason: string }
+
 /** The llama-server that pix starts for its models. */
 export interface LlamaServerInspection {
   readonly path: string

@@ -173,6 +173,7 @@ export const makeFailingIndexStore = (
     searchDense: () => Effect.succeed([]),
     searchFiles: () => Effect.succeed([]),
     searchSparse: () => Effect.succeed([]),
+    loadVectors: () => Effect.succeed([]),
     loadSource: () => Effect.succeed({ text: "", contextBefore: null, contextAfter: null }),
     getFreshStatus: () => Effect.succeed(Option.none()),
     loadIndexSnapshot: () => Effect.succeed(Option.none()),

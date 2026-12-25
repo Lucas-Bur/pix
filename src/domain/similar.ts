@@ -30,7 +30,7 @@ export const parsePlace = (text: string): Place | null => {
 export const overlaps = (left: LineRange, right: LineRange): boolean =>
   left.startLine <= right.endLine && right.startLine <= left.endLine
 
-const { file, startLine, endLine, within, otherRanges } = QueryResultFields
+const { file, page, startLine, endLine, within, otherRanges } = QueryResultFields
 
 const CopySchema = Schema.Struct({
   file,
@@ -43,6 +43,7 @@ const CopySchema = Schema.Struct({
 
 const RelatedSchema = Schema.Struct({
   file,
+  page,
   startLine,
   endLine,
   within,
@@ -53,7 +54,10 @@ const RelatedSchema = Schema.Struct({
 
 const SimilarResultSchema = Schema.Struct({
   root: Schema.String,
-  /** The searched place. A single line was replaced by the declaration around it. */
+  /**
+   * The searched place. A single line was replaced by the declaration around it. A PDF is always
+   * searched as a whole, and its lines count the extracted text.
+   */
   place: Schema.Struct({ file, startLine, endLine, within }),
   indexRefresh: QueryOutputSchema.fields.indexRefresh,
   /** Places with the same structure, best first. Names and values can differ. */

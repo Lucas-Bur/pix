@@ -13,9 +13,14 @@ import { SqlClient } from "effect/sql"
 import * as SqlSchema from "effect/sql/SqlSchema"
 
 import { ModelLoadError, StoreError, UnreadableDatabaseError } from "../domain/errors.js"
-import type { ParserName } from "../domain/parsers.js"
+import type { LanguageName } from "../domain/parsers.js"
 import { SetupInspector } from "../domain/ports.js"
-import type { ParserState, UserDirectoryInspection, WriteFailure } from "../domain/setup.js"
+import type {
+  ParserState,
+  PdfParserInspection,
+  UserDirectoryInspection,
+  WriteFailure,
+} from "../domain/setup.js"
 import { SPARSE_DOCUMENT_MODEL } from "../domain/sparse.js"
 import { rootMessage } from "../lib/errors/error-format.js"
 import { isDamaged, isLocked } from "../lib/errors/sqlite-error.js"
@@ -109,7 +114,18 @@ const runtime = Effect.promise(async () => ({
   ).flat(),
 }))
 
-const inspectParser = async (name: ParserName): Promise<ParserState> => {
+const pdfParser: Effect.Effect<PdfParserInspection> = Effect.gen(function* () {
+  // Loaded late, because this needs the native module that `runtime` checks.
+  const { checkPdfParser } = yield* Effect.promise(() => import("./pdf-parser.js"))
+  const { isParserInstalled } = yield* Effect.promise(() => import("../lib/parsing/load-parser.js"))
+  if (!isParserInstalled("pdf")) return { state: "missing" as const }
+  return yield* Effect.match(checkPdfParser(PROCESS_TIMEOUT_MS), {
+    onSuccess: () => ({ state: "usable" as const }),
+    onFailure: ({ message }) => ({ state: "broken" as const, reason: message }),
+  })
+})
+
+const inspectParser = async (name: LanguageName): Promise<ParserState> => {
   // Loaded late, because this needs the native module that `runtime` checks.
   const { bindingPath, isParserInstalled, isParserUsable } =
     await import("../lib/parsing/load-parser.js")
@@ -402,6 +418,7 @@ export const SetupInspectorLive = Layer.effect(
     const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
     return {
       runtime,
+      pdfParser,
       parsers: (names) =>
         Effect.promise(async () => {
           const entries = [...names].map(async (name) => [name, await inspectParser(name)] as const)

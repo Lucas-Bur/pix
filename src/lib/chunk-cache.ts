@@ -6,12 +6,12 @@ import { INDEX_CONTENT_VERSION } from "../domain/index-data.js"
 import { chunkId } from "./chunk-id.js"
 import { getExtension } from "./config/extension.js"
 
-const { startLine, endLine, startOffset, endOffset } = ChunkLocationSchema.fields
+const { startLine, endLine, startOffset, endOffset, page } = ChunkLocationSchema.fields
 
 /** Chunk boundaries and diagnostics of one file without its path or text. */
 const CachedChunksSchema = Schema.fromJsonString(
   Schema.Struct({
-    chunks: Schema.Array(Schema.Struct({ startLine, endLine, startOffset, endOffset })),
+    chunks: Schema.Array(Schema.Struct({ startLine, endLine, startOffset, endOffset, page })),
     diagnostics: Schema.Array(
       Schema.Struct({
         kind: IndexDiagnosticSchema.fields.kind,

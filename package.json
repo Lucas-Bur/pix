@@ -77,6 +77,7 @@
     "@effect/sql-sqlite-node": "4.2.1",
     "@effect/tsgo": "0.79.0",
     "@effect/vitest": "4.2.1",
+    "@llamaindex/liteparse": "2.26.0",
     "@lucas-bur/effect-memfs": "2.0.0",
     "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0",
     "@types/node": "^26.2.0",

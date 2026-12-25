@@ -22,7 +22,7 @@ import {
   UnreadableDatabaseError,
 } from "../domain/errors.js"
 import { INDEX_CONTENT_VERSION, type IndexMeta } from "../domain/index-data.js"
-import type { ParserName } from "../domain/parsers.js"
+import type { LanguageName } from "../domain/parsers.js"
 import {
   ConfigStore,
   ProjectRegistry,
@@ -30,7 +30,12 @@ import {
   Scanner,
   SetupInspector,
 } from "../domain/ports.js"
-import type { IndexInspection, ParserState, SetupCheckId } from "../domain/setup.js"
+import type {
+  IndexInspection,
+  ParserState,
+  PdfParserInspection,
+  SetupCheckId,
+} from "../domain/setup.js"
 import { ConfigStoreLive } from "../services/config-store.js"
 import { QueryAliasStoreLive } from "../services/query-alias-store.js"
 import { CheckSetup, CheckSetupLive } from "./check-setup.js"
@@ -54,6 +59,7 @@ const indexWith = (meta: Partial<IndexMeta> = {}, lacksBase = false): IndexInspe
 /** Inspector of a machine on which everything is in order. */
 const healthy: SetupInspector["Service"] = {
   runtime: Effect.succeed({ node: "24.1.0", minimumNode: "22.19.0", failures: [] }),
+  pdfParser: Effect.succeed({ state: "usable" }),
   parsers: (names) => Effect.succeed(new Map([...names].map((name) => [name, "usable"]))),
   llamaServer: Effect.succeedSome({ path: "/bin/llama-server", isPortable: false, version: "1" }),
   model: () => Effect.succeedSome({ needsDownload: false, damaged: [] }),
@@ -425,7 +431,7 @@ it.effect("checks no parser while the native modules are broken", () =>
 
 it.effect("reports only the parsers that files of the project need", () =>
   Effect.gen(function* () {
-    const withStates = (states: Readonly<Partial<Record<ParserName, ParserState>>>) =>
+    const withStates = (states: Readonly<Partial<Record<LanguageName, ParserState>>>) =>
       Effect.map(
         check({
           files: ["a.go", "b.go", "c.py", "d.rs", "e.md"],
@@ -447,6 +453,50 @@ it.effect("reports only the parsers that files of the project need", () =>
       message: expect.stringMatching(/damaged parsers: rust\. .*: 2 go$/),
       next: "pix parser remove rust, then pix parser add rust go",
     })
+  }),
+)
+
+it.effect("reports a parser that cannot read PDFs together with the other parsers", () =>
+  Effect.gen(function* () {
+    const withPdfParser = (inspection: PdfParserInspection) =>
+      Effect.map(
+        check({
+          files: ["a.go", "docs/a.pdf", "docs/b.pdf"],
+          inspector: {
+            parsers: () => Effect.succeed(new Map([["go", "missing"]])),
+            pdfParser: Effect.succeed(inspection),
+          },
+        }),
+        (checks) => checks.get("parsers"),
+      )
+    expect((yield* withPdfParser({ state: "usable" }))?.next).toBe("pix parser add go")
+    expect(yield* withPdfParser({ state: "missing" })).toMatchObject({
+      state: "warning",
+      message: expect.stringMatching(/1 go\. .*2 PDF files.* is not installed$/),
+      next: "pix parser add go pdf",
+    })
+    expect(yield* withPdfParser({ state: "broken", reason: "GLIBC_2.30 not found" })).toMatchObject(
+      {
+        state: "warning",
+        message: expect.stringMatching(/does not work\. GLIBC_2\.30 not found\. .*glibc 2\.30/),
+        next: "pix parser add go pdf",
+      },
+    )
+  }),
+)
+
+it.effect("does not count PDFs without their parser as skipped files", () =>
+  Effect.gen(function* () {
+    const file = { kind: "skipped-file", file: "a.pdf" } as const
+    const withDiagnostics = (...diagnostics: readonly IndexDiagnostic[]) =>
+      Effect.map(
+        check({ inspector: { index: Effect.succeedSome(indexWith({ diagnostics })) } }),
+        (checks) => checks.get("skipped-files"),
+      )
+    const missing = { ...file, message: "not installed", parser: "pdf" } as const
+    expect(yield* withDiagnostics(missing)).toBeUndefined()
+    const encrypted = { ...file, message: "The PDF is encrypted" }
+    expect(yield* withDiagnostics(encrypted)).toMatchObject({ state: "warning" })
   }),
 )
 

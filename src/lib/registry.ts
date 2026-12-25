@@ -1,6 +1,11 @@
 import type { IdentifierKind } from "../domain/identifier.js"
-import type { Grammar } from "../domain/parsers.js"
-import { identityProcessor, skipProcessor, type FileProcessor } from "./config/processors.js"
+import type { Grammar, ParserName } from "../domain/parsers.js"
+import {
+  identityProcessor,
+  pdfProcessor,
+  skipProcessor,
+  type FileProcessor,
+} from "./config/processors.js"
 import { cMapKind, cppMapKind } from "./parsing/c.js"
 import { goMapKind } from "./parsing/go.js"
 import { javaMapKind } from "./parsing/java.js"
@@ -19,6 +24,8 @@ export interface ExtensionEntry {
   readonly processor: FileProcessor
   /** Grammar for chunking and identifier extraction, if installed. null = use line chunking. */
   readonly grammar: Grammar | null
+  /** Parser without which `processor` cannot read the file at all. */
+  readonly parser?: ParserName
   /** Grammar-specific declaration nodes used for identifier extraction. */
   readonly mapKind?: Record<string, IdentifierKind>
   /** Whether only the `<script>` elements of the file are code for the grammar. */
@@ -100,6 +107,8 @@ const DEFAULT_EXTENSION_REGISTRY: Record<string, ExtensionEntry> = {
   ".txt": { processor: identityProcessor, grammar: null },
   ".adoc": { processor: identityProcessor, grammar: null },
   ".rst": { processor: identityProcessor, grammar: null },
+  // Documents
+  ".pdf": { processor: pdfProcessor, grammar: null, parser: "pdf" },
   // Web
   ".html": { processor: identityProcessor, grammar: null },
   ".vue": {

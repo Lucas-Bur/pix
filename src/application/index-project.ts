@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer, Option, Ref } from "effect"
+import { Clock, Context, Effect, Layer, Option, Ref, Result } from "effect"
 
 import type { Chunk as DomainChunk, Embedding } from "../domain/chunk.js"
 import { denseModelIdentity } from "../domain/config.js"
@@ -32,6 +32,8 @@ import {
   ParserStore,
   type IndexOptions,
   type ChunkEntry,
+  type DocumentText,
+  type ExtractedText,
   type ScannedFile,
   type IndexSnapshot,
   type IndexStatus,
@@ -55,8 +57,7 @@ import {
 import { embedWithinLimit, fileStartText } from "../lib/file-start.js"
 import { formatDeviceWarnings } from "../lib/formatting/devices.js"
 import { formatDiagnostics, formatMissingParsers } from "../lib/formatting/diagnostics.js"
-import { formatBytes } from "../lib/formatting/search-output.js"
-import { classifyFiles, parserForFile } from "../lib/indexable-files.js"
+import { classifyFiles, isPdf, parserForFile } from "../lib/indexable-files.js"
 import { pathMatcher } from "../lib/path-filter.js"
 import { buildExtensionRegistry } from "../lib/registry.js"
 import { rebuildBm25Index } from "../lib/retrieval/bm25.js"
@@ -119,6 +120,7 @@ interface PreparedFiles {
   readonly files: readonly FileManifestEntry[]
   /** Starts of all files that have chunks. */
   readonly fileStarts: readonly FileStart[]
+  readonly documentTexts: readonly DocumentText[]
   readonly reusedFiles: number
 }
 
@@ -156,6 +158,8 @@ interface PreparedFileResult {
   readonly manifest: FileManifestEntry | null
   /** Missing for a file without chunks. */
   readonly start?: FileStart | undefined
+  /** Complete text. An unchanged file only has one when it is a PDF. */
+  readonly text?: string | undefined
   readonly reused: boolean
 }
 
@@ -165,6 +169,8 @@ interface PrepareFileInput {
   readonly previous: FileManifestEntry | undefined
   readonly previousEntries: readonly ChunkEntry[]
   readonly previousStart: FileStart | undefined
+  /** Text of a PDF at the last refresh. */
+  readonly previousText: string | undefined
   readonly extractor: typeof ContentExtractor.Service
   readonly identifierExtractor: typeof IdentifierExtractor.Service
   readonly chunkFile: ChunkFile
@@ -184,8 +190,10 @@ const retainedFile = (
   previous: FileManifestEntry,
   entries: readonly ChunkEntry[],
   start: FileStart | undefined,
+  text: string | undefined,
 ): PreparedFileResult => ({
   start,
+  text,
   manifest: { ...previous, mtimeMs: file.mtimeMs, size: file.size },
   reused: true,
   identifiers: [],
@@ -211,11 +219,35 @@ const findSecretLine = (text: string, patterns: readonly RegExp[]): number | und
   return undefined
 }
 
+const fileWithoutChunks = (manifest: FileManifestEntry | null): PreparedFileResult => ({
+  manifest,
+  reused: false,
+  chunks: [],
+  identifiers: [],
+})
+
+/** Text of a PDF that the previous index has. */
+const knownText = (
+  previous: FileManifestEntry | undefined,
+  text: string | undefined,
+): ExtractedText | undefined =>
+  previous && text !== undefined ? { text, contentHash: previous.contentHash } : undefined
+
+/** Tell why a file has no text. */
+const unreadDiagnostic = (file: string, error: AllProcessorErrors): IndexDiagnostic => ({
+  kind: "skipped-file",
+  file,
+  message: error.message,
+  ...(error._tag === "UnreadableFile" && error.parser && { parser: error.parser }),
+  ...(error._tag === "UnreadableFile" && error.hitLimit && { hitLimit: true }),
+})
+
 const prepareFile = ({
   file,
   previous,
   previousEntries,
   previousStart,
+  previousText,
   extractor,
   identifierExtractor,
   chunkFile,
@@ -224,34 +256,31 @@ const prepareFile = ({
 }: PrepareFileInput): Effect.Effect<PreparedFileResult, AllProcessorErrors | AllEmbedderErrors> =>
   Effect.gen(function* () {
     if (previous && previous.mtimeMs === file.mtimeMs && previous.size === file.size) {
-      return retainedFile(file, previous, previousEntries, previousStart)
+      return retainedFile(file, previous, previousEntries, previousStart, previousText)
     }
-    const result = yield* extractor.extract(file.path).pipe(
-      Effect.map((text) => Option.some(text)),
-      Effect.catch((error) =>
-        Ref.update(diagnostics, (entries) => [
-          ...entries.filter((entry) => entry.file !== file.path),
-          {
-            kind: "skipped-file",
-            file: file.path,
-            message: error.message,
-          } satisfies IndexDiagnostic,
-        ]).pipe(Effect.as(Option.none<string>())),
-      ),
-    )
-    if (Option.isNone(result)) return { chunks: [], identifiers: [], manifest: null, reused: false }
-    const fileHash = contentHash(result.value)
     const manifest = {
       file: file.path,
       mtimeMs: file.mtimeMs,
       size: file.size,
-      contentHash: fileHash,
       module: { imports: [] },
     }
     const forgetFile = (entries: readonly IndexDiagnostic[]) =>
       entries.filter((entry) => entry.file !== file.path)
+    const result = yield* Effect.result(
+      extractor.extract(file.path, knownText(previous, previousText)),
+    )
+    if (Result.isFailure(result)) {
+      yield* Ref.update(diagnostics, (entries) => [
+        ...forgetFile(entries),
+        unreadDiagnostic(file.path, result.failure),
+      ])
+      // Without an entry, every query would try to read the file again.
+      const isPermanent = result.failure._tag === "UnreadableFile"
+      return fileWithoutChunks(isPermanent ? { ...manifest, contentHash: "" } : null)
+    }
+    const { text, contentHash: fileHash } = result.success
     // A base index comes from another checkout, whose settings may have let this file through.
-    const secretLine = findSecretLine(result.value, secretPatterns)
+    const secretLine = findSecretLine(text, secretPatterns)
     if (secretLine !== undefined) {
       yield* Ref.update(diagnostics, (entries) => [
         ...forgetFile(entries),
@@ -263,20 +292,22 @@ const prepareFile = ({
         },
       ])
       // The manifest keeps the file known, so later runs do not read it again until it changes.
-      return { manifest, reused: false, chunks: [], identifiers: [] }
+      return fileWithoutChunks({ ...manifest, contentHash: fileHash })
     }
     if (previous?.contentHash === fileHash)
-      return retainedFile(file, previous, previousEntries, previousStart)
+      return retainedFile(file, previous, previousEntries, previousStart, previousText)
     yield* Ref.update(diagnostics, forgetFile)
-    const chunks = yield* chunkFile(result.value, file.path, fileHash)
+    const chunks = yield* chunkFile(text, file.path, fileHash)
     return {
       manifest: {
         ...manifest,
-        module: yield* identifierExtractor.extractModule(file.path, result.value),
+        contentHash: fileHash,
+        module: yield* identifierExtractor.extractModule(file.path, text),
       },
       reused: false,
       start: changedStart(file.path, chunks),
-      identifiers: yield* identifierExtractor.extractIdentifiers(file.path, result.value, chunks),
+      text,
+      identifiers: yield* identifierExtractor.extractIdentifiers(file.path, text, chunks),
       chunks: chunks.map((chunk) => ({ stored: storedChunk(chunk), text: chunk.text })),
     }
   })
@@ -314,7 +345,7 @@ const make = Effect.gen(function* () {
     readonly contract: IndexContract
     /** Parser that a file needs and that is not usable. */
     readonly missingParser: (file: string) => ParserName | undefined
-    /** Files that were split along lines before their parser was installed. */
+    /** Files to read again: without a parser until now, or stopped by a limit. */
     readonly outdatedFiles: ReadonlySet<string>
     readonly start: number
     readonly excludedRepositories: readonly ExcludedRepositories[]
@@ -380,8 +411,10 @@ const make = Effect.gen(function* () {
       }
       const outdated = (entries: readonly IndexDiagnostic[]) =>
         new Set(
-          entries.flatMap(({ file, parser }) =>
-            parser && usable.has(parser) && isSelected(file) ? [file] : [],
+          entries.flatMap(({ file, parser, hitLimit }) =>
+            isSelected(file) && ((parser && usable.has(parser)) || (hitLimit && !opts.brief))
+              ? [file]
+              : [],
           ),
         )
 
@@ -437,10 +470,10 @@ const make = Effect.gen(function* () {
         ...scanResult.skipped
           .filter((s) => !s.reason.startsWith("Ignored by config pattern") && isSelected(s.path))
           .map((s) => ({ kind: "skipped-file" as const, file: s.path, message: s.reason })),
-        ...largeFiles.map(({ path, size }) => ({
+        ...largeFiles.map(({ path, message }) => ({
           kind: "skipped-file" as const,
           file: path,
-          message: `${formatBytes(size)} exceed the limit of ${formatBytes(config.maxFileBytes)} (maxFileBytes in .pix/config.json)`,
+          message,
         })),
         ...unknownFiles.map((file) => ({
           kind: "skipped-file" as const,
@@ -530,13 +563,20 @@ const make = Effect.gen(function* () {
   const scanAndChunkFiles = (ctx: IndexContext): Effect.Effect<PreparedFiles, IndexError> =>
     Effect.gen(function* () {
       if (ctx.knownFiles.length === 0)
-        return { chunks: [], identifiers: [], files: [], fileStarts: [], reusedFiles: 0 }
+        return {
+          chunks: [],
+          identifiers: [],
+          files: [],
+          fileStarts: [],
+          documentTexts: [],
+          reusedFiles: 0,
+        }
 
       yield* d.updateInteractive(`Checking and chunking ${ctx.knownFiles.length} files...`)
       const reusable =
         ctx.contractMatches && Option.isSome(ctx.snapshot)
           ? ctx.snapshot.value
-          : { files: [], entries: [], fileVectors: [] }
+          : { files: [], entries: [], fileVectors: [], documentTexts: [] }
       const previousFiles = new Map(reusable.files.map((file) => [file.file, file]))
       const previousStarts = new Map(
         reusable.fileVectors.map(({ file, contentHash: hash }) => [
@@ -544,6 +584,7 @@ const make = Effect.gen(function* () {
           { file, contentHash: hash },
         ]),
       )
+      const previousTexts = new Map(reusable.documentTexts.map(({ file, text }) => [file, text]))
       const previousEntries = new Map<string, ChunkEntry[]>()
       for (const entry of reusable.entries) {
         const known = previousEntries.get(entry.file)
@@ -560,6 +601,7 @@ const make = Effect.gen(function* () {
             previous: ctx.outdatedFiles.has(file.path) ? undefined : previousFiles.get(file.path),
             previousEntries: previousEntries.get(file.path) ?? [],
             previousStart: previousStarts.get(file.path),
+            previousText: previousTexts.get(file.path),
             extractor,
             identifierExtractor,
             chunkFile,
@@ -577,6 +619,11 @@ const make = Effect.gen(function* () {
         identifiers: joinFileIdentifiers(prepared),
         files: prepared.flatMap(({ manifest }) => manifest ?? []),
         fileStarts: prepared.flatMap(({ start }) => start ?? []),
+        documentTexts: prepared.flatMap(({ manifest, text }) =>
+          manifest && text !== undefined && isPdf(manifest.file)
+            ? [{ file: manifest.file, text }]
+            : [],
+        ),
         reusedFiles: prepared.filter(({ reused }) => reused).length,
       }
     })
@@ -628,7 +675,7 @@ const make = Effect.gen(function* () {
   /** Compute all missing vectors, then replace the index in one short transaction. */
   const embedAndPersistChunks = (
     ctx: IndexContext,
-    { chunks, files, fileStarts }: PreparedFiles,
+    { chunks, files, fileStarts, documentTexts }: PreparedFiles,
     identifierIndex: IdentifierIndexMaps,
     retainedIndexes: ReadonlyMap<number, number>,
     diagnostics: readonly IndexDiagnostic[],
@@ -727,6 +774,7 @@ const make = Effect.gen(function* () {
               contentHash: hash,
               vector: dense.known.get(dense.keyOf(hash))!.vector,
             })),
+            documentTexts,
             identifierIndex,
             bm25Index,
             importNames: buildImportNameIndex(files),

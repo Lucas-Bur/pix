@@ -30,7 +30,7 @@ Requires Node.js 22.19 or later.
    pix query "where do we refresh the login token"
    ```
 
-`pix parser` opens a menu with the languages that pix can split along functions and classes: TypeScript and JavaScript, also in Vue and Svelte components, Python, Rust, Java, Kotlin, Go, C, and C++. Each parser takes 1 to 4 MB. Agents and scripts use `pix parser add typescript python` instead. Without a parser, pix splits the files of a language along lines.
+`pix parser` opens a menu with the languages that pix can split along functions and classes: TypeScript and JavaScript, also in Vue and Svelte components, Python, Rust, Java, Kotlin, Go, C, and C++. Each parser takes 1 to 4 MB. Agents and scripts use `pix parser add typescript python` instead. Without a parser, pix splits the files of a language along lines. `pix parser add pdf` (35 MB) also makes the text of [PDF files](./docs/guide.md#pdf-files) searchable.
 
 The first query downloads what is missing and indexes the project, which can take minutes. Later queries index only what changed.
 
@@ -85,7 +85,7 @@ names, then read the returned line ranges. Use text search for known identifiers
 | `pix status`                  | Show index statistics and the devices in use                 |
 | `pix doctor`                  | Check whether everything pix needs is in order               |
 | `pix config`                  | Choose the model, the reranker, and the rank of test files   |
-| `pix parser`                  | Choose which language parsers are installed                  |
+| `pix parser`                  | Choose the parsers for languages and PDF files               |
 | `pix alias add\|list\|remove` | Save query options under a name                              |
 | `pix project list\|name`      | List indexed projects, or name the current one               |
 | `pix bench`                   | Find the fastest batch sizes for this machine                |
@@ -99,7 +99,7 @@ The [guide](./docs/guide.md) explains searching several projects, aliases, which
 ## How it works
 
 Every query first refreshes the index. Pix splits new and changed files into chunks: code along functions
-and classes if its parser is installed, Markdown at its headings, and other files along lines. It then stores one set of data per
+and classes if its parser is installed, Markdown at its headings, PDF files at their pages and headings, and other files along lines. It then stores one set of data per
 search method:
 
 ```mermaid

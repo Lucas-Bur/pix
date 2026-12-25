@@ -67,14 +67,14 @@ const make = Effect.gen(function* () {
       const chunks = yield* Stream.fromIterable(yield* Random.shuffle(known)).pipe(
         Stream.mapEffect(
           ({ path }) =>
-            Effect.flatMap(extractor.extract(path), (text) =>
+            Effect.flatMap(extractor.extract(path), ({ text }) =>
               chunker.chunkText(text, path, {
                 maxTokens,
                 overlapLines: config.overlapLines,
                 countTokens,
                 onDiagnostic: () => Effect.void,
               }),
-            ),
+            ).pipe(Effect.catchTag("UnreadableFile", () => Effect.succeed([]))),
           { concurrency: eff.concurrency },
         ),
         Stream.flatMap(Stream.fromIterable),
