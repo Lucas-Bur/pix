@@ -142,8 +142,8 @@ tokens added by its tokenizer. Select the execution device on the server command
 The `artifact` value identifies the exact GGUF and pooling settings. Update it when either changes.
 Pix uses the artifact identity, model and dimensions to separate document vector caches.
 Changing only the query prefix keeps cached document vectors. CLI and MCP use the same
-`.pix/config.json` relative to the project working directory. Restart a running MCP process
-after a Dense settings change so it can bind the updated model. `pix bench` leaves server startup
+`.pix/config.json` relative to the project working directory. A running MCP server needs a
+[restart after changes in `embedder`](./guide.md#when-changes-apply). `pix bench` leaves server startup
 out of its timings. The first index build downloads the pinned tokenizer and IDF table of the Sparse queries.
 `pix index` reports elapsed time for Dense startup, scan and chunk preparation, and
 embedding plus persistence.

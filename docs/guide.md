@@ -39,7 +39,7 @@ With `--json`, `root` names the project that the paths belong to, and `otherRang
 }
 ```
 
-`indexRefresh` says what the query did to the index before the search: `full`, `incremental`, or `none`. If the answer differs from what you asked for, `warnings` has an entry with one of these values in `_tag`:
+`indexRefresh.kind` says what the query did to the index before the search: `full`, `incremental`, or `none`. If the answer differs from what you asked for, `warnings` has an entry with one of these values in `_tag`:
 
 | `_tag`           | Meaning                                                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -284,7 +284,7 @@ pix config show
 | `sparseEmbedder`   | batch size 8              | Batch size and `device` (`auto` or `cpu`) of the model for related terms                                                                         |
 | `reranker`         | off                       | Second model that reorders the best results, see [reranker](./llama-cpp.md#optional-reranker)                                                    |
 | `ignoredPaths`     | build folders, lock files | Files to leave out, with the patterns of `.gitignore`. Replaces the default list, see [indexed files](#indexed-files)                            |
-| `skipExtensions`   | none                      | File types to leave out, for example `[".csv"]`                                                                                                  |
+| `skipExtensions`   | none                      | File types to leave out, with the leading dot, for example `[".csv"]`                                                                            |
 | `ignoreGitignore`  | `false`                   | With `true`, pix also indexes what Git ignores                                                                                                   |
 | `maxFileBytes`     | 1 MiB                     | Larger files are left out. PDF files have a limit of 100 MiB, unless this is higher                                                              |
 | `secretPatterns`   | access tokens             | Regular expressions. A file with a match is left out, see [indexed files](#indexed-files)                                                        |
@@ -295,7 +295,13 @@ pix config show
 | `chunkConcurrency` | 8                         | Files that pix reads and splits at the same time                                                                                                 |
 | `vectorSearch`     | `exact`                   | `mode` can be `turboquant` for a faster, approximate search, or `auto` to use it above `turboQuantThreshold` chunks                              |
 
-Changes apply to the next query. A new `embedder.model` or `chunkTokens` builds the index again, which can take minutes. `secretPatterns` and `overlapLines` need `pix reset` first, because pix does not read unchanged files again. A running MCP server needs a restart after a change of `embedder` or of the `device` in `sparseEmbedder`.
+### When changes apply
+
+Changes apply to the next query, with these exceptions:
+
+- After a change of the model or of `chunkTokens`, the next query builds the whole index again, which can take minutes.
+- `secretPatterns` and `overlapLines` need `pix reset` first, because pix does not read unchanged files again.
+- After any change in `embedder`, a running MCP server refuses queries until you restart it. This includes a new `batchSize` from `pix bench --apply`. A new `device` in `sparseEmbedder` also needs a restart, but until then the server keeps using the old one.
 
 ### Choose a model
 
@@ -314,16 +320,16 @@ The default F2LLM is a small model for code. If you mainly search in German, for
 pix config --model qwen3-embedding-0.6b
 ```
 
-Our evidence for this is thin. These are the questions with the right file among the first five ([measurement](../benchmarks/BASELINE.md#f2llm-and-qwen3-on-the-question-types)):
+The evidence is thin: one run with 11 German questions, and no advantage for German documents. The table counts the questions with the right file among the first five ([measurement](../benchmarks/BASELINE.md#f2llm-and-qwen3-on-the-question-types)):
 
 | Questions                      |  F2LLM |  Qwen3 |
 | ------------------------------ | -----: | -----: |
 | German, about code             | 3 of 6 | 6 of 6 |
 | German, about German documents | 4 of 5 | 4 of 5 |
 
-So we measured no advantage for German documents. Compare both models with a few questions of your own, and go back with `pix config --model f2llm-v2-80m`.
+Compare both models with a few questions of your own, and go back with `pix config --model f2llm-v2-80m`.
 
-After a change, the next query builds the whole index again. Indexing 541 chunks of a Go project took 23 to 28 s with Qwen3 instead of 18 to 19 s, on a laptop with an NVIDIA GPU. We did not measure it on a CPU. A change also resets `embedder.batchSize` to 4, and projects that you [search together](#search-several-projects) need the same model. Restart a running MCP server.
+[Changing the model](#when-changes-apply) builds the index again and needs a restart of a running MCP server. Indexing 541 chunks of a Go project took 23 to 28 s with Qwen3 instead of 18 to 19 s, on a laptop with an NVIDIA GPU. We did not measure it on a CPU. A change also resets `embedder.batchSize` to 4, and projects that you [search together](#search-several-projects) need the same model.
 
 ## Index and status
 
@@ -333,7 +339,7 @@ Pix keeps its index fresh by itself, because `pix query` first reads new and cha
 - `pix status` shows what is in the index: files, chunks, the model and its device, the time of the last refresh, and which files were left out and why. `pix status --json` lists all of them under `diagnostics`.
 - `pix reset` deletes the index of the project. Settings and aliases stay. The next query builds it again and takes the embeddings of known text from the shared cache.
 
-`pix bench` measures how many chunks per second this machine embeds with different batch sizes. `pix bench --apply` saves the fastest ones as `batchSize`. This can speed up the first index of large projects. `--batch-size` and `--sparse-batch-size` select the sizes to compare.
+`pix bench` measures how many chunks per second this machine embeds with different batch sizes. `pix bench --apply` saves the fastest ones as `batchSize`. This can speed up the first index of large projects. `--batch-size` and `--sparse-batch-size` select the sizes to compare. A running MCP server then needs a [restart](#when-changes-apply).
 
 ## Check the setup
 
@@ -431,7 +437,7 @@ Limits:
 
 If `XDG_CACHE_HOME` is set on Linux or macOS, it replaces `~/.cache`. [Other variables](./llama-cpp.md#environment-variables) concern the models and the network.
 
-The `.pix` folder also has `logs/events.jsonl` with the messages of the commands. This includes the source text of results, unless `pix query` ran with `--json` or `--no-content`. You can delete the file at any time. Linked worktrees share a copy of the main checkout's index in the `pix` folder of the Git directory.
+The `.pix` folder also has `logs/events.jsonl` with the messages of the commands. This includes the source text of all results of `pix query`, also with `--json`, unless it ran with `--no-content`. Queries over MCP do not write their results there. You can delete the file at any time. Linked worktrees share a copy of the main checkout's index in the `pix` folder of the Git directory.
 
 The index also contains the text of PDF files. All projects share the models, the parsers, and the cache. The cache holds up to about 1 GiB of hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE=off` turns it off, and `pix cache clear` empties it.
 
@@ -479,7 +485,7 @@ OpenCode uses another layout in `~/.config/opencode/config.json`:
 - If the first query runs into a timeout, repeat it or run `pix index` once. Finished work is kept.
 - If `.pix/config.json` is invalid, the query returns the reason. Fix the file and repeat the query.
 - The server logs every query like `pix query`, see [Query log](#query-log).
-- Restart the server after changing the embedding model. The reranker, `--lower-tests`, and path weights apply to the next query.
+- Changes of the embedding model need a restart of the server, see [when changes apply](#when-changes-apply).
 
 ### Query log
 
