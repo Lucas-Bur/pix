@@ -57,7 +57,7 @@ export const setupFlags = {
   ),
   lowerTests: Flag.Literals("lower-tests", ["on", "off"]).pipe(
     Flag.withDescription(
-      "Rank test files a little lower, so they push less production code down (default: off)",
+      "Rank test files a little lower, for projects where they come before the code they test (default: off)",
     ),
     Flag.optional,
   ),
@@ -211,7 +211,11 @@ export const showProjectConfig = Effect.gen(function* () {
 
 /** Show the settings without prompting or writing. */
 export const showConfigCommand = Command.make("show", {}, () => showProjectConfig).pipe(
-  Command.withDescription("Show the resolved project configuration used by the CLI and MCP"),
+  Command.withDescription(
+    "Show all settings of this project, including the defaults that .pix/config.json leaves out",
+  ),
+  Command.withShortDescription("Show all settings, including defaults"),
+  Command.withExamples([{ command: "pix config show", description: "Print the settings as JSON" }]),
 )
 
 /** Select and persist the Dense model, the optional reranker, and the rank of test files. */

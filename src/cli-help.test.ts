@@ -76,7 +76,8 @@ it.effect("query command alias renders the canonical command help", () =>
     const help = yield* captureHelp(["q", "--help"])
 
     expect(help).toContain("pix query")
-    expect(help).toContain("search source code with hybrid lexical and semantic retrieval")
+    expect(help).toContain("Search code and documents by meaning and by words")
+    expect(help).toContain("pix config --lower-tests on")
   }),
 )
 

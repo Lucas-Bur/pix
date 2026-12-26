@@ -25,7 +25,7 @@ export const makeQueryCommand = <ROut, E, RIn>(projectLayer: Layer.Layer<ROut, E
   ).pipe(
     Command.withAlias("q"),
     Command.withDescription(
-      "Refresh the index when needed and search source code with hybrid lexical and semantic retrieval",
+      "Search code and documents by meaning and by words. Reads new and changed files into the index first. If tests rank above the code they test, run pix config --lower-tests on",
     ),
     Command.withShortDescription("Search the indexed project"),
     Command.withExamples([
