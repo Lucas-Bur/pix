@@ -67,6 +67,18 @@ set `NODE_USE_SYSTEM_CA=1` to trust the certificates of the operating system, or
 Without network access, copy the model directory from a machine that has run `pix index` with the same
 operating system and processor type. The same works for the [parser directory](./guide.md#stored-data).
 
+### Environment variables
+
+| Variable                                        | Meaning                                                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `PIX_MODEL_DIR`                                 | Directory for models and llama.cpp                                                                 |
+| `PIX_KEEP_ALIVE`                                | Minutes until an unused model is unloaded, see [background model server](#background-model-server) |
+| `LLAMA_ARG_THREADS`                             | [CPU threads](#cpu-threads) of the model servers                                                   |
+| `HTTPS_PROXY`, `NO_PROXY`, `NODE_USE_ENV_PROXY` | [Proxy](#proxies-and-certificates) for downloads                                                   |
+| `NODE_USE_SYSTEM_CA`, `NODE_EXTRA_CA_CERTS`     | [Certificates](#proxies-and-certificates) for downloads                                            |
+
+`PIX_PARSER_DIR`, `PIX_EMBEDDING_CACHE`, `PIX_QUERY_LOG`, and `XDG_CACHE_HOME` select where pix [stores data](./guide.md#stored-data).
+
 ### Background model server
 
 The first pix process that needs a managed model starts `pix server run` in the background. This process owns
@@ -89,7 +101,7 @@ listens on 127.0.0.1. If it cannot start, pix runs the models itself.
 ### Project settings and model presets
 
 F2LLM is the default. It uses Q8_0, 320 dimensions and a default batch size of four. Other choices are Bekko a25m,
-Qwen3 Embedding 0.6B, and Jina v2 Code. For these four, a config needs only `embedder.model`. Pix fills in the rest.
+Qwen3 Embedding 0.6B, and Jina v2 Code. The guide helps to [choose a model](./guide.md#choose-a-model). For these four, a config needs only `embedder.model`. Pix fills in the rest.
 `pix config --json` reports whether each server is managed by pix or external.
 
 | Alias                  | File in the model directory         | Server pooling |
@@ -161,7 +173,7 @@ on the CPU took two to five times as long while another program was busy. Set `L
 
 Reranking is off by default. `pix config --reranker on` switches it on and starts the BGE Reranker v2 M3 on the first
 query that has a shortlist to rerank. Pix fuses the retrieval channels, applies path filters and [path weights](./guide.md#path-weights),
-reranks up to 20 candidates by default, then applies the requested result limit. This works
+reranks up to 20 candidates, then applies the requested result limit. `pix config --rerank-candidates` changes that number, from 1 to 100. This works
 with every Dense model. To use your own rank-pooling server instead:
 
 ```powershell

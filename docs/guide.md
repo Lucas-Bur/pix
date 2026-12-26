@@ -1,19 +1,31 @@
 # Guide
 
-- Search: [results](#results), [similar places](#find-similar-places), [several projects](#search-several-projects), [aliases](#aliases)
+- Search: [write the query](#write-the-query), [results](#results), [tests above the code](#tests-above-the-code), [path weights](#path-weights), [similar places](#find-similar-places), [several projects](#search-several-projects), [aliases](#aliases)
 - Set up: [indexed files](#indexed-files), [parsers](#parsers), [PDF files](#pdf-files), [settings](#settings), [MCP server](#mcp-server)
 - Maintain: [index and status](#index-and-status), [check the setup](#check-the-setup), [stored data](#stored-data), [query log](#query-log)
-- Models: [llama.cpp setup](./llama-cpp.md)
+- Models: [choose a model](#choose-a-model), [reranker](./llama-cpp.md#optional-reranker), [llama.cpp setup](./llama-cpp.md)
 
-`pix <command> --help` lists the options of a command with their defaults.
+`pix <command> --help` lists the options of a command with their defaults. `pix <command> --wizard` asks for them one by one, and `pix --completions zsh` prints a completion script, also for `bash`, `fish`, and `powershell`.
+
+## Write the query
+
+Put three things into one text: the question as a sentence, a few keywords as they may appear in the code or document, and a likely name in backticks. A wrong guess does little harm:
+
+```bash
+pix query 'Where are expired sessions removed? session cleanup expire delete `removeExpiredSessions`'
+```
+
+The single quotes keep the shell from running the text in backticks. For 58 questions, the right file came first for 57 % instead of 50 % and was among the first five for 97 % instead of 86 %, compared with the question alone ([measurement](../benchmarks/BASELINE.md#wording-of-the-query)). If you know the exact name, a text search is faster.
 
 ## Results
 
-`pix query` returns each file once: its best chunk, followed by the line ranges of up to three further matches (`config.yaml:139-167, also 12-30`). `--top` counts files. `--no-group` ranks chunks individually, for example to get the text of several matches in one file.
+`pix query` returns each file once: its best chunk, followed by the line ranges of up to three further matches (`config.yaml:139-167, also 12-30`). `--top` counts files, from 1 to 100. `--no-group` ranks chunks individually, for example to get the text of several matches in one file.
 
 A match that is only a part of a function, class, or similar declaration also names it with its lines: `src/parser.ts:30-60 in parse (12-90)`. In JSON this is `"within": { "name": "parse", "startLine": 12, "endLine": 90 }`. If a match covers parts of two methods, pix names their class. This works for the languages that pix [splits along functions and classes](#indexed-files).
 
-`--only-path` (`--include`) and `--ignore-path` filter by path pattern. `--no-content` leaves out the source text, and `--context-lines` adds lines around it.
+`--only-path` (`--include`) and `--ignore-path` take the patterns of `.gitignore`, without a difference between upper and lower case. With `--only-path`, pix also refreshes only the matching files. `--no-content` leaves out the source text, `--context-lines` adds lines around it, and `--max-characters` limits the length of all results together.
+
+`--copy` also copies the results to the clipboard. On Linux this needs `wl-copy`, `xclip`, or `xsel`. WSL can use the clipboard of Windows.
 
 A match in a PDF has a page instead of lines, see [PDF files](#pdf-files).
 
@@ -27,7 +39,15 @@ With `--json`, `root` names the project that the paths belong to, and `otherRang
 }
 ```
 
-### Path weights
+`indexRefresh` says what the query did to the index before the search: `full`, `incremental`, or `none`. If the answer differs from what you asked for, `warnings` has an entry with one of these values in `_tag`:
+
+| `_tag`           | Meaning                                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `TopKClamped`    | `--top` was not between 1 and 100. `applied` is the number that pix used                                                        |
+| `TextTruncated`  | The results reached `maxCharacters`. The last one can be cut, and `omittedResults` are missing. `--no-content` lists all places |
+| `ParsersMissing` | A language first needs a [parser](#parsers) that is not installed                                                               |
+
+### Tests above the code
 
 Test files repeat the words of the code they test and can rank above it. This command ranks them a little lower:
 
@@ -45,15 +65,19 @@ pix config --test-path "*.servertest.ts" --test-path fixtures/
 
 `--lower-tests off` keeps these patterns for the next time. `pix config show` lists them.
 
-The settings are in `testFiles` in `.pix/config.json`. Test files get the weight 0.9, which is multiplied with their score. For other paths and weights, use `pathWeights` in the same file. Every file stays in the results:
+With `--lower-tests on`, the right file came first for 280 instead of 269 out of 431 queries about production code, and for 12 instead of 13 out of 21 about tests ([measurement](../benchmarks/BASELINE.md#path-weights-with-the-current-ranking)).
+
+Test files stay in the results. To leave them out of a single query, use `--ignore-path "*.test.*"`, or `ignorePath` over MCP. The setting applies to the CLI and to a running MCP server from the next query on.
+
+### Path weights
+
+`testFiles` in `.pix/config.json` holds the setting for [test files](#tests-above-the-code). They get the weight 0.9, which is multiplied with their score. For other paths and weights, use `pathWeights` in the same file. Every file stays in the results:
 
 ```json
 {
   "pathWeights": [{ "paths": ["docs/archive/", "*.generated.*"], "weight": 0.8 }]
 }
 ```
-
-With `--lower-tests on`, the right file came first for 280 instead of 269 out of 431 queries about production code, and for 12 instead of 13 out of 21 about tests ([measurement](../benchmarks/BASELINE.md#path-weights-with-the-current-ranking)).
 
 - `paths` takes the same patterns as `--ignore-path`, but upper and lower case differ, so `*Test.*` does not match `latest.ts`.
 - `weight` is above 0 and at most 1. To leave files out, use `--ignore-path`.
@@ -115,7 +139,7 @@ It also has `indexRefresh` like a query. `within` names the declaration that a p
 
 Pix works from any subdirectory. It uses the closest directory with a `.pix` folder inside the Git checkout. `pix init` creates a separate project in the current directory. Pix does not index the home directory or the root of a drive unless `pix init` was run there.
 
-`-C DIRECTORY` runs a command in another directory, and `--project NAME` in a project that was indexed before. `pix project list` shows the names.
+`-C DIRECTORY` runs a command in another directory, and `--project NAME` in a project that was indexed before. `pix project list` shows the names. A project has the name of its directory until you run `pix project name NAME` in it.
 
 A linked Git worktree starts from the settings, aliases, and index of the main checkout and stores only the chunks that differ. Inside it, a project name of the same repository means the project in that worktree. Use a path to reach the main checkout.
 
@@ -140,7 +164,7 @@ pix alias add backend --root repos/service --root repos/api
 pix query "address types" --alias backend
 ```
 
-The options of the alias `default` apply to every query of the project, also over MCP. An option of the query itself replaces the saved one, so `--root .` searches only the current project. Saving an alias again replaces it completely.
+The options of the alias `default` apply to every query of the project, also over MCP. An option of the query itself replaces the saved one, so `--root .` searches only the current project. Saving an alias again replaces it completely. `pix alias list` shows all aliases, and `pix alias remove NAME` deletes one.
 
 ## Indexed files
 
@@ -159,7 +183,16 @@ In Vue and Svelte components, pix reads the `<script>` elements like TypeScript 
 
 Pix also compares each query with the path and the first 1,500 characters of a file. In TypeScript, JavaScript, Vue, Svelte, Python, and Rust with an installed parser, a file is found as well by the names under which other files of the project import it. This includes `~/` and `@/` for the `src` directory and the packages of a workspace.
 
-`pix index --ignore-path PATTERN` and `--skip-extension EXTENSION` leave out more for one run.
+To leave out more, add patterns to `ignoredPaths` or extensions to `skipExtensions` in `.pix/config.json`. A list in this file replaces the default one. Keep the default entries of `ignoredPaths`, which `pix config show` prints, because without them pix also indexes folders such as `node_modules` that Git does not ignore.
+
+`pix status --json` lists under `diagnostics` what pix left out or split along lines. `parser` names a missing [parser](#parsers) that would help:
+
+| `kind`            | Meaning                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `skipped-file`    | The file is not in the index, for example because of its type or size. `message` has the reason |
+| `skipped-secret`  | The file has a possible secret in the line `startLine`                                          |
+| `skipped-chunk`   | These lines are missing, because they cannot be split below the token limit                     |
+| `parser-fallback` | The file was split along lines. This is normal for file types without a parser                  |
 
 ## Parsers
 
@@ -245,34 +278,62 @@ pix config show
 
 `pix config show` prints all settings, including defaults that the file leaves out. The other settings are changed in the file. If a setting has a wrong type or value, searching fails and names it, and so does `pix doctor`.
 
-| Setting            | Default        | Meaning                                                                                                             |
-| ------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `embedder`         | `f2llm-v2-80m` | Embedding model, its batch size, and its server, see [models](./llama-cpp.md#project-settings-and-model-presets)    |
-| `sparseEmbedder`   | batch size 8   | Batch size and `device` (`auto` or `cpu`) of the model for related terms                                            |
-| `reranker`         | off            | Second model that reorders the best results, see [reranker](./llama-cpp.md#optional-reranker)                       |
-| `ignoredPaths`     | build folders  | Files to leave out, with the patterns of `.gitignore`                                                               |
-| `skipExtensions`   | none           | File types to leave out, for example `[".csv"]`                                                                     |
-| `ignoreGitignore`  | `false`        | With `true`, pix also indexes what Git ignores                                                                      |
-| `maxFileBytes`     | 1 MiB          | Larger files are left out. PDF files have a limit of 100 MiB, unless this is higher                                 |
-| `secretPatterns`   | access tokens  | Regular expressions. A file with a match is left out, see [indexed files](#indexed-files)                           |
-| `testFiles`        | off            | Rank test files lower, see [path weights](#path-weights)                                                            |
-| `pathWeights`      | none           | Rank other files lower, see [path weights](#path-weights)                                                           |
-| `chunkTokens`      | model limit    | Maximum size of a chunk in tokens                                                                                   |
-| `overlapLines`     | 10             | Lines that neighboring chunks share in files without a parser                                                       |
-| `chunkConcurrency` | 8              | Files that pix reads and splits at the same time                                                                    |
-| `vectorSearch`     | `exact`        | `mode` can be `turboquant` for a faster, approximate search, or `auto` to use it above `turboQuantThreshold` chunks |
+| Setting            | Default                   | Meaning                                                                                                                                          |
+| ------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `embedder`         | `f2llm-v2-80m`            | [Embedding model](#choose-a-model), its `batchSize`, `device` (`auto` or `cpu`), and [server](./llama-cpp.md#project-settings-and-model-presets) |
+| `sparseEmbedder`   | batch size 8              | Batch size and `device` (`auto` or `cpu`) of the model for related terms                                                                         |
+| `reranker`         | off                       | Second model that reorders the best results, see [reranker](./llama-cpp.md#optional-reranker)                                                    |
+| `ignoredPaths`     | build folders, lock files | Files to leave out, with the patterns of `.gitignore`. Replaces the default list, see [indexed files](#indexed-files)                            |
+| `skipExtensions`   | none                      | File types to leave out, for example `[".csv"]`                                                                                                  |
+| `ignoreGitignore`  | `false`                   | With `true`, pix also indexes what Git ignores                                                                                                   |
+| `maxFileBytes`     | 1 MiB                     | Larger files are left out. PDF files have a limit of 100 MiB, unless this is higher                                                              |
+| `secretPatterns`   | access tokens             | Regular expressions. A file with a match is left out, see [indexed files](#indexed-files)                                                        |
+| `testFiles`        | off                       | Rank test files lower, see [tests above the code](#tests-above-the-code)                                                                         |
+| `pathWeights`      | none                      | Rank other files lower, see [path weights](#path-weights)                                                                                        |
+| `chunkTokens`      | model limit               | Maximum size of a chunk in tokens                                                                                                                |
+| `overlapLines`     | 10                        | Lines that neighboring chunks share in files without a parser                                                                                    |
+| `chunkConcurrency` | 8                         | Files that pix reads and splits at the same time                                                                                                 |
+| `vectorSearch`     | `exact`                   | `mode` can be `turboquant` for a faster, approximate search, or `auto` to use it above `turboQuantThreshold` chunks                              |
 
-Changes apply to the next query. A new `embedder.model` or `chunkTokens` builds the index again, which can take minutes. `secretPatterns` need `pix reset` first, because pix does not read unchanged files again. A running MCP server needs a restart after a change of `embedder`.
+Changes apply to the next query. A new `embedder.model` or `chunkTokens` builds the index again, which can take minutes. `secretPatterns` and `overlapLines` need `pix reset` first, because pix does not read unchanged files again. A running MCP server needs a restart after a change of `embedder` or of the `device` in `sparseEmbedder`.
+
+### Choose a model
+
+The embedding model compares the meaning of a query with that of the code. Pix downloads it on first use:
+
+| `pix config --model`   | Download |
+| ---------------------- | -------: |
+| `f2llm-v2-80m`         |    91 MB |
+| `qwen3-embedding-0.6b` |   639 MB |
+| `bekko-a25m`           |   137 MB |
+| `jina-v2-code`         |   173 MB |
+
+The default F2LLM is a small model for code. If you mainly search in German, for example German documentation next to English code, try Qwen3:
+
+```bash
+pix config --model qwen3-embedding-0.6b
+```
+
+Our evidence for this is thin. These are the questions with the right file among the first five ([measurement](../benchmarks/BASELINE.md#f2llm-and-qwen3-on-the-question-types)):
+
+| Questions                      |  F2LLM |  Qwen3 |
+| ------------------------------ | -----: | -----: |
+| German, about code             | 3 of 6 | 6 of 6 |
+| German, about German documents | 4 of 5 | 4 of 5 |
+
+So we measured no advantage for German documents. Compare both models with a few questions of your own, and go back with `pix config --model f2llm-v2-80m`.
+
+After a change, the next query builds the whole index again. Indexing 541 chunks of a Go project took 23 to 28 s with Qwen3 instead of 18 to 19 s, on a laptop with an NVIDIA GPU. We did not measure it on a CPU. A change also resets `embedder.batchSize` to 4, and projects that you [search together](#search-several-projects) need the same model. Restart a running MCP server.
 
 ## Index and status
 
 Pix keeps its index fresh by itself, because `pix query` first reads new and changed files. Three commands are for the exceptions:
 
-- `pix index` does the same without a search. Run it after cloning a large project, so that the first query does not have to wait. `--ignore-path`, `--skip-extension`, and `--only-path` limit one run.
+- `pix index` does the same without a search. Run it after cloning a large project, so that the first query does not have to wait. `--ignore-path`, `--skip-extension`, and `--only-path` limit this run only. The next query adds the other files, so [change the settings](#indexed-files) to leave them out for good.
 - `pix status` shows what is in the index: files, chunks, the model and its device, the time of the last refresh, and which files were left out and why. `pix status --json` lists all of them under `diagnostics`.
 - `pix reset` deletes the index of the project. Settings and aliases stay. The next query builds it again and takes the embeddings of known text from the shared cache.
 
-`pix bench` measures how many chunks per second this machine embeds with different batch sizes. `pix bench --apply` saves the fastest ones as `batchSize`. This can speed up the first index of large projects.
+`pix bench` measures how many chunks per second this machine embeds with different batch sizes. `pix bench --apply` saves the fastest ones as `batchSize`. This can speed up the first index of large projects. `--batch-size` and `--sparse-batch-size` select the sizes to compare.
 
 ## Check the setup
 
@@ -366,6 +427,11 @@ Limits:
 | Parsers         | `~/.cache/pix/parsers`         | `%LOCALAPPDATA%\pix\parsers`         | `PIX_PARSER_DIR`      |
 | Embedding cache | `~/.cache/pix/embeddings-1.db` | `%LOCALAPPDATA%\pix\embeddings-1.db` | `PIX_EMBEDDING_CACHE` |
 | Query log       | `~/.cache/pix/queries`         | `%LOCALAPPDATA%\pix\queries`         | `PIX_QUERY_LOG`       |
+| Project list    | `~/.cache/pix/projects`        | `%LOCALAPPDATA%\pix\projects`        |                       |
+
+If `XDG_CACHE_HOME` is set on Linux or macOS, it replaces `~/.cache`. [Other variables](./llama-cpp.md#environment-variables) concern the models and the network.
+
+The `.pix` folder also has `logs/events.jsonl` with the messages of the commands. This includes the source text of results, unless `pix query` ran with `--json` or `--no-content`. You can delete the file at any time. Linked worktrees share a copy of the main checkout's index in the `pix` folder of the Git directory.
 
 The index also contains the text of PDF files. All projects share the models, the parsers, and the cache. The cache holds up to about 1 GiB of hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE=off` turns it off, and `pix cache clear` empties it.
 
@@ -373,7 +439,21 @@ The first command that needs a model starts a [background process](./llama-cpp.m
 
 ## MCP server
 
-`pix mcp` runs over stdio. Start it in the project root, or with `pix mcp -C <project>`. It has two tools: `query` searches, and `project_list` names the projects that `query` accepts as `roots`. Everything else is done with the CLI.
+`pix mcp` runs over stdio. Start it in the project root, or with `pix mcp -C <project>`. It has two tools: `query` searches, and `project_list` names the projects that `query` accepts as `roots`. Everything else is done with the CLI, and its settings and aliases apply here too.
+
+`query` takes these parameters. Only `query` or an alias with a saved text is required:
+
+| Parameter     | Meaning                                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `query`       | The question, keywords, and a guessed name, see [write the query](#write-the-query)                                            |
+| `alias`       | A saved [alias](#aliases). The agent learns the names when the server starts, so restart it after adding one                   |
+| `roots`       | [Projects to search](#search-several-projects), relative to the directory in which the server was started                      |
+| `top`         | Number of files, 5 by default                                                                                                  |
+| `ignorePath`  | Patterns to leave out, for example `*.test.*`                                                                                  |
+| `onlyPath`    | Patterns to search, for example `*.md`                                                                                         |
+| `includeText` | With `true`, results have their source text. By default they have only file and lines, which takes about a tenth of the tokens |
+
+The answer has the same fields as [`pix query --json`](#results). Save `--context-lines`, `--max-characters`, or `--no-group` in an alias to use them over MCP.
 
 | Client         | Config file                                                |
 | -------------- | ---------------------------------------------------------- |
@@ -399,7 +479,7 @@ OpenCode uses another layout in `~/.config/opencode/config.json`:
 - If the first query runs into a timeout, repeat it or run `pix index` once. Finished work is kept.
 - If `.pix/config.json` is invalid, the query returns the reason. Fix the file and repeat the query.
 - The server logs every query like `pix query`, see [Query log](#query-log).
-- Restart the server after changing the Dense model. Reranker settings apply to the next query.
+- Restart the server after changing the embedding model. The reranker, `--lower-tests`, and path weights apply to the next query.
 
 ### Query log
 

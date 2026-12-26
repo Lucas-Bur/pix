@@ -132,8 +132,8 @@ Discovers files to index. Walks the project tree via `FileSystem.FileSystem`, ap
 `.gitignore` rules relative to their directories via the `ignore` package, and returns all files.
 Deeper rules can override matching parent rules while ignored parent directories remain untraversed.
 Extension-based filtering is handled downstream by the ContentExtractor processor map. Configurable
-`ignoredPaths` patterns are merged with the root `.gitignore` and `.git/info/exclude`. Always ignores:
-`.pix`, `node_modules`, `.git`, `dist`, `build`, `.next`.
+`ignoredPaths` patterns are merged with the root `.gitignore` and `.git/info/exclude`. The defaults include
+`.pix`, `node_modules`, `.git`, `dist`, and `build`. A list in the config replaces them.
 Files without a dot in their name are read for two bytes: `#!` marks them as scripts (`isScript`), which are indexed
 as plain text. For directories that only Git rules ignore, the scanner checks the directory and its direct children
 for a `.git` directory and returns them as `excludedRepositories`. Linked worktrees do not count.
@@ -451,6 +451,9 @@ Single entry point that wires all layers: infrastructure → chunker → applica
 - `pix query ["<text>"] [--alias NAME] [--root PROJECT] [--top N] [--json] [--context-lines N] [--ignore-path P] [--only-path P] [--max-characters N] [--no-group] [--no-content]` — Ensure the index is fresh, then run hybrid search. Missing indexes, source changes, and model changes are repaired automatically. Results are grouped by file unless `--no-group` is set: `top` counts files, each with its best chunk and up to three further line ranges. Source text loads only after top-K selection.
 - `pix mcp` — Run the host-managed MCP stdio server exposing the shared read-only query API.
 - `pix project list|name` — List indexed projects, or name the current one for `--project` and `--root`. `pix project query` is internal, see Search Across Projects
+- `pix config [show]` — Change the model, the reranker, and the rank of test files, in a menu or with flags
+- `pix alias add|list|remove` — Save query options under a name
+- `pix server status|stop` — Show or stop the background model server
 - `pix parser [list|add|remove]` — Choose the installed parsers in a menu, or by name for agents and scripts
 - `pix status` — Show index statistics and diagnostics. Like `pix reset`, it leaves a directory without an index unchanged
 - `pix doctor` — Check everything pix needs and name the next step. Exit code 1 for a problem that keeps pix from searching
@@ -593,7 +596,7 @@ patterns during directory walk.
 
 ### Config
 
-Replaced `files: Record<string, number>` (unused) with `skipExtensions: readonly string[]`. Users add extensions here to opt out of indexing. Domain processor map is always the base; config overrides swap entries to skip. Fields include optional `chunkTokens`, `embedder.batchSize` (default 16), the pinned `sparseEmbedder` model/query contracts with document batch size 2, `ignoreGitignore` (default false), and `vectorSearch` (`mode`: exact/auto/turboquant; `turboQuantThreshold`: default 50000). Updated `ignoredPaths` defaults: removed `.agents`, `.github`; added `.vite-hooks`, `.fallow`.
+Replaced `files: Record<string, number>` (unused) with `skipExtensions: readonly string[]`. Users add extensions here to opt out of indexing. Domain processor map is always the base; config overrides swap entries to skip. Fields include optional `chunkTokens`, `embedder.batchSize` (default 4), the pinned `sparseEmbedder` model/query contracts with document batch size 8, `ignoreGitignore` (default false), and `vectorSearch` (`mode`: exact/auto/turboquant; `turboQuantThreshold`: default 50000). Updated `ignoredPaths` defaults: removed `.agents`, `.github`; added `.vite-hooks`, `.fallow`.
 
 ### Extension→Processor mapping (Phase 2+)
 
