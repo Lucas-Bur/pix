@@ -16,6 +16,13 @@ export const onlyPathFlag = (description: string) =>
     Flag.atLeast(0),
   )
 
+/** Leave out matching files. */
+export const ignorePathFlag = Flag.String("ignore-path").pipe(
+  Flag.withMetavar("PATTERN"),
+  Flag.withDescription("Leave out files that match a gitignore-style pattern; may be repeated"),
+  Flag.atLeast(0),
+)
+
 /** Projects to search. */
 const rootFlag = (description: string) =>
   Flag.String("root").pipe(
@@ -46,11 +53,7 @@ export const queryAliasFlags = {
     ),
     Flag.optional,
   ),
-  ignorePath: Flag.String("ignore-path").pipe(
-    Flag.withMetavar("PATTERN"),
-    Flag.withDescription("Leave out files that match a gitignore-style pattern; may be repeated"),
-    Flag.atLeast(0),
-  ),
+  ignorePath: ignorePathFlag,
   onlyPath: onlyPathFlag(
     "Refresh and search only files that match a gitignore-style pattern such as *.md; may be repeated",
   ),

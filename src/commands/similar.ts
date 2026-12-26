@@ -8,6 +8,7 @@ import type { EnclosingDeclaration, LineRange } from "../domain/query.js"
 import { parsePlace, type SimilarResult } from "../domain/similar.js"
 import { reportError } from "../lib/errors/error-format.js"
 import { isPdf } from "../lib/indexable-files.js"
+import { ignorePathFlag, onlyPathFlag } from "./query-options.js"
 
 /** Location with the declaration that it is or belongs to. A PDF has pages instead of lines. */
 const formatLocation = ({
@@ -78,18 +79,9 @@ export const similarCommand = Command.make(
       Flag.withDescription("Maximum number of places in each of the two lists (default: 5)"),
       Flag.withDefault(5),
     ),
-    ignorePaths: Flag.String("ignore-path").pipe(
-      Flag.withMetavar("PATTERN"),
-      Flag.withDescription("Leave out files that match a gitignore-style pattern; may be repeated"),
-      Flag.atLeast(0),
-    ),
-    onlyPaths: Flag.String("only-path").pipe(
-      Flag.withAlias("include"),
-      Flag.withMetavar("PATTERN"),
-      Flag.withDescription(
-        "Find only places in files that match a gitignore-style pattern such as src/; may be repeated",
-      ),
-      Flag.atLeast(0),
+    ignorePaths: ignorePathFlag,
+    onlyPaths: onlyPathFlag(
+      "Find only places in files that match a gitignore-style pattern such as src/; may be repeated",
     ),
   },
   ({ place, ...options }) =>

@@ -477,7 +477,7 @@ it.effect.each(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"])(
         result: {
           protocolVersion,
           instructions: expect.stringMatching(
-            /project_list.*--lower-tests on.*pix --help.*docs \{"query":"test","top":1/s,
+            /project_list.*pix --help.*--lower-tests on.*docs \{"query":"test","top":1/s,
           ),
         },
       })
@@ -612,6 +612,40 @@ it.live("the MCP server serializes overlapping query executions", () =>
     )
 
     expect(yield* Ref.get(maximum)).toBe(1)
+  }),
+)
+
+const readInstructions = (config: string) =>
+  Effect.gen(function* () {
+    const applicationLayer = testLayer({ contents: { ".pix/config.json": config } })
+    const { send, receive } = yield* startStdioServer(
+      pixMcpStdioLayer("test", applicationLayer).pipe(Layer.provide(applicationLayer)),
+    )
+    yield* send({
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "pix-test", version: "1.0.0" },
+      },
+    })
+    return JSON.stringify(yield* receive)
+  })
+
+it.effect("suggests lower tests in the instructions only while the setting is off", () =>
+  Effect.gen(function* () {
+    expect(yield* readInstructions("{}")).toContain("--lower-tests on")
+    const enabled = yield* readInstructions('{"testFiles":{"lower":true}}')
+    expect(enabled).toContain("pix --help")
+    expect(enabled).not.toContain("--lower-tests")
+  }),
+)
+
+it.effect("starts with an invalid config", () =>
+  Effect.gen(function* () {
+    expect(yield* readInstructions('{"testFiles":1}')).toContain("pix --help")
+    expect(yield* readInstructions("not JSON")).toContain("pix --help")
   }),
 )
 

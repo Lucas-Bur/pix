@@ -90,6 +90,19 @@ it.effect("index help documents resource controls and canonical repeated flags",
     expect(help).toContain("--chunk-tokens, -t TOKENS")
     expect(help).toContain("--skip-extension, -s EXTENSION")
     expect(help).toContain("--ignore-path PATTERN")
+    expect(help).toContain("The flags apply to this run only")
+    expect(help).toContain("with its leading dot")
+  }),
+)
+
+it.effect("mcp help names a client command and config help the rank of tests", () =>
+  Effect.gen(function* () {
+    const mcp = yield* captureHelp(["mcp", "--help"])
+    const config = yield* captureHelp(["config", "--help"])
+
+    expect(mcp).toContain("claude mcp add --scope project pix -- pix mcp")
+    expect(config).toContain("--lower-tests")
+    expect(config).toContain("come before the code they test")
   }),
 )
 

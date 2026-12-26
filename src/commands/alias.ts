@@ -81,7 +81,7 @@ export const aliasListCommand = Command.make("list", {}, () =>
   }).pipe(Effect.catch(reportError)),
 ).pipe(
   Command.withAlias("ls"),
-  Command.withDescription("List every saved query alias and its persisted retrieval settings"),
+  Command.withDescription("List all saved aliases with their search text and options"),
   Command.withShortDescription("List saved query aliases"),
 )
 

@@ -7,7 +7,7 @@ import { PositiveIntSchema } from "../domain/numeric.js"
 import { Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
 import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
-import { onlyPathFlag } from "./query-options.js"
+import { ignorePathFlag, onlyPathFlag } from "./query-options.js"
 
 type IndexCommandInput = Command.Command.Config.Infer<typeof indexCommandConfig>
 
@@ -75,7 +75,7 @@ const indexCommandConfig = {
     Flag.withAlias("t"),
     Flag.withMetavar("TOKENS"),
     Flag.withDescription(
-      "Maximum tokens in one chunk (default: chunkTokens in .pix/config.json, or the limit of the models)",
+      "Maximum tokens in one chunk (default: chunkTokens in .pix/config.json, or the limit of the models). With another value than there, the next pix query builds the index again",
     ),
     Flag.optional,
   ),
@@ -91,14 +91,12 @@ const indexCommandConfig = {
   skipExtension: Flag.String("skip-extension").pipe(
     Flag.withAlias("s"),
     Flag.withMetavar("EXTENSION"),
-    Flag.withDescription("Leave out files with this extension, such as .csv; may be repeated"),
+    Flag.withDescription(
+      "Leave out files with this extension, written with its leading dot, such as .csv; may be repeated",
+    ),
     Flag.atLeast(0),
   ),
-  ignorePath: Flag.String("ignore-path").pipe(
-    Flag.withMetavar("PATTERN"),
-    Flag.withDescription("Leave out files that match a gitignore-style pattern; may be repeated"),
-    Flag.atLeast(0),
-  ),
+  ignorePath: ignorePathFlag,
   onlyPath: onlyPathFlag(
     "Refresh only files that match a gitignore-style pattern such as *.md and keep the rest of the index; may be repeated",
   ),
