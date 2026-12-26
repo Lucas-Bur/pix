@@ -339,7 +339,7 @@ Pix keeps its index fresh by itself, because `pix query` first reads new and cha
 - `pix status` shows what is in the index: files, chunks, the model and its device, the time of the last refresh, and which files were left out and why. `pix status --json` lists all of them under `diagnostics`.
 - `pix reset` deletes the index of the project. Settings and aliases stay. The next query builds it again and takes the embeddings of known text from the shared cache.
 
-`pix bench` measures how many chunks per second this machine embeds with different batch sizes. `pix bench --apply` saves the fastest ones as `batchSize`. This can speed up the first index of large projects. `--batch-size` and `--sparse-batch-size` select the sizes to compare. A running MCP server then needs a [restart](#when-changes-apply).
+`pix bench` measures how many chunks per second this machine embeds with different batch sizes. `pix bench --apply` saves the fastest ones as `batchSize`, and a running MCP server then needs a [restart](#when-changes-apply). This can speed up the first index of large projects. `--batch-size` and `--sparse-batch-size` select the sizes to compare.
 
 ## Check the setup
 
