@@ -1,11 +1,6 @@
 import { Array, Context, Effect, Layer, Option } from "effect"
 
-import {
-  activePathWeights,
-  activeReranker,
-  denseModelIdentity,
-  type Config,
-} from "../domain/config.js"
+import { activeReranker, denseModelIdentity, type Config } from "../domain/config.js"
 import {
   ModelMismatchError,
   NoIndexError,
@@ -23,7 +18,13 @@ import {
   Reranker,
   SparseEmbedder,
 } from "../domain/ports.js"
-import type { ChunkMetadata, SearchData, SearchOptions, SearchResponse } from "../domain/ports.js"
+import type {
+  ChunkMetadata,
+  RankedChunk,
+  SearchData,
+  SearchOptions,
+  SearchResponse,
+} from "../domain/ports.js"
 import type { EnclosingDeclaration, ProjectSearchResult } from "../domain/query.js"
 import {
   CHANNEL_NAMES,
@@ -40,16 +41,17 @@ import { checkDenseSettings } from "../lib/dense-settings.js"
 import { pathMatcher } from "../lib/path-filter.js"
 import { rankBm25 } from "../lib/retrieval/bm25.js"
 import { rankCamelCase } from "../lib/retrieval/camelcase.js"
+import { rankCoverage } from "../lib/retrieval/coverage.js"
 import {
   buildQueryTermCoverage,
-  buildRoutingEvidence,
   productionWeights,
+  querySignals,
 } from "../lib/retrieval/evidence-router.js"
 import { fuseWithFiles } from "../lib/retrieval/fuse-with-files.js"
 import { groupByFile } from "../lib/retrieval/group-by-file.js"
 import { rankIdentity } from "../lib/retrieval/identity.js"
 import { rankImportNames } from "../lib/retrieval/import-names.js"
-import { applyPathWeights } from "../lib/retrieval/path-weights.js"
+import { applyPathWeights, pathWeightsFor } from "../lib/retrieval/path-weights.js"
 
 interface RankedResult extends Omit<ProjectSearchResult, "rank" | "pathWeight"> {
   readonly startOffset: number
@@ -76,6 +78,7 @@ const fuseResults = (
   rankings: ChannelRankings,
   weights: RankingWeights,
   config: EvidenceRouterConfig,
+  coverage: readonly RankedChunk[],
   fileRankings: FileRankings,
   entryMap: Map<number, ChunkMetadata>,
 ): RankedResult[] => {
@@ -85,6 +88,9 @@ const fuseResults = (
       channels.set(chunkIndex, { ...channels.get(chunkIndex), [channel]: score })
     }
   }
+  for (const { chunkIndex, score } of coverage.slice(0, config.candidateDepth)) {
+    channels.set(chunkIndex, { ...channels.get(chunkIndex), coverage: score })
+  }
   const fileScores = new Map<string, RankedResult["channels"]>()
   for (const signal of FILE_SIGNAL_NAMES) {
     for (const { file, score } of fileRankings[signal]) {
@@ -93,6 +99,7 @@ const fuseResults = (
   }
   const results: RankedResult[] = []
   const fused = fuseWithFiles(rankings, weights, config, {
+    coverage,
     rankings: fileRankings,
     fileOf: (chunkIndex) => entryMap.get(chunkIndex)?.file,
   })
@@ -248,16 +255,13 @@ const make = Effect.gen(function* () {
       if (Object.values(rankings).every((list) => list.length === 0))
         return { weights: undefined, results: [] }
       const weights = productionWeights(
-        buildRoutingEvidence(
-          queryText,
-          rankings,
-          buildQueryTermCoverage(queryText, bm25Index, identifierIndex),
-        ),
+        querySignals(queryText, buildQueryTermCoverage(queryText, bm25Index, identifierIndex)),
       )
       const results = fuseResults(
         rankings,
         weights,
         PRODUCTION_ROUTER_CONFIG,
+        rankCoverage(queryText, bm25Index, entries),
         { importNames: rankImportNames(queryText, importNames), fileStart },
         new Map(entries.map((entry) => [entry.index, entry])),
       )
@@ -302,7 +306,10 @@ const make = Effect.gen(function* () {
       if (data.entries.length === 0) return { dense, results: [], validationErrors }
 
       const { weights, results } = yield* rankChunks(queryText, data)
-      const weighted = applyPathWeights(filterResults(results, options), activePathWeights(config))
+      const weighted = applyPathWeights(
+        filterResults(results, options),
+        pathWeightsFor(queryText, config),
+      )
       const settings = activeReranker(config)
       const ranked = settings ? yield* rerank(settings, queryText, weighted) : weighted
 

@@ -57,7 +57,7 @@ export const setupFlags = {
   ),
   lowerTests: Flag.Literals("lower-tests", ["on", "off"]).pipe(
     Flag.withDescription(
-      "Rank test files a little lower, for projects where they come before the code they test (default: off)",
+      "Rank test files a little lower, unless the query is about tests (default: on)",
     ),
     Flag.optional,
   ),
@@ -176,8 +176,8 @@ const askForTests = (current: Config["testFiles"]) =>
     const lower = yield* (yield* Display).select(
       "Rank of test files",
       [
+        { value: "on", label: "A little lower, unless the query is about tests" },
         { value: "off", label: "Same as other files" },
-        { value: "on", label: "A little lower · production code comes first more often" },
       ],
       current.lower ? "on" : "off",
     )

@@ -2,16 +2,13 @@ import type { IdentifierIndexMaps } from "../../domain/identifier-index.js"
 import type { Bm25Index } from "../../domain/ports.js"
 import {
   BASE_WEIGHTS,
-  OWN_SIGNAL_NAMES,
   QUERY_SIGNAL_NAMES,
   SIGNAL_COEFFICIENTS,
   type ChannelName,
   type ChannelRankings,
   type ChannelWeights,
   type EvidenceRouterParameters,
-  type FileSignalName,
-  type OwnSignalName,
-  type QuerySignalName,
+  type QuerySignals,
   type RankingWeights,
 } from "../../domain/retrieval.js"
 import { splitIdentifier } from "../parsing/split-identifier.js"
@@ -332,6 +329,10 @@ const buildDenseConfidence = (ranking: ChannelRankings["dense"]): DenseConfidenc
   }
 }
 
+/** 1 for a query without spaces, such as a single name. */
+const identifierLikelihoodOf = (query: string): number =>
+  query !== "" && !/\s/u.test(query) ? 1 : 0
+
 /** Derive observable evidence from one query and its channel rankings. */
 export const buildRoutingEvidence = (
   query: string,
@@ -339,7 +340,7 @@ export const buildRoutingEvidence = (
   termCoverage: QueryTermCoverage = ZERO_TERM_COVERAGE,
 ): RoutingEvidence => {
   const tokenCount = tokenize(query).length
-  const identifierLikelihood = query !== "" && !/\s/u.test(query) ? 1 : 0
+  const identifierLikelihood = identifierLikelihoodOf(query)
   const pairwiseAgreement = buildPairwiseAgreement(rankings)
   const denseConfidence = buildDenseConfidence(rankings.dense)
   const channelTermCoverage = (channel: ChannelName): number => {
@@ -426,57 +427,33 @@ export const routeWithEvidence = (
   }
 }
 
-/** Signals of the whole query, in the names that the coefficients use. */
-export const querySignals = (evidence: RoutingEvidence): Record<QuerySignalName, number> => ({
-  identifierLikelihood: evidence.identifierLikelihood,
-  queryLength: evidence.queryLengthSignal,
-  denseConfidence: evidence.denseConfidence.confidence,
-  bm25Coverage: evidence.termCoverage.bm25Idf,
-  camelcaseCoverage: evidence.termCoverage.camelcase,
-  identityCoverage: evidence.termCoverage.identity,
-  bm25DenseAgreement: evidence.pairwiseAgreement.bm25Dense,
-  denseSparseAgreement: evidence.pairwiseAgreement.denseSparse,
-})
-
-/** Signals of the ranking of one channel, in the names that the coefficients use. */
-export const ownSignals = (
-  { channels }: RoutingEvidence,
-  channel: ChannelName,
-): Record<OwnSignalName, number> => ({
-  ownSeparation: channels[channel].scoreSeparation,
-  ownAgreement: channels[channel].pairwiseAgreement,
-  ownGeometry: channels[channel].scoreGeometry.confidence,
+/** Signals of a query for `productionWeights`. */
+export const querySignals = (
+  query: string,
+  { bm25Idf }: Pick<QueryTermCoverage, "bm25Idf">,
+): QuerySignals => ({
+  identifierLikelihood: identifierLikelihoodOf(query),
+  bm25Coverage: bm25Idf,
 })
 
 /** Weights of a product query: the base weights, adjusted by the fitted coefficients. */
-export const productionWeights = (evidence: RoutingEvidence): RankingWeights => {
-  const query = querySignals(evidence)
-  const queryExponent = (name: ChannelName | FileSignalName): number => {
+export const productionWeights = (signals: QuerySignals): RankingWeights => {
+  const weight = (name: keyof RankingWeights): number => {
     const coefficients = SIGNAL_COEFFICIENTS[name]
-    return QUERY_SIGNAL_NAMES.reduce(
-      (sum, signal) => sum + coefficients[signal] * query[signal],
+    const exponent = QUERY_SIGNAL_NAMES.reduce(
+      (sum, signal) => sum + coefficients[signal] * signals[signal],
       coefficients.constant,
-    )
-  }
-  const channelWeight = (name: ChannelName): number => {
-    const own = ownSignals(evidence, name)
-    const coefficients = SIGNAL_COEFFICIENTS[name]
-    const exponent = OWN_SIGNAL_NAMES.reduce(
-      (sum, signal) => sum + coefficients[signal] * own[signal],
-      queryExponent(name),
     )
     return BASE_WEIGHTS[name] * Math.exp(exponent)
   }
-  const fileWeight = (name: FileSignalName): number =>
-    BASE_WEIGHTS[name] * Math.exp(queryExponent(name))
-
   return {
-    identity: channelWeight("identity"),
-    camelcase: channelWeight("camelcase"),
-    bm25: channelWeight("bm25"),
-    dense: channelWeight("dense"),
-    sparse: channelWeight("sparse"),
-    importNames: fileWeight("importNames"),
-    fileStart: fileWeight("fileStart"),
+    identity: weight("identity"),
+    camelcase: weight("camelcase"),
+    bm25: weight("bm25"),
+    dense: weight("dense"),
+    sparse: weight("sparse"),
+    coverage: weight("coverage"),
+    importNames: weight("importNames"),
+    fileStart: weight("fileStart"),
   }
 }

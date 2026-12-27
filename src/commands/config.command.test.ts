@@ -65,7 +65,7 @@ it.effect("settings menu offers model and reranker choices using the current def
     const saved = yield* store.readConfig
     expect(saved.embedder.model).toBe("f2llm-v2-80m")
     expect(saved.reranker).toBeUndefined()
-    expect(saved.testFiles).toEqual({ lower: false, paths: [] })
+    expect(saved.testFiles).toEqual({ lower: true, paths: [] })
   }).pipe(
     Effect.provide(
       testLayer({ contents: { ".pix/config.json": makeConfigJson() }, displayLayer: layer }),
@@ -116,17 +116,18 @@ it.effect("switching the reranker off and on keeps its server and shortlist size
   }).pipe(Effect.provide(testLayer({ contents: { ".pix/config.json": makeConfigJson() } }))),
 )
 
-it.effect("test files rank lower when switched on, with patterns of the project", () => {
+it.effect("test files rank lower unless switched off, with patterns of the project", () => {
   const { ref, layer } = silentDisplay()
   return Effect.gen(function* () {
     const store = yield* ConfigStore
     const testFiles = Effect.map(store.readConfig, (config) => config.testFiles)
     const before = yield* store.readConfig
 
-    yield* setup(["config", "--lower-tests", "on"])
-    expect(yield* store.readConfig).toEqual({ ...before, testFiles: { lower: true, paths: [] } })
     yield* setup(["config", "--lower-tests", "off"])
+    expect(yield* store.readConfig).toEqual({ ...before, testFiles: { lower: false, paths: [] } })
+    yield* setup(["config", "--lower-tests", "on"])
     expect(yield* store.readConfig).toEqual(before)
+    yield* setup(["config", "--lower-tests", "off"])
 
     const paths = ["*.servertest.ts", "fixtures/"]
     yield* setup(["config", "--test-path", paths[0]!, "--test-path", paths[1]!])

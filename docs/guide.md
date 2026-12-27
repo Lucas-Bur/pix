@@ -49,13 +49,13 @@ With `--json`, `root` names the project that the paths belong to, and `otherRang
 
 ### Tests above the code
 
-Test files repeat the words of the code they test and can rank above it. This command ranks them a little lower:
+Test files repeat the words of the code they test and can rank above it. pix therefore ranks them a little lower, unless the query itself is about tests, for example "where is the parser tested". This command switches it off:
 
 ```bash
-pix config --lower-tests on
+pix config --lower-tests off
 ```
 
-It covers common test folders and file names of the languages with a [parser](#parsers), and of C#, PHP, Ruby, Swift, and others. `pix config` asks for it as well, and `--lower-tests off` undoes it. It is off by default, because it also lowers answers that are in tests.
+It covers common test folders and file names of the languages with a [parser](#parsers), and of C#, PHP, Ruby, Swift, and others. `pix config` asks for it as well. Projects that saved their settings before this became the default keep the saved value. `--lower-tests on` changes it.
 
 If your tests have other names, add patterns for this project. This also switches the lower rank on, and it replaces the patterns saved before:
 
@@ -65,7 +65,7 @@ pix config --test-path "*.servertest.ts" --test-path fixtures/
 
 `--lower-tests off` keeps these patterns for the next time. `pix config show` lists them.
 
-With `--lower-tests on`, the right file came first for 280 instead of 269 out of 431 queries about production code, and for 12 instead of 13 out of 21 about tests ([measurement](../benchmarks/BASELINE.md#path-weights-with-the-current-ranking)).
+In the [benchmark](../benchmarks/BASELINE.md#coverage-open-scores-and-lower-test-files), the right file came first more often with this setting. An answer that is only in a test can move down if the query does not mention tests.
 
 Test files stay in the results. To leave them out of a single query, use `--ignore-path "*.test.*"`, or `ignorePath` over MCP. The setting applies to the CLI and to a running MCP server from the next query on.
 
@@ -272,7 +272,7 @@ Each project has its settings in `.pix/config.json`. The first query creates the
 ```bash
 pix config --model qwen3-embedding-0.6b
 pix config --reranker on
-pix config --lower-tests on
+pix config --lower-tests off
 pix config show
 ```
 
@@ -293,7 +293,7 @@ pix config show
 | `ignoreGitignore`  | `false`                   | With `true`, pix also indexes what Git ignores                                                                                                   |
 | `maxFileBytes`     | 1 MiB                     | Larger files are left out. PDF files have a limit of 100 MiB, unless this is higher                                                              |
 | `secretPatterns`   | access tokens             | Regular expressions. A file with a match is left out, see [indexed files](#indexed-files)                                                        |
-| `testFiles`        | off                       | Rank test files lower, see [tests above the code](#tests-above-the-code)                                                                         |
+| `testFiles`        | on                        | Rank test files lower, see [tests above the code](#tests-above-the-code)                                                                         |
 | `pathWeights`      | none                      | Rank other files lower, see [path weights](#path-weights)                                                                                        |
 | `chunkTokens`      | model limit               | Maximum size of a chunk in tokens                                                                                                                |
 | `overlapLines`     | 10                        | Lines that neighboring chunks share in files without a parser                                                                                    |
