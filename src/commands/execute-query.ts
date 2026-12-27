@@ -102,4 +102,7 @@ export const executeQuery = <ROut, E, RIn>(
     }
 
     yield* renderResults(d, response)
+    if (copy && response.results.length === 0) {
+      yield* d.log("Nothing was copied, because the output contains no results", "warn")
+    }
   })

@@ -25,7 +25,7 @@ A match that is only a part of a function, class, or similar declaration also na
 
 `--only-path` (`--include`) and `--ignore-path` take the patterns of `.gitignore`, without a difference between upper and lower case. With `--only-path`, pix also refreshes only the matching files. `--no-content` leaves out the source text, `--context-lines` adds lines around it, and `--max-characters` limits the length of all results together.
 
-`--copy` also copies the results to the clipboard. On Linux this needs `wl-copy`, `xclip`, or `xsel`. WSL can use the clipboard of Windows.
+`--copy` also copies the results to the clipboard. On Linux this needs `wl-copy`, `xclip`, or `xsel`. WSL can use the clipboard of Windows. If copying fails, pix still prints the results, says that nothing was copied, and exits with code 1. With `--json`, the object then contains `error`, `code`, and `message` next to `results`.
 
 A match in a PDF has a page instead of lines, see [PDF files](#pdf-files).
 

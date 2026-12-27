@@ -21,8 +21,9 @@
 - Report command failures with `reportError`. `src/cli-errors.ts` prints everything that fails outside a handler,
   so stdout contains only JSON with `--json` and no error appears twice or with a stack trace. Only a
   crash, which is a bug in pix, prints its stack trace, on stderr.
-- A command that fails after it has a result still prints the result. With `--json`, one object contains the result and
-  the fields of `formatError`. Mark the error with `markReported`, so that `reportError` does not print it again.
+- If a follow-up step fails after the main result succeeded, like the copy in `pix query --copy`, still print the result.
+  With `--json`, one object contains the result and the fields of `formatError`. Mark the error with `markReported`, so
+  that `reportError` does not print it again.
 - Every command writes its output to `.pix/logs`. A command that must not change files sets `WritesEventLog` to false.
   Read SQLite databases there with `readDatabase` in `src/services/setup-inspector.ts`, because even a read-only
   connection creates files next to a WAL database.

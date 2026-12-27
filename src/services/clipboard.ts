@@ -1,8 +1,10 @@
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Layer, Result, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { ClipboardError } from "../domain/errors.js"
 import { Clipboard } from "../domain/ports.js"
+import { rootMessage } from "../lib/errors/error-format.js"
+import { isPlatformReason } from "../lib/errors/platform-error.js"
 
 interface ClipboardCommand {
   readonly command: string
@@ -39,61 +41,66 @@ const commandForPlatform = (): readonly ClipboardCommand[] => {
 
 const stdinFromText = (text: string) => Stream.fromIterable([text]).pipe(Stream.encodeText)
 
+/** Copy with one tool. The message completes the sentence "Nothing was copied, because ...". */
 const runClipboardCommand = (
   spawner: typeof ChildProcessSpawner.ChildProcessSpawner.Service,
   text: string,
-  spec: ClipboardCommand,
+  { command, args }: ClipboardCommand,
 ): Effect.Effect<void, ClipboardError> =>
   Effect.gen(function* () {
     const exitCode = yield* spawner
       .exitCode(
-        ChildProcess.make(spec.command, spec.args, {
+        ChildProcess.make(command, args, {
           stdin: stdinFromText(text),
           stdout: "ignore",
           stderr: "ignore",
+          // Without it, a tool that ignores SIGTERM would block pix forever.
+          forceKillAfter: "1 second",
         }),
       )
       .pipe(
         Effect.mapError(
           (cause) =>
-            new ClipboardError({
-              message: `Clipboard command "${spec.command}" failed to start`,
-              cause,
-            }),
+            new ClipboardError({ message: `${command} failed: ${rootMessage(cause)}`, cause }),
         ),
         Effect.timeout("10 seconds"),
         Effect.catchTag("TimeoutError", () =>
           Effect.fail(
-            new ClipboardError({
-              message: `Clipboard command "${spec.command}" timed out`,
-            }),
+            new ClipboardError({ message: `${command} did not finish within 10 seconds` }),
           ),
         ),
       )
 
     if (exitCode !== 0) {
-      return yield* new ClipboardError({
-        message: `Clipboard command "${spec.command}" exited with code ${exitCode}`,
-      })
+      return yield* new ClipboardError({ message: `${command} exited with code ${exitCode}` })
     }
   })
 
 const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
 
-  const copy = (text: string): Effect.Effect<void, ClipboardError> => {
-    const [first, ...rest] = commandForPlatform()
-    const initial = runClipboardCommand(spawner, text, first)
-    const copied = rest.reduce(
-      (effect, spec) => effect.pipe(Effect.catch(() => runClipboardCommand(spawner, text, spec))),
-      initial,
-    )
-    const message =
-      process.platform === "linux"
-        ? "Nothing was copied, because no clipboard tool works. Install wl-clipboard (Wayland), xclip, or xsel"
-        : "Nothing was copied. Try again, or leave out --copy"
-    return copied.pipe(Effect.mapError((cause) => new ClipboardError({ message, cause })))
-  }
+  const copy = (text: string): Effect.Effect<void, ClipboardError> =>
+    Effect.gen(function* () {
+      const failures: ClipboardError[] = []
+      for (const command of commandForPlatform()) {
+        const result = yield* Effect.result(runClipboardCommand(spawner, text, command))
+        if (Result.isSuccess(result)) return
+        failures.push(result.failure)
+      }
+      // The first installed tool is the one that the user expects to work.
+      const cause = failures.find((failure) => !isPlatformReason(failure.cause, "NotFound"))
+      if (cause === undefined && process.platform === "linux") {
+        return yield* new ClipboardError({
+          message:
+            "Nothing was copied, because no clipboard tool was found. Install wl-clipboard (Wayland), xclip, or xsel",
+        })
+      }
+      const reason = cause ?? failures[0]
+      return yield* new ClipboardError({
+        message: `Nothing was copied, because ${reason?.message}. Try again in a terminal of your desktop session, or leave out --copy`,
+        cause: reason,
+      })
+    })
 
   return { copy } as const
 })

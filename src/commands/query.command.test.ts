@@ -242,6 +242,14 @@ it.effect("pix query --copy prints the results and fails when the clipboard does
   )
 })
 
+it.effect("pix query --copy says that nothing was copied when no result fits", () => {
+  const { ref, effect } = runQuery(["--copy", "--max-characters", "1", "test"])
+  return Effect.gen(function* () {
+    yield* effect
+    yield* expectLogEntry(ref, { severity: "warn", messageIncludes: "Nothing was copied" })
+  })
+})
+
 it.effect("pix query --copy with no results does not copy", () => {
   const { ref: displayRef, layer: displayLayer } = silentDisplay()
   const { ref: clipboardRef, layer: clipboardLayer } = testClipboard()
@@ -257,6 +265,7 @@ it.effect("pix query --copy with no results does not copy", () => {
       (e) => e._tag === "log" && e.severity === "success" && e.message.includes("Copied"),
     )
     expect(hasCopyLog).toBe(false)
+    yield* expectLogEntry(displayRef, { severity: "warn", messageIncludes: "Nothing was copied" })
   })
 })
 
