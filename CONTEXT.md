@@ -150,14 +150,33 @@ init, incremental index, self-refreshing query, status, reset, and explicit embe
 
 The router sets the weight of each ranking before fusion. It starts from the base weights in
 `PRODUCTION_ROUTER_CONFIG` (ADR-0032) and multiplies each weight by a factor in `productionWeights`. The factor
-depends on signals of the query, such as term coverage, agreement of the channels, and query length. The fitted values
-are in `SIGNAL_COEFFICIENTS` (ADR-0034) and apply to every Dense model. Results of several projects are fused again
-with the base weights alone. The influences in `PRODUCTION_ROUTER_CONFIG` are zero and only used by the router search of
+depends on each **Signal**, such as term coverage, agreement of the channels, and query length. The fitted values
+are in `SIGNAL_COEFFICIENTS` (ADR-0034) and apply to every Dense model. `mergeProjects` fuses the results of several
+projects again with the mean of their adjusted weights. The influences in `PRODUCTION_ROUTER_CONFIG` are zero and only used by the router search of
 the benchmark.
+
+### Channel
+
+Ranking of chunks for a query, listed in `CHANNEL_NAMES`: `identity`, `camelcase`, `bm25`, `dense`, and `sparse`. A channel
+decides which chunks are candidates and gives each a score. Fusion normalizes these scores and adds them up, each times
+the weight of its channel. Only channels add candidates. A **File Signal** ranks files instead and only changes the
+scores of candidates.
+
+### Signal
+
+Number from 0 to 1 that describes a query or its rankings, never a single result. It gives no points to a chunk or file.
+It only changes how much each ranking counts for this query. `QUERY_SIGNAL_NAMES` apply to the weights of all channels and
+file signals, for example `bm25Coverage`, the share of the query's words that the index knows, weighted by IDF.
+`OWN_SIGNAL_NAMES` describe the ranking of one channel and apply only to its own weight. `productionWeights` multiplies a
+base weight by `exp(constant + sum(coefficient * signal))`, so a coefficient of 0 means that the signal has no effect.
+
+New information that differs between the results of one query belongs in a channel, a file signal, or the path weights. If it
+is the same for all of them, it is a signal.
 
 ### File Signal
 
-Ranking of whole files, listed in `FILE_SIGNAL_NAMES`. `fuseWithFiles` adds its normalized value, times the weight in
+Ranking of whole files, listed in `FILE_SIGNAL_NAMES`. Despite its name, it is not a **Signal**: it gives points to
+files, and signals adjust its weight like that of a channel. `fuseWithFiles` adds its normalized value, times the weight in
 `BASE_WEIGHTS`, to every chunk of the file that a channel found. `importNames` is BM25 over the names under
 which other files import a file. `extractModule` reads the imports of a file, and `buildImportNameIndex` matches them
 to files again at every refresh. `fileStart` is the cosine similarity to one Dense vector per file, for its path
