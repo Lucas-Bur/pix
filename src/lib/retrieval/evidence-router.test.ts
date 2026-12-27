@@ -1,12 +1,19 @@
 import { expect, it } from "vitest"
 
 import {
+  BASE_WEIGHTS,
   PRODUCTION_ROUTER_CONFIG,
+  SIGNAL_COEFFICIENTS,
   type ChannelCoefficients,
   type ChannelRankings,
   type EvidenceRouterConfig,
 } from "../../domain/retrieval.js"
-import { buildRoutingEvidence, productionWeights, routeWithEvidence } from "./evidence-router.js"
+import {
+  buildRoutingEvidence,
+  productionWeights,
+  querySignals,
+  routeWithEvidence,
+} from "./evidence-router.js"
 
 const zeroCoefficients: ChannelCoefficients = {
   identity: 0,
@@ -70,39 +77,19 @@ it("does not route unavailable channels and applies bounded influences", () => {
 })
 
 it("adjusts every weight by its own coefficients and signals", () => {
-  const evidence = buildRoutingEvidence("target", emptyRankings)
-  const channel = (scoreSeparation: number, pairwiseAgreement: number, confidence: number) => ({
-    ...evidence.channels.dense,
-    scoreSeparation,
-    pairwiseAgreement,
-    scoreGeometry: { ...evidence.channels.dense.scoreGeometry, confidence },
-  })
-  // Every signal has another value, so mixing up two of them changes the result.
-  const weights = productionWeights({
-    ...evidence,
-    identifierLikelihood: 1,
-    queryLengthSignal: 0.5,
-    denseConfidence: { ...evidence.denseConfidence, confidence: 0.31 },
-    termCoverage: { bm25Idf: 0.83, camelcase: 0.47, identity: 0.62 },
-    pairwiseAgreement: { ...evidence.pairwiseAgreement, bm25Dense: 0.13, denseSparse: 0.29 },
-    channels: {
-      identity: channel(0.11, 0.21, 0.35),
-      camelcase: channel(0.12, 0.22, 0.36),
-      bm25: channel(0.14, 0.23, 0.37),
-      dense: channel(0.16, 0.24, 0.38),
-      sparse: channel(0.17, 0.26, 0.39),
-    },
-  })
-  const expected = {
-    identity: 0.95015,
-    camelcase: 0.249556,
-    bm25: 0.357724,
-    dense: 0.637118,
-    sparse: 0.397805,
-    importNames: 0.20197,
-    fileStart: 0.217352,
+  // Both signals have another value, so mixing them up changes the result.
+  const signals = { identifierLikelihood: 1, bm25Coverage: 0.83 }
+  for (const [name, weight] of Object.entries(productionWeights(signals))) {
+    const { constant, identifierLikelihood, bm25Coverage } =
+      SIGNAL_COEFFICIENTS[name as keyof typeof SIGNAL_COEFFICIENTS]
+    expect(weight).toBeCloseTo(
+      BASE_WEIGHTS[name as keyof typeof BASE_WEIGHTS] *
+        Math.exp(constant + identifierLikelihood + 0.83 * bm25Coverage),
+    )
   }
-  expect(Object.keys(weights)).toEqual(Object.keys(expected))
-  for (const [name, value] of Object.entries(expected))
-    expect(Object.entries(weights)).toContainEqual([name, expect.closeTo(value, 5)])
+  expect(querySignals("runQuery", { bm25Idf: 0.4 })).toEqual({
+    identifierLikelihood: 1,
+    bm25Coverage: 0.4,
+  })
+  expect(querySignals("run query", { bm25Idf: 0.4 }).identifierLikelihood).toBe(0)
 })

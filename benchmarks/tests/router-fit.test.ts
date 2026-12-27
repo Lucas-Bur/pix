@@ -19,7 +19,8 @@ const CHUNKS = 24
 const chunks = Array.from({ length: CHUNKS }, (_, idx) => ({
   id: `chunk-${idx}`,
   idx,
-  file: `src/file-${Math.floor(idx / 2)}.ts`,
+  // Every third file is a test, so the path weights matter as well.
+  file: `src/file-${Math.floor(idx / 2)}${Math.floor(idx / 2) % 3 === 2 ? ".test" : ""}.ts`,
   startLine: 1,
   endLine: 2,
   startOffset: 0,
@@ -56,6 +57,7 @@ const sampleOf = (seed: number, repository: string, first: number) => {
     targets: [new Set([first])],
     chunks,
     termCoverage: TERM_COVERAGE,
+    coverage: list(seed + 2, 9),
     fileRankings: {
       importNames: [{ file: "src/file-1.ts", score: 2 }],
       fileStart: list(seed + 5, 9).map(({ chunkIndex, score }) => ({
@@ -79,6 +81,7 @@ describe("router fit", () => {
       const product = fuseProduction(
         QUERY,
         sample.rankings,
+        sample.coverage,
         sample.fileRankings,
         TERM_COVERAGE,
         chunks,

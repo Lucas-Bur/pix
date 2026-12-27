@@ -1,4 +1,4 @@
-# 0038: The score of a result is its similarity to the query
+# 0039: The score of a result is its similarity to the query
 
 ## Status
 

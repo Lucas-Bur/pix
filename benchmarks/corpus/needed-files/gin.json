@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 2,
+  "id": "gin",
+  "repository": "https://github.com/gin-gonic/gin.git",
+  "revision": "27797b1555615c36e807deaa7fe0b8623475c425",
+  "language": "Go",
+  "size": "small",
+  "includeRoots": [""],
+  "excludePaths": [],
+  "extensions": [
+    ".c",
+    ".css",
+    ".go",
+    ".h",
+    ".html",
+    ".java",
+    ".jq",
+    ".js",
+    ".json",
+    ".kt",
+    ".l",
+    ".md",
+    ".mjs",
+    ".mod",
+    ".proto",
+    ".py",
+    ".rst",
+    ".sh",
+    ".toml",
+    ".ts",
+    ".tsx",
+    ".txt",
+    ".xml",
+    ".y",
+    ".yaml",
+    ".yml"
+  ],
+  "questions": [
+    {
+      "id": "gin-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the router decide which handler wins when a path could match both a fixed segment and a placeholder?",
+        "searchPhrase": "route tree wildcard param static priority lookup",
+        "identifier": "getValue"
+      },
+      "parts": [
+        [
+          {
+            "file": "tree.go",
+            "text": "func (n *node) getValue("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gin-2",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What happens to the request when a handler panics?",
+        "searchPhrase": "recover middleware panic stack 500",
+        "identifier": "Recovery"
+      },
+      "parts": [
+        [
+          {
+            "file": "recovery.go",
+            "text": "func CustomRecoveryWithWriter("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gin-3",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How is the visitor's real IP address worked out when the server sits behind a proxy?",
+        "searchPhrase": "client ip trusted proxies x-forwarded-for",
+        "identifier": "ClientIP"
+      },
+      "parts": [
+        [
+          {
+            "file": "context.go",
+            "text": "func (c *Context) ClientIP() string {"
+          }
+        ],
+        [
+          {
+            "file": "gin.go",
+            "text": "func (engine *Engine) validateHeader(header string)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gin-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How can middleware stop the remaining handlers from running?",
+        "searchPhrase": "abort handler chain index",
+        "identifier": "Abort"
+      },
+      "parts": [
+        [
+          {
+            "file": "context.go",
+            "text": "func (c *Context) Abort() {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gin-5",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are query string values turned into fields of a struct?",
+        "searchPhrase": "bind query form mapping struct tags",
+        "identifier": "mapForm"
+      },
+      "parts": [
+        [
+          {
+            "file": "binding/form_mapping.go",
+            "text": "func mapForm(ptr any"
+          },
+          {
+            "file": "binding/form_mapping.go",
+            "text": "func mapFormByTag(ptr any"
+          },
+          {
+            "file": "binding/form_mapping.go",
+            "text": "func mappingByPtr(ptr any"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gin-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Where are duplicate slashes or dot segments removed from a request path?",
+        "searchPhrase": "clean path normalize slash",
+        "identifier": "cleanPath"
+      },
+      "parts": [
+        [
+          {
+            "file": "path.go",
+            "text": "func cleanPath(p string) string {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gin-7",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How is a file from a multipart upload written to disk?",
+        "searchPhrase": "save uploaded file multipart",
+        "identifier": "SaveUploadedFile"
+      },
+      "parts": [
+        [
+          {
+            "file": "context.go",
+            "text": "func (c *Context) SaveUploadedFile("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gin-8",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the server send a response to a browser step by step?",
+        "searchPhrase": "stream response flush writer",
+        "identifier": "Stream"
+      },
+      "parts": [
+        [
+          {
+            "file": "context.go",
+            "text": "func (c *Context) Stream(step func(w io.Writer) bool) bool {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gin-9",
+      "type": "multi",
+      "queries": {
+        "naturalQuestion": "How are the objects for each request reused to avoid allocations?",
+        "searchPhrase": "context pool sync reset",
+        "identifier": "ServeHTTP"
+      },
+      "parts": [
+        [
+          {
+            "file": "gin.go",
+            "text": "c := engine.pool.Get().(*Context)"
+          }
+        ],
+        [
+          {
+            "file": "context.go",
+            "text": "func (c *Context) reset() {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gin-10",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What does the server answer if the path exists but only for another HTTP verb?",
+        "searchPhrase": "method not allowed 405 allow header",
+        "identifier": "HandleMethodNotAllowed"
+      },
+      "parts": [
+        [
+          {
+            "file": "gin.go",
+            "text": "allowed := make([]string, 0, len(t)-1)"
+          }
+        ]
+      ]
+    }
+  ]
+}

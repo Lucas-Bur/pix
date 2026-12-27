@@ -89,7 +89,7 @@ const PathWeightSchema = Schema.Struct({
 })
 
 const TestFilesSchema = Schema.Struct({
-  /** Whether test files rank a little lower than other files. */
+  /** Whether test files rank a little lower, unless the query is about tests. */
   lower: Schema.Boolean,
   /** Patterns of the project in addition to `TEST_PATHS`, with the rules of `pathWeights`. */
   paths: Schema.Array(Schema.String),
@@ -235,9 +235,7 @@ export const DEFAULT_CONFIG: Config = {
     turboQuantThreshold: 50_000,
   },
   pathWeights: [],
-  // Lowering test files moved answers in production code up, but also answers in tests down, see
-  // benchmarks/BASELINE.md.
-  testFiles: { lower: false, paths: [] },
+  testFiles: { lower: true, paths: [] },
 }
 
 /** All path weights of a query. The entries of the user come last, because the last match decides. */

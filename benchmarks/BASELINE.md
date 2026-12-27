@@ -3,6 +3,54 @@
 The schema-17 entries below are historical artifacts from the benchmark-owned Sparse implementation.
 Current runs use the production SparseEmbedder and IndexStore.
 
+## Coverage, open scores, and lower test files
+
+Measured on 2026-12-27 for [ADR 0038](../docs/adr/0038-coverage-of-the-query.md), with the questions, the objective, and the
+fit of [the section on harder questions](#fit-with-harder-questions-and-gradient-descent). Click, Gin, Gson, Hono, and jq
+are new, with ten questions each. Their questions were written before looking at the code, and no fit has seen them.
+Intervals are 95 % and resample the questions.
+
+**Everything together**, against the version before it. All values are percentages:
+
+| F2LLM                                   | Queries |    Objective | Files in first 5 | Files in first 10 |  First place |
+| --------------------------------------- | ------: | -----------: | ---------------: | ----------------: | -----------: |
+| five new repositories                   |     200 | 80.6 to 82.8 |     88.3 to 91.3 |      93.8 to 95.0 | 64.0 to 66.5 |
+| 12 repositories of needed files, in fit |     720 | 73.2 to 77.3 |     77.9 to 81.8 |      86.8 to 89.4 | 57.6 to 64.4 |
+| nine older question sets, in fit        |     419 | 85.8 to 86.5 |     93.7 to 95.0 |      96.9 to 96.7 | 62.5 to 62.5 |
+
+On the five new repositories, the gain is 2.2 points (0.1 to 4.6): Gin 3.7, Gson 3.6, Click 1.8, Hono 1.3, and jq 0.8. The
+largest loss on the older sets is 2.3 points on FastAPI.
+
+Qwen3 uses the same coefficients without a fit of its own. Five of the 12 repositories of needed files were measured:
+django-oscar, eshop, exposed, fullstack-fastapi, and leveldb.
+
+| Qwen3                             | Queries |    Objective | Files in first 5 | Files in first 10 |  First place |
+| --------------------------------- | ------: | -----------: | ---------------: | ----------------: | -----------: |
+| five new repositories             |     200 | 84.6 to 86.9 |     92.0 to 96.0 |      97.3 to 97.3 | 67.5 to 69.0 |
+| five repositories of needed files |     300 | 78.7 to 81.6 |     84.9 to 86.3 |      90.1 to 93.2 | 63.7 to 68.3 |
+| eight older question sets         |     385 | 91.0 to 91.1 |     98.4 to 99.0 |      99.4 to 99.8 | 73.3 to 69.5 |
+
+The gain on the five new repositories is 2.3 points (0.6 to 4.0), and Click loses 1.2. On the older sets, a right file comes
+first 3.8 points less often, while the objective does not change.
+
+**Each part alone**, in points of the objective with F2LLM. Each row compares two fits that differ in one part. The 21
+older repositories are measured with a fit that left them out:
+
+| Part                        | Older question sets | Needed files | Five new ones | All | Interval of all |
+| --------------------------- | ------------------: | -----------: | ------------: | --: | --------------- |
+| two signals instead of none |                 1.0 |          2.5 |           0.3 | 1.6 | 0.8 to 2.4      |
+| lower test files            |                 0.2 |          1.4 |           1.7 | 1.0 | 0.7 to 1.3      |
+| coverage                    |                 0.8 |          1.1 |          -0.2 | 0.7 | 0.1 to 1.4      |
+| open BM25 and Sparse        |                 0.1 |          0.8 |          -0.1 | 0.4 | -0.1 to 0.8     |
+
+The open scores are not proven, and coverage is not proven for the five new repositories. All variants were compared on
+the older repositories first, so their gains there are a little too high.
+
+**Test files.** Lowering them puts the right file first for 62.2 instead of 60.0 % of the queries. 29 queries have their
+answer only in tests. The 22 of them that mention tests are not lowered. For the other seven, the objective falls from
+83.5 to 77.0, and with a factor of 0.8 to 58.7. All other queries rise from 80.2 to 81.1, and with 0.8 to 81.8. So the
+factor stays at 0.9. The 50 new questions have their answers only in production code, which favors lower test files.
+
 ## Path weights for test files (#205)
 
 Measured on 2026-12-23 with `f2llm-v2-80m` and the 15 patterns that the guide recommended at that time, for a ranking
@@ -75,7 +123,7 @@ about English code that pix had answered correctly.
 
 ## What a score can say
 
-Measured on 2026-12-27 for [ADR 0038](../docs/adr/0038-score-is-similarity.md). 576 authored queries for ten repositories
+Measured on 2026-12-27 for [ADR 0039](../docs/adr/0039-score-is-similarity.md), with the ranking before ADR 0038. 576 authored queries for ten repositories
 (fd, LevelDB, Petclinic, Alacritty, beets, tRPC, Now in Android, Umami, Django Oscar, and Wahllokalsystem), ranked with the
 production fusion and grouped by file. For the first nine repositories, 360 queries of other repositories and 72 questions
 about features that the repository does not have were added. No reranker, no path weights. "Right" means that the file is a needed one.

@@ -12,6 +12,7 @@ import {
 import {
   buildRoutingEvidence,
   productionWeights,
+  querySignals,
   routeWithEvidence,
   type QueryTermCoverage,
   type RoutingEvidence,
@@ -101,6 +102,8 @@ export interface WeightSearchSample {
   readonly targets: readonly ReadonlySet<number>[]
   readonly chunks: readonly Chunk[]
   readonly termCoverage?: QueryTermCoverage
+  /** Coverage of the query by each chunk. Like `fileRankings`, only the gradient fit needs it. */
+  readonly coverage?: readonly RankedChunk[]
   /** Rankings of whole files. The searches ignore them, the gradient fit of the router needs them. */
   readonly fileRankings?: FileRankings
 }
@@ -289,7 +292,7 @@ const summarizeEvidenceRouter = (
     ({ sample }) => profile.queryFormWeights[sample.queryKind],
   )
 
-/** Evaluate the weights of a product query, without the signals for whole files. */
+/** Evaluate the weights of a product query, without coverage and the signals for whole files. */
 const summarizeProductionRouter = (
   samples: readonly WeightSearchSample[],
   profile: OptimizationProfile = SEARCH_PRIORITY_PROFILE,
@@ -299,7 +302,7 @@ const summarizeProductionRouter = (
     (sample) =>
       fuseWithWeights(
         sample,
-        productionWeights(buildRoutingEvidence(sample.query, sample.rankings, sample.termCoverage)),
+        productionWeights(querySignals(sample.query, sample.termCoverage ?? { bm25Idf: 0 })),
         PRODUCTION_ROUTER_CONFIG.fusion,
       ),
     (sample) => sample.targets,

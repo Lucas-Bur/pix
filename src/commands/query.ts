@@ -25,7 +25,7 @@ export const makeQueryCommand = <ROut, E, RIn>(projectLayer: Layer.Layer<ROut, E
   ).pipe(
     Command.withAlias("q"),
     Command.withDescription(
-      "Search code and documents by meaning and by words. Reads new and changed files into the index first. The similarity of a result, from 0 to 1, says how similar its text is to the query. The order also counts names and words. If tests rank above the code they test, run pix config --lower-tests on",
+      "Search code and documents by meaning and by words. Reads new and changed files into the index first. The similarity of a result, from 0 to 1, says how similar its text is to the query. The order also counts names and words. If tests rank above the code they test, check that pix config --lower-tests is on",
     ),
     Command.withShortDescription("Search the indexed project"),
     Command.withExamples([

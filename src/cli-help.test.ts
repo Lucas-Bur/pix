@@ -77,7 +77,7 @@ it.effect("query command alias renders the canonical command help", () =>
 
     expect(help).toContain("pix query")
     expect(help).toContain("Search code and documents by meaning and by words")
-    expect(help).toContain("pix config --lower-tests on")
+    expect(help).toContain("pix config --lower-tests")
   }),
 )
 
@@ -102,7 +102,7 @@ it.effect("mcp help names a client command and config help the rank of tests", (
 
     expect(mcp).toContain("claude mcp add --scope project pix -- pix mcp")
     expect(config).toContain("--lower-tests")
-    expect(config).toContain("come before the code they test")
+    expect(config).toContain("unless the query is about tests")
   }),
 )
 
