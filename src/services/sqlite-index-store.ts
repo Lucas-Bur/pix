@@ -4,6 +4,7 @@ import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
 
 import type { Embedding } from "../domain/chunk.ts"
+import type { Config } from "../domain/config.js"
 import { NoIndexError, StoreError, VectorDecodeError } from "../domain/errors.js"
 import { fitsContract, type IndexContract, type IndexMeta } from "../domain/index-data.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
@@ -99,6 +100,45 @@ const toChunkMetadata = (row: ChunkMetadataRow): ChunkMetadata => ({
   ...(row.page !== null && { page: row.page }),
 })
 
+const toEntries = (
+  rows: readonly ChunkRow[],
+  dims: number,
+  sparseRows: readonly SparseTermRow[],
+): Effect.Effect<readonly ChunkEntry[], VectorDecodeError> =>
+  Effect.gen(function* () {
+    const termsByOrdinal = new Map<number, SparseTerm[]>()
+    for (const row of sparseRows) {
+      const terms = termsByOrdinal.get(row.chunkOrdinal) ?? []
+      terms.push({ tokenId: row.tokenId, weight: row.weight })
+      termsByOrdinal.set(row.chunkOrdinal, terms)
+    }
+    return yield* Effect.forEach(rows, (row) =>
+      row.embedding.length === dims
+        ? Effect.succeed({
+            ...toChunkMetadata(row),
+            vector: row.embedding,
+            sparseVector: { terms: termsByOrdinal.get(row.ordinal) ?? [] },
+          })
+        : Effect.fail(
+            new VectorDecodeError({
+              message: `Invalid vector dimensions for chunk ${row.id}: expected ${dims}, got ${row.embedding.length}`,
+            }),
+          ),
+    )
+  })
+
+const toFileVectors = (rows: readonly FileVectorRow[]): readonly FileVector[] =>
+  rows.map(({ file, contentHash: hash, embedding }) => ({
+    file,
+    contentHash: hash,
+    vector: embedding,
+  }))
+
+/** Whether an index with this many chunks is searched through quantized vectors. */
+const usesQuantization = ({ vectorSearch }: Config, chunks: number): boolean =>
+  vectorSearch.mode === "turboquant" ||
+  (vectorSearch.mode === "auto" && chunks >= vectorSearch.turboQuantThreshold)
+
 const make = (directory: string | null) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem
@@ -149,40 +189,6 @@ const make = (directory: string | null) =>
         return indexes.value
       })
 
-    const toEntries = (
-      rows: readonly ChunkRow[],
-      dims: number,
-      sparseRows: readonly SparseTermRow[],
-    ): Effect.Effect<readonly ChunkEntry[], VectorDecodeError> =>
-      Effect.gen(function* () {
-        const termsByOrdinal = new Map<number, SparseTerm[]>()
-        for (const row of sparseRows) {
-          const terms = termsByOrdinal.get(row.chunkOrdinal) ?? []
-          terms.push({ tokenId: row.tokenId, weight: row.weight })
-          termsByOrdinal.set(row.chunkOrdinal, terms)
-        }
-        return yield* Effect.forEach(rows, (row) =>
-          row.embedding.length === dims
-            ? Effect.succeed({
-                ...toChunkMetadata(row),
-                vector: row.embedding,
-                sparseVector: { terms: termsByOrdinal.get(row.ordinal) ?? [] },
-              })
-            : Effect.fail(
-                new VectorDecodeError({
-                  message: `Invalid vector dimensions for chunk ${row.id}: expected ${dims}, got ${row.embedding.length}`,
-                }),
-              ),
-        )
-      })
-
-    const toFileVectors = (rows: readonly FileVectorRow[]): readonly FileVector[] =>
-      rows.map(({ file, contentHash: hash, embedding }) => ({
-        file,
-        contentHash: hash,
-        vector: embedding,
-      }))
-
     const buildQuantization = (dims: number) =>
       Effect.gen(function* () {
         yield* local.initializeVectors(dims)
@@ -222,10 +228,7 @@ const make = (directory: string | null) =>
           .withTransaction(
             Effect.gen(function* () {
               const stats = yield* writeRows
-              const shouldQuantize =
-                config.vectorSearch.mode === "turboquant" ||
-                (config.vectorSearch.mode === "auto" &&
-                  stats.chunks >= config.vectorSearch.turboQuantThreshold)
+              const shouldQuantize = usesQuantization(config, stats.chunks)
               if (shouldQuantize && stats.chunks > 0 && !base) yield* buildQuantization(input.dims)
               return stats
             }),
@@ -323,10 +326,7 @@ const make = (directory: string | null) =>
         const status = yield* local
           .selectOwnStatus(undefined)
           .pipe(Effect.mapError(asStoreError("count vectors for search")))
-        const useQuantization =
-          config.vectorSearch.mode === "turboquant" ||
-          (config.vectorSearch.mode === "auto" &&
-            status.chunks >= config.vectorSearch.turboQuantThreshold)
+        const useQuantization = usesQuantization(config, status.chunks)
         if (useQuantization && meta.quantized === 0) {
           yield* buildQuantization(meta.dims).pipe(
             Effect.mapError(asStoreError("build TurboQuant index")),
