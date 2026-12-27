@@ -10,7 +10,9 @@ import { asStoreError } from "./store-error.js"
 
 /**
  * Reads of the data that an index shares with its base. Everything else, such as files, file
- * vectors, and retrieval indexes, is always complete in the database of the index itself.
+ * vectors, and retrieval indexes, is always complete in the database of the index itself. The
+ * exception is `selectDocumentText`: the store reads its own text first and then that of the base,
+ * so that its own text stays readable without the base.
  */
 type SharedReads = Pick<
   IndexReader,
