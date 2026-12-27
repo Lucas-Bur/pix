@@ -38,7 +38,7 @@ import {
   QueryAliasStore,
   QueryLog,
 } from "../domain/ports.js"
-import McpLayer from "../layers/mcp-layer.js"
+import { McpLayer } from "../layers/mcp-layer.js"
 import { pixMcpTools, pixMcpStdioLayer } from "./server.js"
 
 const defaultApplicationLayer = testLayer({

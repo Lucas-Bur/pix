@@ -47,7 +47,8 @@ export const openFixture = async (name: string) => {
   for (const tool of ["wl-copy", "xclip", "xsel", "pbcopy", "powershell.exe"]) {
     await writeFile(join(tools, tool), "#!/bin/sh\nexit 1\n", { mode: 0o755 })
   }
-  const env = isolatedEnvironment(join(directory, "cache"))
+  const cache = join(directory, "cache")
+  const env = isolatedEnvironment(cache)
   const options = {
     cwd: root,
     env: { ...env, PATH: `${tools}${delimiter}${process.env.PATH ?? ""}` },
@@ -86,7 +87,10 @@ export const openFixture = async (name: string) => {
   /** Search the project and check the response against the published schema. */
   const query = async (text: string) => decodeQueryOutput(await succeed("query", text))
 
-  /** Start `pix mcp`. `close` ends its input and returns the exit code. */
+  /**
+   * Start `pix mcp`. `close` ends its input and returns the exit code. Until the first `receive`,
+   * nobody reads the output of `child`.
+   */
   const startMcp = () => {
     const child = spawn(process.execPath, [CLI, "mcp"], {
       ...options,
@@ -99,10 +103,11 @@ export const openFixture = async (name: string) => {
       child.kill()
       await exit
     })
-    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+    let lines: AsyncIterator<string, undefined> | undefined
     const send = (message: object) =>
       child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`)
     const receive = async (): Promise<unknown> => {
+      lines ??= createInterface({ input: child.stdout })[Symbol.asyncIterator]()
       const line = await lines.next()
       if (line.done) throw new Error("pix mcp closed its output")
       return JSON.parse(line.value)
@@ -112,12 +117,12 @@ export const openFixture = async (name: string) => {
       await exit
       return child.exitCode
     }
-    return { send, receive, close }
+    return { child, send, receive, close }
   }
 
   /** Entries that pix wrote to the query log. */
   const readQueryLog = async (): Promise<readonly unknown[]> => {
-    const log = join(directory, "cache/queries")
+    const log = join(cache, "queries")
     const days = await Promise.all(
       (await readdir(log)).sort().map((file) => readFile(join(log, file), "utf8")),
     )
@@ -129,5 +134,5 @@ export const openFixture = async (name: string) => {
     )
   }
 
-  return { root, run, json, query, startMcp, readQueryLog }
+  return { root, cache, run, json, query, startMcp, readQueryLog }
 }

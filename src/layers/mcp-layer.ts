@@ -3,6 +3,7 @@ import { Layer } from "effect"
 
 import { IndexProjectLive } from "../application/index-project.js"
 import { QueryProjectLive } from "../application/query-project.js"
+import { launchForClient } from "../mcp/client-connection.js"
 import { McpDisplayLive } from "../mcp/display.js"
 import { pixMcpStdioLayer } from "../mcp/server.js"
 import { ConfigStoreLive } from "../services/config-store.js"
@@ -20,7 +21,7 @@ const SearchLive = commandLayer(
 ).pipe(Layer.provide(McpDisplayLive))
 
 /** Complete long-running MCP server layer. The command provides `Stdio`. */
-const McpLayer = pixMcpStdioLayer(VERSION, SearchLive).pipe(
+export const McpLayer = pixMcpStdioLayer(VERSION, SearchLive).pipe(
   Layer.provide(
     Layer.mergeAll(
       ConfigStoreLive,
@@ -32,4 +33,5 @@ const McpLayer = pixMcpStdioLayer(VERSION, SearchLive).pipe(
   ),
 )
 
-export default McpLayer
+/** The MCP server as a program that ends with its client. */
+export default launchForClient(McpLayer)

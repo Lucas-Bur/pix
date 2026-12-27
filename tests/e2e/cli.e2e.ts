@@ -1,7 +1,11 @@
+import type { ChildProcessByStdio } from "node:child_process"
+import { once } from "node:events"
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import type { Readable, Writable } from "node:stream"
+import { setTimeout } from "node:timers/promises"
 
-import { expect, it } from "@effect/vitest"
+import { describe, expect, it } from "@effect/vitest"
 
 import { makePdf } from "../test-utils/pdf.js"
 import { openFixture } from "./pix.js"
@@ -309,4 +313,75 @@ it("serves the query tool over MCP and ends with its input", async () => {
   )
 
   expect(await close()).toBe(0)
+})
+
+/**
+ * Metadata of a stateless request. One protocol version is enough here, because the output is stuck
+ * below the protocol.
+ */
+const metadata = {
+  _meta: {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": { name: "pix-e2e", version: "1.0.0" },
+    "io.modelcontextprotocol/clientCapabilities": {},
+  },
+}
+
+/** Requests whose responses do not fit into the output queue of the server. */
+const REQUEST_IDS = Array.from({ length: 20 }, (_, i) => i + 1)
+
+/** Start `pix mcp` and request responses of about 2 MB each, which have to wait for a reader. */
+const requestLargeResponses = async () => {
+  const { root, cache, startMcp } = await openFixture("ts-docs")
+  await mkdir(join(root, ".pix"))
+  const projects = join(cache, "pix/projects")
+  await mkdir(projects, { recursive: true })
+  for (const i of Array.from({ length: 100 }).keys()) {
+    const project = { root, name: `${i}`.padEnd(10_000, "x"), repository: null, worktree: false }
+    await writeFile(join(projects, `${i}.json`), JSON.stringify(project))
+  }
+
+  const { child, send } = startMcp()
+  for (const id of REQUEST_IDS)
+    send({
+      id,
+      method: "tools/call",
+      params: { name: "project_list", arguments: {}, ...metadata },
+    })
+  // Without a `data` listener, Node takes only the first bytes. Then all responses get ready.
+  await once(child.stdout, "readable")
+  await setTimeout(1_000)
+  return child
+}
+
+describe("pix mcp with a client that leaves output unread", () => {
+  it.each<[string, (child: ChildProcessByStdio<Writable, Readable, null>) => void]>([
+    ["closes stdin", (child) => child.stdin.end()],
+    ["closes the reading end", (child) => child.stdout.destroy()],
+    ["sends SIGTERM", (child) => child.kill("SIGTERM")],
+    ["sends SIGINT", (child) => child.kill("SIGINT")],
+  ])("ends when the client %s", async (_name, leave) => {
+    const child = await requestLargeResponses()
+    const exit = once(child, "exit", { signal: AbortSignal.timeout(20_000) })
+    leave(child)
+    await exit
+  })
+
+  it("sends every response to a slow client that has closed stdin", async () => {
+    const child = await requestLargeResponses()
+    child.stdin.end()
+    let output = ""
+    for await (const chunk of child.stdout.setEncoding("utf8")) {
+      output += chunk
+      await setTimeout(5)
+    }
+    const received = output
+      .trimEnd()
+      .split("\n")
+      .map((line): unknown => JSON.parse(line))
+    expect(received).toHaveLength(REQUEST_IDS.length)
+    expect(received).toEqual(
+      expect.arrayContaining(REQUEST_IDS.map((id) => expect.objectContaining({ id }))),
+    )
+  })
 })
