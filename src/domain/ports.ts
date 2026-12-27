@@ -666,9 +666,11 @@ export interface SelectOption<T> {
 export interface DisplayService {
   readonly intro: (title: string) => Effect.Effect<void>
   readonly outro: (message: string) => Effect.Effect<void>
-  readonly log: (message: string, severity: DisplaySeverity) => Effect.Effect<void>
+  /** Message with a severity. The event log contains `logged` instead, if it is given. */
+  readonly log: (message: string, severity: DisplaySeverity, logged?: string) => Effect.Effect<void>
   readonly note: (content: string, title?: string) => Effect.Effect<void>
-  readonly text: (message: string) => Effect.Effect<void>
+  /** Plain text. The event log contains only `logged`, because the text can have source text. */
+  readonly text: (message: string, logged?: string) => Effect.Effect<void>
   readonly table: (
     header: readonly string[],
     rows: readonly (readonly string[])[],

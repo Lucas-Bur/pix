@@ -1,39 +1,44 @@
 import { Context, DateTime, Effect, Exit, Schema } from "effect"
 import { FileSystem } from "effect/FileSystem"
 
-import { DisplayLogError } from "../domain/errors.js"
 import type { DisplayService, DisplayUpdatePayload } from "../domain/ports.js"
-import { isPlatformReason } from "../lib/errors/platform-error.js"
 import { payloadText } from "./interactive-state.js"
 
 const PROJECT_DIR = ".pix"
 const LOG_DIR = `${PROJECT_DIR}/logs`
 const LOG_FILE = `${LOG_DIR}/events.jsonl`
+
+/** 1 MiB, enough for roughly a thousand queries. */
+const MAX_BYTES = 1024 * 1024
+/** Kept when the log is full. Half of it, so that only few entries need to rewrite the file. */
+const KEPT_BYTES = MAX_BYTES / 2
+
+const NEWLINE = 10
+
 const JsonStringSchema = Schema.fromJsonString(Schema.Unknown)
-
-const toLogError =
-  (operation: string, path?: string) =>
-  (cause: unknown): DisplayLogError => {
-    if (isPlatformReason(cause, "BadResource")) {
-      return new DisplayLogError({ message: `Disk full during ${operation}`, path, cause })
-    }
-    const msg = isPlatformReason(cause, "NotFound")
-      ? `Path not found during ${operation}`
-      : `Failed to ${operation}`
-    return new DisplayLogError({ message: msg, path, cause })
-  }
-
-const withLogError = <A>(
-  op: Effect.Effect<A, unknown>,
-  operation: string,
-  path?: string,
-): Effect.Effect<A, DisplayLogError> => op.pipe(Effect.mapError(toLogError(operation, path)))
 
 /** Whether output is also written to the event log. A command that must not change files sets false. */
 export const WritesEventLog = Context.Reference<boolean>("pix/WritesEventLog", {
   defaultValue: () => true,
 })
 
+/**
+ * Replace the log with its newest entries. The rename keeps other processes from seeing half a
+ * file. Entries that they append in the moment before it are lost.
+ */
+const removeOldEntries = (fs: typeof FileSystem.Service) =>
+  Effect.gen(function* () {
+    const kept = (yield* fs.readFile(LOG_FILE)).subarray(-KEPT_BYTES)
+    const temporary = yield* fs.makeTempFileScoped({ directory: LOG_DIR, prefix: "events-" })
+    yield* fs.writeFile(temporary, kept.subarray(kept.indexOf(NEWLINE) + 1))
+    yield* fs.rename(temporary, LOG_FILE)
+  }).pipe(Effect.scoped)
+
+/**
+ * Append a line to the event log of the project. No failure of the log reaches the command, not
+ * even a defect, such as a temporary file that cannot be removed. If the log is full and cannot be
+ * shortened, the entry is left out.
+ */
 export const appendLogEntry = (
   fs: typeof FileSystem.Service,
   entry: Record<string, unknown>,
@@ -41,19 +46,15 @@ export const appendLogEntry = (
   Effect.gen(function* () {
     if (!(yield* WritesEventLog)) return
     // Only a project has a log. Other directories stay unchanged.
-    if (!(yield* withLogError(fs.exists(PROJECT_DIR), "check project dir", PROJECT_DIR))) return
-    const dirExists = yield* withLogError(fs.exists(LOG_DIR), "check log dir", LOG_DIR)
-    if (!dirExists)
-      yield* withLogError(fs.makeDirectory(LOG_DIR, { recursive: true }), "create log dir", LOG_DIR)
+    if (!(yield* fs.exists(PROJECT_DIR))) return
     const timestamp = DateTime.formatIso(yield* DateTime.now)
-    const encoded = yield* Schema.encodeEffect(JsonStringSchema)({ timestamp, ...entry })
-    const line = encoded + "\n"
-    yield* withLogError(
-      fs.writeFileString(LOG_FILE, line, { flag: "a" }),
-      "append log entry",
-      LOG_FILE,
-    )
-  }).pipe(Effect.catch((err) => Effect.logError(err).pipe(Effect.as(void 0))))
+    const line = new TextEncoder().encode(`${JSON.stringify({ timestamp, ...entry })}\n`)
+    if (yield* fs.exists(LOG_FILE)) {
+      const { size } = yield* fs.stat(LOG_FILE)
+      if (Number(size) + line.length > MAX_BYTES) yield* removeOldEntries(fs)
+    } else yield* fs.makeDirectory(LOG_DIR, { recursive: true })
+    yield* fs.writeFile(LOG_FILE, line, { flag: "a" })
+  }).pipe(Effect.ignoreCause)
 
 export const withLoggedEffect = <A, E, R>(
   fs: typeof FileSystem.Service,

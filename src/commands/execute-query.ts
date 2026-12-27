@@ -13,7 +13,10 @@ import type { QueryInput, QueryResponse, QueryWarning } from "../domain/query.js
 import { errorText, formatError, markReported } from "../lib/errors/error-format.js"
 import { formatMissingParsers } from "../lib/formatting/diagnostics.js"
 import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
-import { formatResult, toQueryOutput } from "../lib/formatting/search-output.js"
+import { formatResult, startOfText, toQueryOutput } from "../lib/formatting/search-output.js"
+
+/** Characters of the search text that fit into a terminal line. The event log gets all of it. */
+const MAX_SHOWN_QUERY = 55
 
 const formatWarning = (warning: QueryWarning): string => {
   switch (warning._tag) {
@@ -43,7 +46,9 @@ const renderResults = (
       }
     } else {
       if (root !== undefined) yield* d.log(`Paths are relative to ${root}`, "info")
-      yield* Effect.forEach(results, (result) => d.text(formatResult(result)))
+      yield* Effect.forEach(results, (result) =>
+        d.text(formatResult(result), formatResult({ ...result, text: null })),
+      )
     }
     yield* Effect.forEach(formatExcludedRepositories(excludedRepositories ?? []), (line) =>
       d.log(line, "info"),
@@ -67,6 +72,11 @@ export const executeQuery = <ROut, E, RIn>(
       input,
       Effect.gen(function* () {
         const plan = yield* planQuery(input)
+        const { query } = plan.request
+        const line = query.replace(/\s+/gu, " ")
+        const shown =
+          line.length > MAX_SHOWN_QUERY ? `${startOfText(line, MAX_SHOWN_QUERY)}...` : line
+        yield* d.log(`Searching for: ${shown}`, "info", `Searching for: ${query}`)
         return yield* d.spinner(
           "Searching...",
           Effect.gen(function* () {

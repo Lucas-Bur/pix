@@ -16,9 +16,10 @@ export const projectListCommand = Command.make("list", {}, () =>
     const projects = yield* (yield* ProjectRegistry).list
     yield* d.json({ projects })
     if (projects.length === 0) return yield* d.log("No project was indexed yet.", "info")
-    yield* Effect.forEach(projects, ({ name, root, worktree }) =>
-      d.text(`${name}  ${root}${worktree ? "  (worktree)" : ""}`),
-    )
+    yield* Effect.forEach(projects, ({ name, root, worktree }) => {
+      const line = `${name}  ${root}${worktree ? "  (worktree)" : ""}`
+      return d.text(line, line)
+    })
   }),
 ).pipe(
   Command.withDescription("List all indexed projects with their names and paths"),

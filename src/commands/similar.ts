@@ -92,12 +92,14 @@ export const similarCommand = Command.make(
       const { place: found } = result
       yield* d.log(`Similar to ${isPdf(found.file) ? found.file : formatLocation(found)}`, "info")
       yield* d.log(describeCopies(result), "info")
-      if (result.copies.length > 0) yield* d.text(result.copies.map(formatCopy).join("\n"))
+      const copies = result.copies.map(formatCopy).join("\n")
+      if (copies) yield* d.text(copies, copies)
       yield* d.log(
         result.related.length > 0 ? "Similar meaning" : "Similar meaning: no place found",
         "info",
       )
-      if (result.related.length > 0) yield* d.text(result.related.map(formatRelated).join("\n"))
+      const related = result.related.map(formatRelated).join("\n")
+      if (related) yield* d.text(related, related)
     }).pipe(Effect.catch(reportError)),
 ).pipe(
   Command.withDescription(

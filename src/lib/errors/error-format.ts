@@ -25,7 +25,6 @@ const errorCodes: Record<string, string> = {
   TokenLimitError: "TOKEN_LIMIT",
   OversizedChunkError: "OVERSIZED_CHUNK",
   VectorDecodeError: "VECTOR_DECODE_ERROR",
-  DisplayLogError: "DISPLAY_LOG_ERROR",
   ClipboardError: "CLIPBOARD_ERROR",
   AliasStoreError: "ALIAS_STORE_ERROR",
   AliasValidationError: "ALIAS_VALIDATION_ERROR",
@@ -123,7 +122,9 @@ export const reportError = <E>(error: E): Effect.Effect<never, E, Display> =>
     if (isReported(error)) return yield* Effect.fail(error)
     const d = yield* Display
     const formatted = formatError(error)
-    yield* d.log(`${formatted.code}: ${errorText(formatted)}`, "error")
+    const { code, message } = formatted
+    // The cause can quote text that was sent to a server, so the event log does not get it.
+    yield* d.log(`${code}: ${errorText(formatted)}`, "error", `${code}: ${message}`)
     yield* d.json(formatted)
     return yield* Effect.fail(markReported(error))
   })

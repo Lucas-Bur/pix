@@ -7,6 +7,7 @@ import { Effect } from "effect"
 
 import { ModelServerEntry } from "../domain/model-server.js"
 import { ProjectSearch } from "../domain/ports.js"
+import { errorText, formatError } from "../lib/errors/error-format.js"
 import { ProjectSearchLive } from "./project-search.js"
 
 /** Search with a script that takes the place of the pix executable. */
@@ -48,7 +49,9 @@ it.effect("ProjectSearch names the project when its process fails", () =>
         `console.log(JSON.stringify({ error: true, code: "X", message: "No model", cause: "offline" }))`,
       ),
     )
-    expect(reported.message).toBe("/notes: No model: offline")
+    // The event log gets only the message, because the cause can quote source text.
+    expect(reported.message).toBe("/notes: No model")
+    expect(errorText(formatError(reported))).toBe("/notes: No model: offline")
     const crashed = yield* Effect.flip(
       searchWith(`process.stderr.write("out of memory"); process.exitCode = 1`),
     )

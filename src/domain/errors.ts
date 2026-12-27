@@ -215,15 +215,6 @@ export class PlaceError extends Data.TaggedError("PlaceError")<{
   readonly file: string
 }> {}
 
-// === Display log errors ===
-
-/** Structured file logging failed (write, mkdir, permission). */
-export class DisplayLogError extends Data.TaggedError("DisplayLogError")<{
-  readonly message: string
-  readonly path?: string
-  readonly cause?: unknown
-}> {}
-
 /** Copying text to the system clipboard failed. */
 export class ClipboardError extends Data.TaggedError("ClipboardError")<{
   readonly message: string

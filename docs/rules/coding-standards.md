@@ -24,9 +24,10 @@
 - If a follow-up step fails after the main result succeeded, like the copy in `pix query --copy`, still print the result.
   With `--json`, one object contains the result and the fields of `formatError`. Mark the error with `markReported`, so
   that `reportError` does not print it again.
-- Every command writes its output to `.pix/logs`. A command that must not change files sets `WritesEventLog` to false.
-  Read SQLite databases there with `readDatabase` in `src/services/setup-inspector.ts`, because even a read-only
-  connection creates files next to a WAL database.
+- Every command writes its messages to `.pix/logs`. `Display.text` logs only its second argument. Pass what helps to see
+  what happened, but no source text.
+- A command that must not change files sets `WritesEventLog` to false and reads SQLite databases with `readDatabase` in
+  `src/services/setup-inspector.ts`, because even a read-only connection creates files next to a WAL database.
 - A new requirement of pix, such as another model, directory, or server, needs a check in `pix doctor`.
 - Error messages name the affected file or setting and the next step. MCP clients see only `message`.
 - Name boolean flags positively and let Effect generate their `--no-*` form. For example, define

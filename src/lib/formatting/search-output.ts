@@ -71,15 +71,20 @@ export const toQueryOutput = (response: QueryResponse): QueryOutput => ({
 
 const TRUNCATION_MARK = " [...]"
 
+/**
+ * Start of a text. Half of a surrogate pair, such as an emoji, is not valid in JSON for every
+ * client.
+ */
+export const startOfText = (text: string, maxChars: number): string =>
+  text.slice(0, maxChars).replace(/[\uD800-\uDBFF]$/u, "")
+
 /** Leave out the context lines and, if that is not enough, the end of the text. */
 const shortenResult = (result: SearchResult, maxChars: number): SearchResult | undefined => {
   const withoutContext = { ...result, contextBefore: null, contextAfter: null }
   if (result.text === null || result.text.length <= maxChars) return withoutContext
   const textBudget = maxChars - TRUNCATION_MARK.length
   if (textBudget <= 0) return undefined
-  // Half of a surrogate pair, such as an emoji, is not valid in JSON for every client.
-  const text = result.text.slice(0, textBudget).replace(/[\uD800-\uDBFF]$/u, "")
-  return { ...withoutContext, text: `${text}${TRUNCATION_MARK}` }
+  return { ...withoutContext, text: `${startOfText(result.text, textBudget)}${TRUNCATION_MARK}` }
 }
 
 /**

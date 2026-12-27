@@ -138,8 +138,8 @@ export const ClackDisplayLive = Layer.effect(
           Effect.andThen(Effect.sync(() => clack.outro(message))),
         ),
 
-      log: (message, severity) =>
-        appendLogEntry(fs, { severity, message }).pipe(
+      log: (message, severity, logged = message) =>
+        appendLogEntry(fs, { severity, message: logged }).pipe(
           Effect.andThen(
             Effect.sync(() => severityToClack[severity](terminalStyle.status(message))),
           ),
@@ -150,8 +150,8 @@ export const ClackDisplayLive = Layer.effect(
           Effect.andThen(Effect.sync(() => clack.note(content, title))),
         ),
 
-      text: (message) =>
-        appendLogEntry(fs, { type: "text", message }).pipe(
+      text: (message, logged) =>
+        appendLogEntry(fs, { type: "text", message: logged }).pipe(
           Effect.andThen(Effect.sync(() => clack.log.message(message))),
         ),
 

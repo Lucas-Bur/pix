@@ -47,7 +47,7 @@ export const aliasAddCommand = Command.make(
       yield* d.log(`Saved alias "${alias.name}": ${JSON.stringify(alias.options)}`, "success")
       if (projects.length > 0) {
         yield* d.log(`It searches ${projects.length} project(s)`, "info")
-        yield* Effect.forEach(projects, (root) => d.text(root))
+        yield* Effect.forEach(projects, (root) => d.text(root, root))
       }
     }).pipe(Effect.catch(reportError)),
 ).pipe(
