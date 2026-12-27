@@ -81,6 +81,7 @@
 - MCP `2026-07-28` requests carry their own protocol metadata, older versions start with an
   initialization handshake. Test stdio calls both ways and verify that closing stdin ends the process
   scope.
+- Effect's stdio server cannot stop while its output is stuck. Start it with `launchForClient`, not with `Layer.launch`.
 - Use `Effect.gen` for imperative-style Effect code
 - Use `Effect.tryPromise` for async operations that can fail
 - Use `Data.TaggedError` for typed errors (e.g., `ConfigError`)

@@ -257,6 +257,11 @@ They also list the saved aliases as of the server start. `query` takes an `alias
 `includeText` is set, and rejects unknown parameters with the list of accepted ones. Source text is limited to
 20,000 characters per response unless an alias sets `maxCharacters`. A `TextTruncated` warning reports the cut. Calls with a progress token get the current activity every
 two seconds (`src/mcp/progress.ts`).
+`launchForClient` in `src/mcp/client-connection.ts` also ends the process when the client left output unread. A failed write
+to stdout counts as a closed stdin. After the end of stdin, a client that takes nothing for `STALL_MS` is gone, which takes
+up to twice that time. Then, and after a signal, the rest of the output is dropped, so that the scope of the server can
+close and release SQLite and the models. On Windows, Node blocks while it writes to a full pipe, so there a client that
+only closes stdin and keeps the reading end open can still hold the process.
 
 ### Setup Check
 
