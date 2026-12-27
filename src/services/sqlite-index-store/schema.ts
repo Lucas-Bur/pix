@@ -181,3 +181,11 @@ export class BaseRefRow extends Model.Class<BaseRefRow>("BaseRefRow")({
 
 /** One chunk of this index whose data is stored in the base index. */
 export const BaseChunkRow = Schema.Struct({ ordinal: Schema.Int, baseOrdinal: Schema.Int })
+
+/** Totals of the chunks and vectors that one database stores itself. */
+export const StatusRow = Schema.Struct({
+  chunks: Schema.Finite,
+  files: Schema.Finite,
+  totalLines: Schema.Finite,
+  byteSize: Schema.Finite,
+})

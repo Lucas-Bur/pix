@@ -1,5 +1,5 @@
 import { NodePath } from "@effect/platform-node"
-import { Clock, Effect, Layer, Option, Schema } from "effect"
+import { Clock, Effect, Layer, Option } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
 import * as SqlSchema from "effect/sql/SqlSchema"
@@ -38,7 +38,6 @@ import { makeBaseIndexes, noBaseIndexes, type BaseIndex } from "./sqlite-index-s
 import { ExistingIndexDatabaseLive, SqliteIndexDatabaseLive } from "./sqlite-index-store/client.js"
 import { makeIndexReader, type IndexReader } from "./sqlite-index-store/reader.js"
 import {
-  BaseChunkRow,
   BaseRefRow,
   type ChunkMetadataRow,
   ChunkRow,
@@ -61,13 +60,6 @@ const emptyStatus: IndexStatus = {
   diagnostics: [],
   devices: {},
 }
-
-const StatusRow = Schema.Struct({
-  chunks: Schema.Finite,
-  files: Schema.Finite,
-  totalLines: Schema.Finite,
-  byteSize: Schema.Finite,
-})
 
 const LEGACY_INDEX_FILES = [
   ".pix/chunks.jsonl",
@@ -293,42 +285,13 @@ const make = (directory: string | null) =>
     `,
     })
 
-    const selectBaseRef = SqlSchema.findOneOption({
-      Request: Schema.Void,
-      Result: BaseRefRow,
-      execute: () => sql`SELECT id, base_id, chunks, files, total_lines, byte_size FROM base_ref`,
-    })
-
-    const selectBaseChunks = SqlSchema.findAll({
-      Request: Schema.Void,
-      Result: BaseChunkRow,
-      execute: () => sql`SELECT ordinal, base_ordinal FROM base_chunks`,
-    })
-
-    const selectOwnStatus = SqlSchema.findOne({
-      Request: Schema.Void,
-      Result: StatusRow,
-      execute: () => sql`
-      SELECT
-        COUNT(*) AS chunks,
-        COUNT(DISTINCT file) AS files,
-        COALESCE(SUM(end_line - start_line + 1), 0) AS total_lines,
-        COALESCE(SUM(length(embedding)), 0) +
-          (SELECT COALESCE(SUM(length(embedding)), 0) FROM file_vectors) +
-          (SELECT COALESCE(SUM(octet_length(text)), 0) FROM document_texts) +
-          (SELECT COUNT(*) * 12 FROM sparse_terms) +
-          (SELECT COUNT(*) * 12 FROM sparse_idf) AS byte_size
-      FROM chunks
-    `,
-    })
-
     const readMeta = () =>
       local.selectMeta(undefined).pipe(Effect.mapError(asStoreError("read index metadata")))
 
     /** Read which chunks come from the base, or `null` for an index that stores everything itself. */
     const readOverlay = (meta: IndexMetaRow): Effect.Effect<Overlay | null, StoreError> =>
       Effect.gen(function* () {
-        const ref = yield* selectBaseRef(undefined)
+        const ref = yield* local.selectBaseRef(undefined)
         if (Option.isNone(ref)) {
           currentBase = undefined
           return null
@@ -341,7 +304,7 @@ const make = (directory: string | null) =>
             message: "The base index of this worktree is missing. Re-index to fix.",
           })
         }
-        const rows = yield* selectBaseChunks(undefined)
+        const rows = yield* local.selectBaseChunks(undefined)
         const overlay = {
           base: base.value,
           ordinals: new Map(rows.map((row) => [row.baseOrdinal, row.ordinal])),
@@ -714,9 +677,9 @@ const make = (directory: string | null) =>
           return mergeRankings(overlay, yield* rank(local), yield* rank(reader))
         }
 
-        const status = yield* selectOwnStatus(undefined).pipe(
-          Effect.mapError(asStoreError("count vectors for search")),
-        )
+        const status = yield* local
+          .selectOwnStatus(undefined)
+          .pipe(Effect.mapError(asStoreError("count vectors for search")))
         const useQuantization =
           config.vectorSearch.mode === "turboquant" ||
           (config.vectorSearch.mode === "auto" &&
@@ -758,8 +721,8 @@ const make = (directory: string | null) =>
       })
 
     const readStatusTotals = Effect.gen(function* () {
-      const ref = yield* selectBaseRef(undefined)
-      if (Option.isNone(ref)) return yield* selectOwnStatus(undefined)
+      const ref = yield* local.selectBaseRef(undefined)
+      if (Option.isNone(ref)) return yield* local.selectOwnStatus(undefined)
       const { chunks, files, totalLines, byteSize } = ref.value
       return { chunks, files, totalLines, byteSize }
     })
