@@ -16,7 +16,8 @@ import {
 import { makeLargeIndexSeed, TEST_CONFIG_JSON } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer, type TestIndexSeed } from "../../tests/test-utils/testLayer.js"
-import { ProjectRegistry, ProjectSearch, QueryLog } from "../domain/ports.js"
+import { ClipboardError } from "../domain/errors.js"
+import { Clipboard, ProjectRegistry, ProjectSearch, QueryLog } from "../domain/ports.js"
 import { ScannerLive } from "../services/scanner.js"
 import { makeQueryCommand } from "./query.js"
 
@@ -208,6 +209,37 @@ it.effect("pix query --copy copies all returned formatted results", () => {
     expect(copied).toContain("#2")
     yield* expectLogEntry(displayRef, { severity: "success", messageIncludes: "Copied 2" })
   })
+})
+
+it.effect("pix query --copy prints the results and fails when the clipboard does not work", () => {
+  const { ref, layer: displayLayer } = silentDisplay()
+  const clipboardLayer = Layer.succeed(Clipboard, {
+    copy: () => Effect.fail(new ClipboardError({ message: "Nothing was copied. Install xsel" })),
+  })
+  return Effect.gen(function* () {
+    const error = yield* run(["query", "--copy", "--top", "2", "test"]).pipe(Effect.flip)
+    expect(error).toMatchObject({ _tag: "ClipboardError" })
+
+    const entries = yield* Ref.get(ref)
+    expect(entries.filter(({ _tag }) => _tag === "text")).toHaveLength(2)
+    // After the results, where long source text cannot push it out of view.
+    expect(entries.at(-1)).toEqual({
+      _tag: "log",
+      severity: "error",
+      message: "CLIPBOARD_ERROR: Nothing was copied. Install xsel",
+    })
+    // Two JSON values on stdout would not be valid JSON.
+    const json = entries.filter((entry) => entry._tag === "json")
+    expect(json).toHaveLength(1)
+    expect(json[0]?.data).toMatchObject({
+      error: true,
+      code: "CLIPBOARD_ERROR",
+      message: "Nothing was copied. Install xsel",
+      results: [{ rank: 1 }, { rank: 2 }],
+    })
+  }).pipe(
+    Effect.provide(testLayer({ contents: indexFixtures, indexSeed, displayLayer, clipboardLayer })),
+  )
 })
 
 it.effect("pix query --copy with no results does not copy", () => {

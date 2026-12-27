@@ -88,16 +88,11 @@ const make = Effect.gen(function* () {
       (effect, spec) => effect.pipe(Effect.catch(() => runClipboardCommand(spawner, text, spec))),
       initial,
     )
-    if (process.platform !== "linux") return copied
-    return copied.pipe(
-      Effect.mapError(
-        (cause) =>
-          new ClipboardError({
-            message: "No clipboard tool works. Install wl-clipboard (Wayland), xclip, or xsel",
-            cause,
-          }),
-      ),
-    )
+    const message =
+      process.platform === "linux"
+        ? "Nothing was copied, because no clipboard tool works. Install wl-clipboard (Wayland), xclip, or xsel"
+        : "Nothing was copied. Try again, or leave out --copy"
+    return copied.pipe(Effect.mapError((cause) => new ClipboardError({ message, cause })))
   }
 
   return { copy } as const
