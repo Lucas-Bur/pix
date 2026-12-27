@@ -7,8 +7,10 @@ import {
   searchesProjects,
   searchProjects,
 } from "../application/run-query.js"
+import type { ClipboardError } from "../domain/errors.js"
 import { Clipboard, Display } from "../domain/ports.js"
 import type { QueryInput, QueryResponse, QueryWarning } from "../domain/query.js"
+import { errorText, formatError, markReported } from "../lib/errors/error-format.js"
 import { formatMissingParsers } from "../lib/formatting/diagnostics.js"
 import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
 import { formatResult, toQueryOutput } from "../lib/formatting/search-output.js"
@@ -24,10 +26,15 @@ const formatWarning = (warning: QueryWarning): string => {
   }
 }
 
-const renderResults = (d: typeof Display.Service, response: QueryResponse): Effect.Effect<void> =>
+/** Print the results. With `--json`, a failed copy adds the fields of an error to the same object. */
+const renderResults = (
+  d: typeof Display.Service,
+  response: QueryResponse,
+  copyError?: ClipboardError,
+): Effect.Effect<void> =>
   Effect.gen(function* () {
     const { root, excludedRepositories, results, warnings } = response
-    yield* d.json(toQueryOutput(response))
+    yield* d.json({ ...(copyError && formatError(copyError)), ...toQueryOutput(response) })
 
     if (results.length === 0) {
       // A tiny character limit can leave out every result. The warning already says so.
@@ -82,9 +89,20 @@ export const executeQuery = <ROut, E, RIn>(
 
     if (copy && response.results.length > 0) {
       const clipboard = yield* Clipboard
-      yield* clipboard.copy(response.results.map(formatResult).join("\n\n"))
+      yield* clipboard.copy(response.results.map(formatResult).join("\n\n")).pipe(
+        Effect.tapError((error) => {
+          const formatted = formatError(error)
+          return renderResults(d, response, error).pipe(
+            Effect.andThen(d.log(`${formatted.code}: ${errorText(formatted)}`, "error")),
+          )
+        }),
+        Effect.mapError(markReported),
+      )
       yield* d.log(`Copied ${response.results.length} result(s) to clipboard`, "success")
     }
 
     yield* renderResults(d, response)
+    if (copy && response.results.length === 0) {
+      yield* d.log("Nothing was copied, because the output contains no results", "warn")
+    }
   })

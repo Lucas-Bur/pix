@@ -16,9 +16,18 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
   if (error.code !== "EPIPE") throw error
 })
 
+/**
+ * Wait until stdout has passed everything on. The main runner ends a failed command with
+ * `process.exit`, which drops what a slow reader of a pipe has not taken yet.
+ */
+const flushStdout = Effect.callback<void>((resume) => {
+  process.stdout.write("", () => resume(Effect.void))
+})
+
 const main = cli.pipe(
   Effect.catch(reportUnhandled),
   Effect.catchDefect(reportDefect),
+  Effect.tapCause(() => flushStdout),
   Effect.provide(CliPresenterLive),
   Effect.provideService(CliConfig.CliConfig, PixCliConfig),
   Effect.provideService(ModelServerEntry, process.argv[1]),

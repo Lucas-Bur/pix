@@ -1,8 +1,8 @@
 import { execFile, spawn } from "node:child_process"
 import { once } from "node:events"
-import { cp, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises"
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { delimiter, join, resolve } from "node:path"
 import { createInterface } from "node:readline"
 
 import { Schema } from "effect"
@@ -41,7 +41,17 @@ export const openFixture = async (name: string) => {
   onTestFinished(() => rm(directory, { recursive: true, force: true }))
   const root = join(directory, name)
   await cp(join(REPOSITORY, "tests/fixtures", name), root, { recursive: true })
-  const options = { cwd: root, env: isolatedEnvironment(join(directory, "cache")) }
+  // No test may change the clipboard of the user. These tools come first and always fail.
+  const tools = join(directory, "tools")
+  await mkdir(tools)
+  for (const tool of ["wl-copy", "xclip", "xsel", "pbcopy", "powershell.exe"]) {
+    await writeFile(join(tools, tool), "#!/bin/sh\nexit 1\n", { mode: 0o755 })
+  }
+  const env = isolatedEnvironment(join(directory, "cache"))
+  const options = {
+    cwd: root,
+    env: { ...env, PATH: `${tools}${delimiter}${process.env.PATH ?? ""}` },
+  }
 
   /** Run a command with `--json` and return its exit code and output. */
   const run = (...args: readonly string[]) =>
@@ -56,6 +66,11 @@ export const openFixture = async (name: string) => {
         { ...options, timeout: PROCESS_TIMEOUT_MS },
         (_error, stdout, stderr) => done({ exitCode: child.exitCode, stdout, stderr }),
       )
+      // A slow reader, so that output which pix has not written before its exit is missing.
+      child.stdout?.on("data", () => {
+        child.stdout?.pause()
+        setTimeout(() => child.stdout?.resume(), 50)
+      })
     })
 
   const succeed = async (...args: readonly string[]) => {

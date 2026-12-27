@@ -107,9 +107,20 @@ export const markReported = <E>(error: E): E => {
   return error
 }
 
-/** Log the error to Display in human + agent format, then re-fail to preserve non-zero exit code. */
+/** Whether the user has already seen this error, see {@link markReported}. */
+export const isReported = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  Runtime.errorReported in error &&
+  error[Runtime.errorReported] === false
+
+/**
+ * Log the error to Display in human + agent format, then re-fail to preserve non-zero exit code. A
+ * command that already printed the error together with its results marks it with `markReported`.
+ */
 export const reportError = <E>(error: E): Effect.Effect<never, E, Display> =>
   Effect.gen(function* () {
+    if (isReported(error)) return yield* Effect.fail(error)
     const d = yield* Display
     const formatted = formatError(error)
     yield* d.log(`${formatted.code}: ${errorText(formatted)}`, "error")

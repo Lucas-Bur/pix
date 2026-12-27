@@ -217,6 +217,33 @@ it("logs a search of other projects once", async () => {
   ])
 })
 
+// The fake clipboard tools are shell scripts.
+it.skipIf(process.platform === "win32")(
+  "prints a large result completely when it cannot be copied",
+  async () => {
+    const { root, run } = await openFixture("ts-docs")
+    const lines = Array.from({ length: 6_000 }, (_, i) => `Step ${i} of the pump maintenance plan.`)
+    await writeFile(join(root, "docs/pump.md"), lines.join("\n"))
+
+    const { exitCode, stdout } = await run(
+      "query",
+      "pump maintenance",
+      "--copy",
+      "--only-path",
+      "docs/pump.md",
+      "--context-lines",
+      "6000",
+    )
+
+    expect(exitCode).toBe(1)
+    expect(JSON.parse(stdout)).toMatchObject({
+      error: true,
+      code: "CLIPBOARD_ERROR",
+      results: [{ file: "docs/pump.md" }],
+    })
+  },
+)
+
 it("reports invalid arguments as JSON", async () => {
   const { run } = await openFixture("ts-docs")
 

@@ -1,8 +1,8 @@
-import { Console, Effect, Layer, Runtime } from "effect"
+import { Console, Effect, Layer } from "effect"
 import { CliOutput } from "effect/cli"
 import * as Stdio from "effect/Stdio"
 
-import { errorText, formatError, markReported } from "./lib/errors/error-format.js"
+import { errorText, formatError, isReported, markReported } from "./lib/errors/error-format.js"
 
 /**
  * Whether the arguments ask for JSON. Commands read the parsed `JsonOutput` setting instead. This
@@ -36,12 +36,6 @@ export const CliPresenterLive = Layer.effect(
     }
   }),
 )
-
-const isReported = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  Runtime.errorReported in error &&
-  error[Runtime.errorReported] === false
 
 /**
  * Print a failure that no command reported, for example while its services start. Without this, the
