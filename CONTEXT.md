@@ -148,21 +148,48 @@ init, incremental index, self-refreshing query, status, reset, and explicit embe
 
 ### Query Routing
 
-The router sets the weight of each ranking before fusion. It starts from the base weights in
-`PRODUCTION_ROUTER_CONFIG` (ADR-0032) and multiplies each weight by a factor in `productionWeights`. The factor
-depends on signals of the query, such as term coverage, agreement of the channels, and query length. The fitted values
-are in `SIGNAL_COEFFICIENTS` (ADR-0034) and apply to every Dense model. Results of several projects are fused again
-with the base weights alone. The influences in `PRODUCTION_ROUTER_CONFIG` are zero and only used by the router search of
-the benchmark.
+The router sets the weight of each ranking before fusion. It starts from `BASE_WEIGHTS` (ADR-0032, ADR-0033) and
+multiplies each weight by a factor in `productionWeights`. The factor depends on the signals of the query
+(see **Signal**), such as the share of its words that the index knows. The fitted values are in
+`SIGNAL_COEFFICIENTS` (ADR-0038) and apply to every Dense model. `mergeProjects` fuses the results of several projects
+again with the mean of their adjusted weights. The influences in `PRODUCTION_ROUTER_CONFIG` are zero and only used by the
+router search of the benchmark.
+
+### Channel
+
+Ranking of chunks for a query, listed in `CHANNEL_NAMES`: `identity`, `camelcase`, `bm25`, `dense`, and `sparse`. Each
+channel finds up to 200 candidates (`candidateDepth`) and gives them a score. Fusion normalizes the scores of each
+channel and adds them up, each times the weight of its channel. The normalized scores of `bm25` and `sparse` can exceed 1
+(`OPEN_CHANNELS`). Only channels add candidates. **Coverage** and a **File Signal** only change the scores of candidates.
+
+### Coverage
+
+Ranking of chunks by how much of the query they contain (`rankCoverage` in `src/lib/retrieval/coverage.ts`): the share of
+its words, weighted by IDF, that are in the text or path of the chunk, squared. Other forms of a word count, words such as
+"where" do not. It reads the vocabulary of the BM25 index, so nothing of it is stored. It is no **Channel**, because it
+adds no candidates. See ADR-0038.
+
+### Signal
+
+Number from 0 to 1 that describes a query, never a single result. It gives no points to a chunk or file. It only changes
+how much each ranking counts for this query. `QUERY_SIGNAL_NAMES` lists both: `bm25Coverage` is the share of the query's
+words that the index knows, weighted by IDF, and `identifierLikelihood` is 1 for a query without spaces.
+`productionWeights` multiplies a base weight by `exp(constant + sum(coefficient * signal))`, so a coefficient of 0 means that the signal has no effect.
+
+To place new information, ask whether it differs between the results of one query. If it does, it belongs in a channel
+when it scores chunks, in a file signal when it scores files, and in the path weights when it is a fixed factor for a
+path pattern. If it is the same for all results and should change how much the rankings count, it is a signal. A new
+signal needs a new fit of `SIGNAL_COEFFICIENTS` (ADR-0038).
 
 ### File Signal
 
-Ranking of whole files, listed in `FILE_SIGNAL_NAMES`. `fuseWithFiles` adds its normalized value, times the weight in
-`BASE_WEIGHTS`, to every chunk of the file that a channel found. `importNames` is BM25 over the names under
-which other files import a file. `extractModule` reads the imports of a file, and `buildImportNameIndex` matches them
-to files again at every refresh. `fileStart` is the cosine similarity to one Dense vector per file, for its path
-and first 1,500 characters (`src/lib/file-start.ts`, `IndexStore.searchFiles`). Results carry the raw scores in `channels`, because `mergeProjects` needs them.
-See ADR-0033.
+Ranking of whole files, listed in `FILE_SIGNAL_NAMES`. Despite its name, it is not a **Signal**: it gives points to
+files. Its weight starts from `BASE_WEIGHTS`, and the query signals adjust it like that of a **Channel**.
+`fuseWithFiles` adds its normalized value, times the adjusted weight, to every chunk of the file that a channel found.
+`importNames` is BM25 over the names under which other files import a file. `extractModule` reads the imports of a file,
+and `buildImportNameIndex` matches them to files again at every refresh. `fileStart` is the cosine similarity to one
+Dense vector per file, for its path and first 1,500 characters (`src/lib/file-start.ts`, `IndexStore.searchFiles`).
+Results carry the raw scores in `channels`, because `mergeProjects` needs them. See ADR-0033.
 
 ### Path Weights
 
@@ -171,8 +198,8 @@ See ADR-0033.
 reranker shortlist, file grouping, and top-K. The last matching entry decides. Each result of a project carries its
 `pathWeight`, because `mergeProjects` replaces the fused score and has to apply the weight to the new one. The reranker
 score is not weighted. `testFiles` (`pix config --lower-tests`, `--test-path`) lowers `TEST_PATHS` and the patterns of
-the project, and `activePathWeights` puts this entry in front of the others. Both are off by default, because lower test
-files also cost answers in tests (`benchmarks/BASELINE.md`). Nothing in the index depends on the weights.
+the project, and `activePathWeights` puts this entry in front of the others. This is on by default, but `pathWeightsFor`
+leaves it out for a query that mentions tests. Nothing in the index depends on the weights.
 
 ### Query API
 
@@ -239,7 +266,7 @@ Runtime output mode that copies all returned query results to the system clipboa
 
 ### RankedChunk
 
-Scorer output — ranks all chunks against a query. Shape: `{ chunkIndex: number, score: number }[]` sorted by score descending. Each scorer returns its own ranked list; RRF fuses N lists by rank position.
+Scorer output — ranks all chunks against a query. Shape: `{ chunkIndex: number, score: number }[]` sorted by score descending. Each scorer returns its own ranked list, and fusion combines them.
 
 ### RRF (Reciprocal Rank Fusion)
 
@@ -254,8 +281,7 @@ remains benchmark follow-up. RRF remains available as an explicit historical dia
 comparison. The
 production seam is an explicit fusion method plus an evidence router, so Identity, CamelCase, BM25,
 Dense, and the learned Sparse channel participate without fusion-specific channel branches. The router
-may adjust each channel's base weight using score separation, score geometry, term coverage, pairwise
-agreement, dense confidence, identifier likelihood, query length, and channel availability.
+adjusts the base weight of each channel with the signals of the query.
 The production configuration, including its `dbsf` fusion method, is `PRODUCTION_ROUTER_CONFIG` in
 `src/domain/retrieval.ts`. `SIGNAL_COEFFICIENTS` in the same file adjusts its base weights to each query.
 
@@ -283,11 +309,11 @@ artifact schemas.
 
 ### Scorer
 
-A retrieval path producing `RankedChunk[]`. BM25 and identifier scorers are pure functions over pre-built data. Dense ranking runs in SQLite through sqlite-vector; learned Sparse ranking runs in SQLite through indexed IDF/posting joins. SQLite is the sole implementation for both persisted-vector channels.
+Implementation that produces the `RankedChunk[]` of one **Channel**. BM25 and identifier scorers are pure functions over pre-built data. Dense ranking runs in SQLite through sqlite-vector; learned Sparse ranking runs in SQLite through indexed IDF/posting joins. SQLite is the sole implementation for both persisted-vector channels.
 
 ### Scorer Weight
 
-Multiplier applied to a scorer's RRF contribution, set by query routing. Dialogs a retrieval path's influence up or down based on query characteristics. Not a normalization factor — RRF rank positions are already comparable across paths.
+Multiplier for the normalized scores of a **Channel** or **File Signal** during fusion. Query Routing sets it for each query from the base weight and the signals.
 
 ### Effect
 
@@ -485,7 +511,7 @@ both `d.log(..., "error")` (human) and `d.json(error)` (agent).
 ## Relationships
 
 - A **Scorer** consumes **ChunkEntry** data and produces a **RankedChunk** list
-- **RRF** fuses N **RankedChunk** lists, each weighted by **Query Routing** output
+- Fusion combines the **RankedChunk** list of each **Channel**, weighted by **Query Routing** output
 - Production currently selects the promoted DBSF evidence-router configuration; RRF remains an explicit
   historical benchmark and rollback baseline
 - **BM25 Index** is built once by the index pipeline, consumed by the BM25 **Scorer** at query time

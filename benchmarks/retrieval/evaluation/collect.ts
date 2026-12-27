@@ -19,6 +19,7 @@ import {
 } from "../../../src/domain/sparse.js"
 import { contentHash } from "../../../src/lib/content-hash.js"
 import { embedWithinLimit, fileStartText } from "../../../src/lib/file-start.js"
+import { rankCoverage } from "../../../src/lib/retrieval/coverage.js"
 import { buildQueryTermCoverage } from "../../../src/lib/retrieval/evidence-router.js"
 import { rankImportNames } from "../../../src/lib/retrieval/import-names.js"
 import { createTokenAwareChunking } from "../../../src/lib/token-count.js"
@@ -239,6 +240,11 @@ const buildModelSamples = (
         corpus.bm25Index,
         corpus.identifierIndex,
       )
+      const coverage = rankCoverage(
+        entry.query,
+        corpus.bm25Index,
+        corpus.chunks.map(({ file }, index) => ({ index, file })),
+      )
       const sample: WeightSearchSample = {
         repository: manifest.id,
         intentId: question.id,
@@ -249,6 +255,7 @@ const buildModelSamples = (
         targets,
         chunks: corpus.chunks,
         termCoverage,
+        coverage,
         fileRankings: fileRankingsByQuery[queryIndex]!,
       }
       modelSamples.push(sample)
@@ -260,6 +267,7 @@ const buildModelSamples = (
             ? fuseProduction(
                 entry.query,
                 rankings,
+                coverage,
                 fileRankingsByQuery[queryIndex]!,
                 termCoverage,
                 corpus.chunks,

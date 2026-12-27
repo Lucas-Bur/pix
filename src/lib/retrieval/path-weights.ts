@@ -1,5 +1,20 @@
-import type { Config } from "../../domain/config.js"
+import { activePathWeights, type Config } from "../../domain/config.js"
 import { pathMatcher } from "../path-filter.js"
+import { tokenize } from "./tokenize.js"
+
+const TEST_WORDS: ReadonlySet<string> = new Set(
+  `test tests tested testing spec specs mock mocks mocked fixture fixtures assert asserts assertion
+  assertions getestet testet testen testfall testfälle`.split(/\s+/u),
+)
+
+/** Path weights for one query. A query about tests does not lower them. */
+export const pathWeightsFor = (
+  query: string,
+  config: Pick<Config, "testFiles" | "pathWeights">,
+): Config["pathWeights"] =>
+  tokenize(query).some((word) => TEST_WORDS.has(word))
+    ? config.pathWeights
+    : activePathWeights(config)
 
 /**
  * Multiply fused scores by the weight of their file and sort again. The last matching rule decides,
