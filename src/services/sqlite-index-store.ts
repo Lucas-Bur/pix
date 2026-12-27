@@ -1,19 +1,12 @@
 import { NodePath } from "@effect/platform-node"
-import { Clock, Effect, Layer, Option } from "effect"
+import { Effect, Layer, Option } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
-import * as SqlSchema from "effect/sql/SqlSchema"
 
 import type { Embedding } from "../domain/chunk.ts"
 import type { Config } from "../domain/config.js"
 import { NoIndexError, StoreError, VectorDecodeError } from "../domain/errors.js"
-import {
-  fitsContract,
-  INDEX_CONTENT_VERSION,
-  type IndexContract,
-  type IndexMeta,
-  type StoredChunk,
-} from "../domain/index-data.js"
+import { fitsContract, type IndexContract, type IndexMeta } from "../domain/index-data.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
 import type {
   ChunkEntry,
@@ -30,24 +23,27 @@ import type {
   SourceRequest,
 } from "../domain/ports.js"
 import { sparseContractsEqual } from "../domain/sparse.js"
-import type { SparseContract, SparseQuery, SparseTerm, SparseVector } from "../domain/sparse.js"
+import type { SparseContract, SparseQuery, SparseTerm } from "../domain/sparse.js"
 import { contentHash } from "../lib/content-hash.js"
 import { PAGE_BREAK } from "../lib/pdf-pages.js"
 import { ConfigStoreLive } from "./config-store.js"
 import { makeBaseIndexes, noBaseIndexes, type BaseIndex } from "./sqlite-index-store/base-index.js"
 import { ExistingIndexDatabaseLive, SqliteIndexDatabaseLive } from "./sqlite-index-store/client.js"
-import { makeIndexReader, type IndexReader } from "./sqlite-index-store/reader.js"
 import {
-  BaseRefRow,
+  makeIndexReader,
+  readDocumentTexts,
+  type IndexReader,
+} from "./sqlite-index-store/reader.js"
+import {
   type ChunkMetadataRow,
   ChunkRow,
-  FileManifestRow,
   FileVectorRow,
   IndexMetaRow,
   RetrievalIndexesRow,
-  SparseIndexMetaRow,
   type SparseTermRow,
 } from "./sqlite-index-store/schema.js"
+import { asStoreError } from "./sqlite-index-store/store-error.js"
+import { makeIndexWriter } from "./sqlite-index-store/writer.js"
 
 const emptyStatus: IndexStatus = {
   chunks: 0,
@@ -70,23 +66,6 @@ const LEGACY_INDEX_FILES = [
   ".pix/files.jsonl",
   ".pix/embedding-cache.jsonl",
 ] as const
-
-const asStoreError = (message: string) => (cause: unknown) => new StoreError({ message, cause })
-
-const copyVector = (vector: Float32Array): Float32Array<ArrayBuffer> => new Float32Array(vector)
-
-const validateVector = (
-  vector: Float32Array,
-  dims: number,
-  expectedDims: number,
-): Effect.Effect<void, StoreError> =>
-  vector.length === dims && dims === expectedDims
-    ? Effect.void
-    : Effect.fail(
-        new StoreError({
-          message: `Invalid embedding dimensions: expected ${expectedDims}, got ${vector.length}/${dims}`,
-        }),
-      )
 
 /** Whether a refresh deletes or replaces the text of a PDF. */
 const lostText = (
@@ -130,21 +109,13 @@ const toChunkMetadata = (row: ChunkMetadataRow): ChunkMetadata => ({
   ...(row.page !== null && { page: row.page }),
 })
 
-/** Same position and text. Lines are compared because text before the chunk may have changed. */
-const isSameChunk = (known: ChunkMetadataRow, chunk: StoredChunk): boolean =>
-  known.contentHash === chunk.contentHash &&
-  known.startOffset === chunk.startOffset &&
-  known.startLine === chunk.startLine &&
-  known.endLine === chunk.endLine &&
-  known.page === (chunk.page ?? null) &&
-  known.idx === chunk.idx
-
 const make = (directory: string | null) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem
     const configStore = yield* ConfigStore
     const sql = yield* SqlClient.SqlClient
     const local = makeIndexReader(sql)
+    const writer = makeIndexWriter(sql)
     const bases =
       directory === null
         ? noBaseIndexes
@@ -152,138 +123,6 @@ const make = (directory: string | null) =>
     /** Base for the next commit: the one of the current index, or a new one before the first index. */
     let currentBase: BaseIndex | undefined
     let cachedOverlay: { readonly key: string; readonly overlay: Overlay } | undefined
-
-    const insertMeta = SqlSchema.void({
-      Request: IndexMetaRow.insert,
-      execute: ({
-        id,
-        model,
-        dims,
-        lastIndex,
-        chunkTokens,
-        contentVersion,
-        quantized,
-        diagnostics,
-        devices,
-      }) => sql`
-      INSERT INTO index_meta (
-        id, model, dims, last_index, chunk_tokens, content_version, quantized, diagnostics,
-        devices
-      )
-      VALUES (
-        ${id}, ${model}, ${dims}, ${lastIndex}, ${chunkTokens}, ${contentVersion}, ${quantized},
-        ${diagnostics}, ${devices}
-      )
-    `,
-    })
-
-    const insertChunk = SqlSchema.void({
-      Request: ChunkRow.insert,
-      execute: (row) => sql`
-      INSERT INTO chunks (
-        ordinal, id, idx, file, start_line, end_line, start_offset, end_offset, content_hash,
-        page, embedding
-      ) VALUES (
-        ${row.ordinal}, ${row.id}, ${row.idx}, ${row.file}, ${row.startLine}, ${row.endLine},
-        ${row.startOffset}, ${row.endOffset}, ${row.contentHash}, ${row.page},
-        vector_as_f32(${row.embedding}, ${row.embedding.byteLength / Float32Array.BYTES_PER_ELEMENT})
-      )
-    `,
-    })
-
-    const insertSparseMeta = SqlSchema.void({
-      Request: SparseIndexMetaRow.insert,
-      execute: ({
-        id,
-        model,
-        modelRevision,
-        tokenizer,
-        tokenizerRevision,
-        idfRevision,
-        idfContentHash,
-      }) =>
-        sql`INSERT INTO sparse_index_meta (
-        id, model, model_revision, tokenizer, tokenizer_revision, idf_revision, idf_content_hash
-      ) VALUES (
-        ${id}, ${model}, ${modelRevision}, ${tokenizer}, ${tokenizerRevision}, ${idfRevision},
-        ${idfContentHash}
-      )`,
-    })
-
-    const insertSparseTerms = (chunkOrdinal: number, vector: SparseVector) => {
-      return Effect.gen(function* () {
-        for (let start = 0; start < vector.terms.length; start += 500) {
-          const values = sql.join(
-            ", ",
-            false,
-          )(
-            vector.terms
-              .slice(start, start + 500)
-              .map(({ tokenId, weight }) => sql`(${chunkOrdinal}, ${tokenId}, ${weight})`),
-          )
-          yield* sql`INSERT INTO sparse_terms (chunk_ordinal, token_id, weight) VALUES ${values}`
-        }
-      })
-    }
-
-    const insertSparseIdf = (terms: readonly SparseTerm[]) => {
-      return Effect.gen(function* () {
-        for (let start = 0; start < terms.length; start += 500) {
-          const values = sql.join(
-            ", ",
-            false,
-          )(
-            terms
-              .slice(start, start + 500)
-              .map(({ tokenId, weight }) => sql`(${tokenId}, ${weight})`),
-          )
-          yield* sql`INSERT INTO sparse_idf (token_id, weight) VALUES ${values}`
-        }
-      })
-    }
-
-    const insertFile = SqlSchema.void({
-      Request: FileManifestRow.insert,
-      execute: ({ file, mtimeMs, size, contentHash, module }) => sql`
-      INSERT INTO files (file, mtime_ms, size, content_hash, module_json)
-      VALUES (${file}, ${mtimeMs}, ${size}, ${contentHash}, ${module})
-    `,
-    })
-
-    const insertFileVector = SqlSchema.void({
-      Request: FileVectorRow.insert,
-      execute: ({ file, contentHash, embedding }) => sql`
-      INSERT INTO file_vectors (file, content_hash, embedding)
-      VALUES (${file}, ${contentHash}, vector_as_f32(${embedding}, ${embedding.byteLength / Float32Array.BYTES_PER_ELEMENT}))
-    `,
-    })
-
-    /** Store the text of each PDF, unless the base already has the same one. */
-    const insertDocumentTexts = (
-      texts: readonly DocumentText[],
-      baseTexts: ReadonlyMap<string, string>,
-    ) =>
-      Effect.forEach(
-        texts.filter(({ file, text }) => baseTexts.get(file) !== text),
-        ({ file, text }) => sql`INSERT INTO document_texts (file, text) VALUES (${file}, ${text})`,
-        { discard: true },
-      )
-
-    const insertRetrievalIndexes = SqlSchema.void({
-      Request: RetrievalIndexesRow.insert,
-      execute: ({ id, bm25Index, identifierIndex, importNames }) => sql`
-      INSERT INTO retrieval_indexes (id, bm25_json, identifier_json, import_names_json)
-      VALUES (${id}, ${bm25Index}, ${identifierIndex}, ${importNames})
-    `,
-    })
-
-    const insertBaseRef = SqlSchema.void({
-      Request: BaseRefRow.insert,
-      execute: (row) => sql`
-      INSERT INTO base_ref (id, base_id, chunks, files, total_lines, byte_size)
-      VALUES (${row.id}, ${row.baseId}, ${row.chunks}, ${row.files}, ${row.totalLines}, ${row.byteSize})
-    `,
-    })
 
     const readMeta = () =>
       local.selectMeta(undefined).pipe(Effect.mapError(asStoreError("read index metadata")))
@@ -420,13 +259,6 @@ const make = (directory: string | null) =>
         vector: embedding,
       }))
 
-    /** Texts by file. Those of the index replace the ones of its base. */
-    const readDocumentTexts = (reader: IndexReader) =>
-      Effect.map(
-        reader.selectDocumentTexts(undefined),
-        (rows) => new Map(rows.map(({ file, text }) => [file, text])),
-      )
-
     const buildQuantization = (dims: number) =>
       Effect.gen(function* () {
         yield* local.initializeVectors(dims)
@@ -441,71 +273,12 @@ const make = (directory: string | null) =>
         }),
       )
 
-    const deleteRows = Effect.gen(function* () {
-      yield* sql`DELETE FROM sparse_terms`
-      yield* sql`DELETE FROM sparse_idf`
-      yield* sql`DELETE FROM sparse_index_meta`
-      yield* sql`DELETE FROM index_meta`
-      yield* sql`DELETE FROM retrieval_indexes`
-      yield* sql`DELETE FROM files`
-      yield* sql`DELETE FROM file_vectors`
-      yield* sql`DELETE FROM document_texts`
-      yield* sql`DELETE FROM chunks`
-      yield* sql`DELETE FROM base_ref`
-      yield* sql`DELETE FROM base_chunks`
-    })
-
     /** Remove deleted data from the write-ahead log. Another process that reads now delays this. */
     const emptyLog = sql`PRAGMA wal_checkpoint(TRUNCATE)`
 
     /** New worktrees must not start from the old text either. Those with a base keep their link. */
     const removeOldText = (base: BaseIndex | undefined) =>
       Effect.andThen(emptyLog, base ? Effect.void : bases.clear)
-
-    /** Store the chunks, or only their place in the base when it already has them. */
-    const insertChunks = (
-      input: PersistIndexInput,
-      baseChunks: ReadonlyMap<string, ChunkMetadataRow>,
-    ) =>
-      Effect.gen(function* () {
-        let ordinal = 0
-        let totalLines = 0
-        let byteSize = 0
-        const seenFiles = new Set<string>()
-        for (const [chunk, embedding, sparseVector] of input.chunks) {
-          yield* validateVector(embedding.vector, embedding.dims, input.dims)
-          const known = baseChunks.get(chunk.id)
-          if (known && isSameChunk(known, chunk)) {
-            yield* sql`INSERT INTO base_chunks (ordinal, base_ordinal)
-            VALUES (${ordinal}, ${known.ordinal})`
-          } else {
-            yield* insertChunk({
-              ordinal,
-              ...chunk,
-              page: chunk.page ?? null,
-              embedding: copyVector(embedding.vector),
-            })
-            yield* insertSparseTerms(ordinal, sparseVector)
-          }
-          ordinal++
-          totalLines += chunk.endLine - chunk.startLine + 1
-          byteSize += embedding.vector.byteLength + sparseVector.terms.length * 12
-          seenFiles.add(chunk.file)
-        }
-        return { chunks: ordinal, files: seenFiles.size, totalLines, byteSize }
-      })
-
-    /** Store the file vectors and return their size. A base does not provide them. */
-    const insertFileVectors = ({ fileVectors, dims }: PersistIndexInput) =>
-      Effect.gen(function* () {
-        let bytes = 0
-        for (const { file, contentHash: hash, vector } of fileVectors) {
-          yield* validateVector(vector, vector.length, dims)
-          yield* insertFileVector({ file, contentHash: hash, embedding: copyVector(vector) })
-          bytes += vector.byteLength
-        }
-        return bytes
-      })
 
     const persistIndex = (input: PersistIndexInput): Effect.Effect<IndexStats, StoreError> =>
       Effect.gen(function* () {
@@ -520,77 +293,22 @@ const make = (directory: string | null) =>
         // Reading the previous index can close `currentBase`, so a run that uses it skips this.
         const isNewBase =
           !base && !Option.exists(yield* readManifest, (index) => fitsContract(index, input))
-        const baseChunks = new Map(
-          base
-            ? (yield* base.reader
-                .selectChunkMetadata(undefined)
-                .pipe(Effect.mapError(asStoreError("read base chunks")))).map((row) => [
-                row.id,
-                row,
-              ])
-            : [],
-        )
-        const baseTexts = base
-          ? yield* readDocumentTexts(base.reader).pipe(
-              Effect.mapError(asStoreError("read base texts")),
-            )
-          : new Map<string, string>()
-        const transaction = Effect.gen(function* () {
-          yield* deleteRows
-          const chunkStats = yield* insertChunks(input, baseChunks)
-          const fileBytes = yield* insertFileVectors(input)
-          yield* insertDocumentTexts(input.documentTexts, baseTexts)
-          const textBytes = input.documentTexts.reduce(
-            (sum, { text }) => sum + Buffer.byteLength(text),
-            0,
-          )
-          const stats = {
-            ...chunkStats,
-            byteSize: chunkStats.byteSize + fileBytes + textBytes,
-          }
-          yield* Effect.forEach(input.files, insertFile)
-          yield* insertRetrievalIndexes({
-            id: 1,
-            bm25Index: input.bm25Index,
-            identifierIndex: input.identifierIndex,
-            importNames: input.importNames,
-          })
-          yield* insertSparseMeta({ id: 1, ...input.sparseContract })
-          if (base) {
-            yield* insertBaseRef({
-              id: 1,
-              baseId: base.id,
-              ...stats,
-              // Same total as an index without a base, whose status counts 12 bytes per weight.
-              byteSize: stats.byteSize + input.sparseIdf.length * 12,
-            })
-          } else {
-            yield* insertSparseIdf(input.sparseIdf)
-          }
-          yield* insertMeta({
-            id: 1,
-            model: input.model,
-            dims: input.dims,
-            lastIndex: yield* Clock.currentTimeMillis,
-            chunkTokens: input.chunkTokens,
-            contentVersion: INDEX_CONTENT_VERSION,
-            quantized: 0,
-            diagnostics: input.diagnostics ?? [],
-            devices: input.devices ?? {},
-          })
-          const shouldQuantize =
-            config.vectorSearch.mode === "turboquant" ||
-            (config.vectorSearch.mode === "auto" &&
-              stats.chunks >= config.vectorSearch.turboQuantThreshold)
-          if (shouldQuantize && stats.chunks > 0 && !base) yield* buildQuantization(input.dims)
-          return stats
-        })
-
+        const writeRows = yield* writer.prepare(input, base)
         const previousTexts = yield* readDocumentTexts(local).pipe(
           Effect.mapError(asStoreError("read stored texts")),
         )
         const stats = yield* sql
-          .withTransaction(transaction)
+          .withTransaction(
+            Effect.gen(function* () {
+              const stats = yield* writeRows
+              const shouldQuantize =
+                config.vectorSearch.mode === "turboquant" ||
+                (config.vectorSearch.mode === "auto" &&
+                  stats.chunks >= config.vectorSearch.turboQuantThreshold)
+              if (shouldQuantize && stats.chunks > 0 && !base) yield* buildQuantization(input.dims)
+              return stats
+            }),
+          )
           .pipe(
             Effect.mapError((cause) =>
               cause._tag === "StoreError"
@@ -640,7 +358,9 @@ const make = (directory: string | null) =>
         const matches = yield* local
           .initializeVectors(dims, "file_vectors")
           .pipe(
-            Effect.andThen(local.fileSearch(limit)({ embedding: copyVector(embedding.vector) })),
+            Effect.andThen(
+              local.fileSearch(limit)({ embedding: new Float32Array(embedding.vector) }),
+            ),
             Effect.mapError(asStoreError("search file vectors")),
           )
         return matches.map(({ file, distance }) => ({ file, score: 1 - distance }))
@@ -655,7 +375,7 @@ const make = (directory: string | null) =>
           Effect.mapError(asStoreError("read vector search config")),
         )
         const overlay = yield* readOverlay(meta)
-        const request = { embedding: copyVector(embedding.vector) }
+        const request = { embedding: new Float32Array(embedding.vector) }
         const rank = (reader: IndexReader, quantized = false) =>
           (quantized ? reader.quantizedDenseSearch : reader.exactDenseSearch)(request).pipe(
             Effect.map((matches) =>
@@ -942,7 +662,7 @@ const make = (directory: string | null) =>
         return { deletedChunks: false, deletedVectors: false, freedBytes: 0 }
       }
       const status = yield* readStatusTotals
-      yield* sql.withTransaction(deleteRows)
+      yield* sql.withTransaction(writer.clear)
       yield* emptyLog
       return {
         deletedChunks: status.chunks > 0,
