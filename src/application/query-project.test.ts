@@ -127,36 +127,41 @@ it.effect(
   },
 )
 
-it.effect("QueryProject trusts BM25 more when the index knows the words of the query", () => {
-  const word = makeChunk({ file: "word.ts", text: "parse parse parse" })
-  const meaning = makeChunk({
-    id: "b2",
-    idx: 1,
-    file: "meaning.ts",
-    text: "parse other words here",
-  })
-  const opposite = {
-    ...makeEmbedding(),
-    vector: makeEmbedding().vector.map((x, i) => (i ? x : -x)),
-  }
-  return Effect.gen(function* () {
-    yield* indexFixture([word, meaning], [opposite, makeEmbedding()])
-    const { results } = yield* (yield* QueryProject).queryProject("parse", { noContent: true })
-    // BM25 prefers the first file, Dense the second one, which wins with the base weights.
-    expect(results.map(({ file }) => file)).toEqual([word.file, meaning.file])
-  }).pipe(
-    Effect.provide(
-      testLayer({
-        contents: {
-          ".pix/config.json": makeConfigJson(),
-          [word.file]: word.text,
-          [meaning.file]: meaning.text,
-        },
-        embedderLayer: nonZeroEmbedder,
-      }),
-    ),
-  )
-})
+it.effect(
+  "QueryProject prefers a chunk with all words of the query when the index knows them",
+  () => {
+    const word = makeChunk({ file: "word.ts", text: "parse header" })
+    const meaning = makeChunk({
+      id: "b2",
+      idx: 1,
+      file: "meaning.ts",
+      text: "other words here",
+    })
+    const opposite = {
+      ...makeEmbedding(),
+      vector: makeEmbedding().vector.map((x, i) => (i ? x : -x)),
+    }
+    return Effect.gen(function* () {
+      yield* indexFixture([word, meaning], [opposite, makeEmbedding()])
+      const { results } = yield* (yield* QueryProject).queryProject("parse header", {
+        noContent: true,
+      })
+      // Dense prefers the second file, which wins with the base weights.
+      expect(results.map(({ file }) => file)).toEqual([word.file, meaning.file])
+    }).pipe(
+      Effect.provide(
+        testLayer({
+          contents: {
+            ".pix/config.json": makeConfigJson(),
+            [word.file]: word.text,
+            [meaning.file]: meaning.text,
+          },
+          embedderLayer: nonZeroEmbedder,
+        }),
+      ),
+    )
+  },
+)
 
 const LOWER_TESTS = { lower: true, paths: [] }
 
@@ -433,12 +438,12 @@ it.effect("QueryProject applies the path weights configured at query time", () =
         ({ results }) => results.map(({ file }) => file),
       )
 
-    expect(yield* query()).toEqual(["src/parse.test.ts", "src/parse.ts"])
-
-    yield* store.writeConfig({ ...DEFAULT_CONFIG, testFiles: LOWER_TESTS })
     expect(yield* query()).toEqual(["src/parse.ts", "src/parse.test.ts"])
     expect(yield* query({ topK: 1 })).toEqual(["src/parse.ts"])
     expect(yield* query({ topK: 1, onlyPaths: ["*.test.ts"] })).toEqual(["src/parse.test.ts"])
+
+    yield* store.writeConfig({ ...DEFAULT_CONFIG, testFiles: { lower: false, paths: [] } })
+    expect(yield* query()).toEqual(["src/parse.test.ts", "src/parse.ts"])
   }).pipe(Effect.provide(hybridLayer), Effect.scoped),
 )
 

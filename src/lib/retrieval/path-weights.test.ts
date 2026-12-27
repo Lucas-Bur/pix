@@ -1,7 +1,7 @@
 import { expect, test } from "@effect/vitest"
 
-import { activePathWeights, type Config } from "../../domain/config.js"
-import { applyPathWeights } from "./path-weights.js"
+import { activePathWeights, DEFAULT_CONFIG, type Config } from "../../domain/config.js"
+import { applyPathWeights, pathWeightsFor } from "./path-weights.js"
 
 const lowerTests = activePathWeights({ testFiles: { lower: true, paths: [] }, pathWeights: [] })
 
@@ -99,4 +99,17 @@ test("patterns of the project count as tests, and its path weights decide after 
   expect(activePathWeights({ testFiles: { ...testFiles, lower: false }, pathWeights })).toEqual(
     pathWeights,
   )
+})
+
+test.each([
+  ["how is a request parsed", false],
+  ["latest contest", false],
+  ["where is the parser tested", true],
+  ["createTestServer", true],
+  ["Welche Testfälle gibt es", true],
+])("test files keep their rank for a query about tests: %s", (query, isAboutTests) => {
+  const pathWeights = [{ paths: ["docs/"], weight: 0.5 }]
+  const rules = pathWeightsFor(query, { ...DEFAULT_CONFIG, pathWeights })
+  expect(weightOf("src/a.test.ts", rules) === 1).toBe(isAboutTests)
+  expect(weightOf("docs/a.md", rules)).toBe(0.5)
 })

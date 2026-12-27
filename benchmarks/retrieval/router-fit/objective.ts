@@ -37,7 +37,7 @@ const scoreChunks = (query: FitQuery, weights: Float64Array) => {
     let score = 0
     for (let ranking = 0; ranking < RANKINGS; ranking++)
       score += weights[ranking]! * query.values[chunk * RANKINGS + ranking]!
-    scores[chunk] = score / sum
+    scores[chunk] = (query.pathWeights[chunk]! * score) / sum
   }
   return { scores, sum }
 }
@@ -143,8 +143,8 @@ const placeOf = (
     for (let ranking = 0; ranking < RANKINGS; ranking++)
       slope[ranking]! +=
         steepness *
-        (query.values[chunk * RANKINGS + ranking]! -
-          query.values[winner * RANKINGS + ranking]! -
+        (query.pathWeights[chunk]! * query.values[chunk * RANKINGS + ranking]! -
+          query.pathWeights[winner]! * query.values[winner * RANKINGS + ranking]! -
           lead * query.available[ranking]!)
   }
   return { rank, slope }
