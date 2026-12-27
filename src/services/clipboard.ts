@@ -54,6 +54,9 @@ const runClipboardCommand = (
           stdin: stdinFromText(text),
           stdout: "ignore",
           stderr: "ignore",
+          // xclip and wl-copy leave a process behind that holds the clipboard. In a process group of
+          // its own, Effect would stop it after a successful copy.
+          detached: false,
           // Without it, a tool that ignores SIGTERM would block pix forever.
           forceKillAfter: "1 second",
         }),

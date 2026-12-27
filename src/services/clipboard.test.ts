@@ -102,4 +102,16 @@ describe.skipIf(process.platform === "win32")("clipboard", () => {
       expect(isRunning(Number(yield* Effect.promise(() => readFile(pidFile, "utf8"))))).toBe(false)
     }),
   )
+
+  it.effect("keeps the background process that holds the clipboard on Linux", () =>
+    Effect.gen(function* () {
+      const directory = yield* useTools("linux", {
+        xclip: "/bin/sleep 60 </dev/null >/dev/null 2>&1 &\necho $! > pid",
+      })
+      yield* copy
+      const pid = Number(yield* Effect.promise(() => readFile(join(directory, "pid"), "utf8")))
+      expect(isRunning(pid)).toBe(true)
+      process.kill(pid)
+    }),
+  )
 })
