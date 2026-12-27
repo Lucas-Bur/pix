@@ -32,7 +32,7 @@ The embedder adapter converts from its native format (ONNX `Float32Array`, OpenA
 
 - `src/domain/chunk.ts` — `Embedding.vector: number[]` (domain type)
 - `src/services/sqlite-index-store/schema.ts` — bidirectional Float32 BLOB schema
-- `src/services/sqlite-index-store.ts` — validated persistence and native vector search
+- `src/services/sqlite-index-store/writer.ts` — validated persistence
 - `src/services/sqlite-index-store.ts` — native exact and optional approximate vector search
 
 ## Findings: ONNX Transformers Output Dtype

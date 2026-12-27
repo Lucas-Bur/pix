@@ -4,6 +4,8 @@ import * as SqlSchema from "effect/sql/SqlSchema"
 
 import type { SparseTerm } from "../../domain/sparse.js"
 import {
+  BaseChunkRow,
+  BaseRefRow,
   ChunkMetadataRow,
   ChunkRow,
   DenseMatchRow,
@@ -19,6 +21,7 @@ import {
   SparseIndexMetaRow,
   SparseMatchRow,
   SparseTermRow,
+  StatusRow,
 } from "./schema.js"
 
 /** Typed queries on one index database. The index of a project and its base have the same tables. */
@@ -205,6 +208,37 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     })(undefined)
   }
 
+  /** The base of this index, or nothing for an index that stores everything itself. */
+  const selectBaseRef = SqlSchema.findOneOption({
+    Request: Schema.Void,
+    Result: BaseRefRow,
+    execute: () => sql`SELECT id, base_id, chunks, files, total_lines, byte_size FROM base_ref`,
+  })
+
+  const selectBaseChunks = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: BaseChunkRow,
+    execute: () => sql`SELECT ordinal, base_ordinal FROM base_chunks`,
+  })
+
+  /** Totals of this database alone. With a base, `base_ref` has those of the complete index. */
+  const selectOwnStatus = SqlSchema.findOne({
+    Request: Schema.Void,
+    Result: StatusRow,
+    execute: () => sql`
+      SELECT
+        COUNT(*) AS chunks,
+        COUNT(DISTINCT file) AS files,
+        COALESCE(SUM(end_line - start_line + 1), 0) AS total_lines,
+        COALESCE(SUM(length(embedding)), 0) +
+          (SELECT COALESCE(SUM(length(embedding)), 0) FROM file_vectors) +
+          (SELECT COALESCE(SUM(octet_length(text)), 0) FROM document_texts) +
+          (SELECT COUNT(*) * 12 FROM sparse_terms) +
+          (SELECT COUNT(*) * 12 FROM sparse_idf) AS byte_size
+      FROM chunks
+    `,
+  })
+
   return {
     selectMeta,
     selectChunks,
@@ -225,8 +259,18 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
     selectDocumentText,
     selectFiles,
     selectRetrievalIndexes,
+    selectBaseRef,
+    selectBaseChunks,
+    selectOwnStatus,
   } as const
 }
 
 /** Queries of one opened index database. */
 export type IndexReader = ReturnType<typeof makeIndexReader>
+
+/** Stored texts of PDFs by file. */
+export const readDocumentTexts = (reader: Pick<IndexReader, "selectDocumentTexts">) =>
+  Effect.map(
+    reader.selectDocumentTexts(undefined),
+    (rows) => new Map(rows.map(({ file, text }) => [file, text])),
+  )

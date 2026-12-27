@@ -95,8 +95,10 @@ A linked Git worktree stores only chunks that differ from a base index. The base
 main checkout's index in `<git common dir>/pix/base-<project>.db`. In a bare repository, the first indexed
 worktree provides it. Every worktree holds its own hard link `.pix/base.db`, so a newer base never changes an
 existing overlay. `base_ref` and `base_chunks` in `.pix/index.db` name the base and its visible chunks. The
-IndexStore adapter merges both, no use case knows about it. `findLinkedWorktree` in `src/services/worktree.ts`
-reads Git's files without the git executable. Not used with `vectorSearch.mode: turboquant`. See ADR-0028.
+IndexStore adapter merges both, no use case knows about it. `makeOverlay` in
+`src/services/sqlite-index-store/overlay.ts` returns merged reads and alone keeps which base the index uses.
+`findLinkedWorktree` in `src/services/worktree.ts` reads Git's files without the git executable. Not used with
+`vectorSearch.mode: turboquant`. See ADR-0028.
 
 ### Sparse Embedder
 
