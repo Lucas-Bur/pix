@@ -615,6 +615,41 @@ it.live("the MCP server serializes overlapping query executions", () =>
   }),
 )
 
+const readInstructions = (config: string) =>
+  Effect.gen(function* () {
+    const applicationLayer = testLayer({ contents: { ".pix/config.json": config } })
+    const { send, receive } = yield* startStdioServer(
+      pixMcpStdioLayer("test", applicationLayer).pipe(Layer.provide(applicationLayer)),
+    )
+    yield* send({
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "pix-test", version: "1.0.0" },
+      },
+    })
+    return JSON.stringify(yield* receive)
+  })
+
+it.effect("suggests lower tests in the instructions only while the setting is off", () =>
+  Effect.gen(function* () {
+    const disabled = yield* readInstructions('{"testFiles":{"lower":false}}')
+    expect(disabled).toContain("--lower-tests on")
+    const enabled = yield* readInstructions("{}")
+    expect(enabled).toContain("pix --help")
+    expect(enabled).not.toContain("--lower-tests")
+  }),
+)
+
+it.effect("starts with an invalid config", () =>
+  Effect.gen(function* () {
+    expect(yield* readInstructions('{"testFiles":1}')).toContain("pix --help")
+    expect(yield* readInstructions("not JSON")).toContain("pix --help")
+  }),
+)
+
 it.effect("asks to install parsers in the instructions when there are none", () =>
   Effect.gen(function* () {
     const parserStoreLayer = Layer.mock(ParserStore, {

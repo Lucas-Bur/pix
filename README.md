@@ -71,9 +71,17 @@ Most other MCP clients take this entry in their config file:
 The [MCP guide](./docs/guide.md#mcp-server) covers VS Code, OpenCode, Windows, and timeouts. For agents that use the shell instead, add this to `AGENTS.md`:
 
 ```markdown
-Use `pix query --json --no-content --top 5 "<what the code does>"` to find files when you do not know the exact
-names, then read the returned line ranges. Use text search for known identifiers. The index refreshes itself.
+Use `pix query --json --no-content --top 5 '<question> <keywords from the code> <guessed name>'` to find files when you
+do not know the exact names, then read the returned line ranges. Use text search for known identifiers. The index
+refreshes itself.
 ```
+
+## Improve the results
+
+- **Tests rank above the code they test.** New projects rank tests a little lower, unless the query is about tests. Projects with older settings need `pix config --lower-tests on` ([details](./docs/guide.md#tests-above-the-code)).
+- **You search in German.** Try `pix config --model qwen3-embedding-0.6b`. The next query downloads the model (639 MB) and builds the index again, which takes longer than with the default model. In a small test, Qwen3 was better for German questions about code, and equal for German questions about German documents ([details](./docs/guide.md#choose-a-model)).
+- **Code is split in the middle of functions.** Either its parser is missing, which `pix doctor` reports, or the function is longer than one chunk. In the second case, results also name the lines of the whole function.
+- **The right file is not found.** Put the question, a few keywords, and a guessed name into [one query](./docs/guide.md#write-the-query).
 
 ## Commands
 

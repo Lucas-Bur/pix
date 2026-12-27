@@ -21,13 +21,15 @@ export const makeConfigCommand = <const Subcommands extends readonly any[]>(
     }),
   ).pipe(
     Command.withSubcommands(subcommands),
-    Command.withDescription("Show and change the pix settings of this project"),
-    Command.withShortDescription("Manage project settings"),
+    Command.withDescription(
+      "Show and change the pix settings of this project: the embedding model, the reranker, and the rank of test files. Opens a menu in a terminal. All other settings are in .pix/config.json",
+    ),
+    Command.withShortDescription("Choose the model, the reranker, and the rank of test files"),
     Command.withExamples([
       { command: "pix config", description: "Open the project settings menu" },
       {
-        command: "pix config --model f2llm-v2-80m",
-        description: "Select a local embedding model",
+        command: "pix config --model qwen3-embedding-0.6b",
+        description: "Select another embedding model. The next query builds the index again",
       },
       { command: "pix config --reranker on", description: "Switch the reranker on" },
       {

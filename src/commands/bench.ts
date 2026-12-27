@@ -60,7 +60,9 @@ export const benchCommand = Command.make(
       yield* (yield* Display).json(result)
     }).pipe(Effect.catch(reportError)),
 ).pipe(
-  Command.withDescription("Measure how fast this machine embeds chunks with different batch sizes"),
+  Command.withDescription(
+    "Measure how fast this machine embeds chunks of this project with different batch sizes. Saves nothing without --apply",
+  ),
   Command.withShortDescription("Benchmark embedding batch sizes"),
   Command.withExamples([
     { command: "pix bench", description: "Measure the default batch sizes" },

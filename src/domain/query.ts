@@ -36,7 +36,10 @@ export const QueryOptionsSchema = Schema.Struct({
   ),
   ignorePath: Schema.optional(
     Schema.Array(Schema.String).pipe(
-      Schema.annotate({ description: "Gitignore-style paths to exclude from the search." }),
+      Schema.annotate({
+        description:
+          "Gitignore-style patterns to leave out, such as *.test.* when tests hide the code.",
+      }),
     ),
   ),
   onlyPath: Schema.optional(
@@ -49,7 +52,7 @@ export const QueryOptionsSchema = Schema.Struct({
   ),
   maxCharacters: Schema.optional(
     PositiveIntSchema.pipe(
-      Schema.annotate({ description: "Maximum number of characters in the complete response." }),
+      Schema.annotate({ description: "Maximum number of characters of all results together." }),
     ),
   ),
   groupByFile: Schema.optional(

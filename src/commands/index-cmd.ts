@@ -7,7 +7,7 @@ import { PositiveIntSchema } from "../domain/numeric.js"
 import { Display } from "../domain/ports.js"
 import { reportError } from "../lib/errors/error-format.js"
 import { formatExcludedRepositories } from "../lib/formatting/repositories.js"
-import { onlyPathFlag } from "./query-options.js"
+import { ignorePathFlag, onlyPathFlag } from "./query-options.js"
 
 type IndexCommandInput = Command.Command.Config.Infer<typeof indexCommandConfig>
 
@@ -75,7 +75,7 @@ const indexCommandConfig = {
     Flag.withAlias("t"),
     Flag.withMetavar("TOKENS"),
     Flag.withDescription(
-      "Maximum tokens in one chunk (default: chunkTokens in .pix/config.json, or the limit of the models)",
+      "Maximum tokens in one chunk (default: chunkTokens in .pix/config.json, or the limit of the models). With another value than there, the next pix query builds the index again",
     ),
     Flag.optional,
   ),
@@ -91,14 +91,12 @@ const indexCommandConfig = {
   skipExtension: Flag.String("skip-extension").pipe(
     Flag.withAlias("s"),
     Flag.withMetavar("EXTENSION"),
-    Flag.withDescription("File extension to skip, including its leading dot; may be repeated"),
+    Flag.withDescription(
+      "Leave out files with this extension, written with its leading dot, such as .csv; may be repeated",
+    ),
     Flag.atLeast(0),
   ),
-  ignorePath: Flag.String("ignore-path").pipe(
-    Flag.withMetavar("PATTERN"),
-    Flag.withDescription("Exclude a gitignore-style path pattern; may be repeated"),
-    Flag.atLeast(0),
-  ),
+  ignorePath: ignorePathFlag,
   onlyPath: onlyPathFlag(
     "Refresh only files that match a gitignore-style pattern such as *.md and keep the rest of the index; may be repeated",
   ),
@@ -117,7 +115,7 @@ export const indexCommand = Command.make("index", indexCommandConfig, (input) =>
   }).pipe(Effect.catch(reportError)),
 ).pipe(
   Command.withDescription(
-    "Read new and changed files into the index without searching. pix query does the same first, so this is only needed ahead of time, for example after cloning. The flags apply to this run, permanent settings are in .pix/config.json",
+    "Read new and changed files into the index without searching. pix query does the same first, so this is only needed ahead of time, for example after cloning. The flags apply to this run only: the next pix query follows .pix/config.json again and also adds the files that a flag left out",
   ),
   Command.withShortDescription("Refresh the local semantic index"),
   Command.withExamples([

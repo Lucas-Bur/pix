@@ -6,7 +6,9 @@ import type { IndexProject } from "../application/index-project.js"
 import { logQuery } from "../application/log-query.js"
 import type { QueryProject } from "../application/query-project.js"
 import { runQuery } from "../application/run-query.js"
+import { DEFAULT_CONFIG } from "../domain/config.js"
 import {
+  ConfigStore,
   ParserStore,
   ProjectRegistry,
   QueryAliasStore,
@@ -146,6 +148,10 @@ const MCP_PROTOCOLS = [
 const INSTRUCTIONS =
   "Use query to find code or documents by meaning when you do not know the exact names, and text search for known identifiers. Write the question, keywords and a guessed name into one query. query refreshes the index itself. Results name files and lines relative to root, so read those lines, or the page of a PDF, or pass includeText. Without roots, query searches the project the server was started in and the default projects saved for it. To search others, pass names or paths from project_list as roots. If excludedRepositories in a response names the code you need, repeat the query with those roots. The first query of a project indexes it, which can take minutes. If the call times out, repeat it: finished work is kept. To save aliases or default projects, change settings, or see the index status, run pix --help in a shell."
 
+/** Left out when the setting is already on. */
+const LOWER_TESTS =
+  "If tests often rank above the code they test, suggest `pix config --lower-tests on` to the user."
+
 /** The saved aliases do not need a tool, because an agent has to know them before it searches. */
 const describeAliases = (aliases: readonly QueryAlias[]) =>
   aliases.length === 0
@@ -164,11 +170,16 @@ export const pixMcpStdioLayer = <E>(
       const store = yield* QueryAliasStore
       // An unreadable file is reported by the first query.
       const aliases = yield* Effect.orElseSucceed(store.list, () => [])
+      // So is an invalid config.
+      const { testFiles } = yield* Effect.orElseSucceed(
+        (yield* ConfigStore).readConfig,
+        () => DEFAULT_CONFIG,
+      )
       const { size: parsers } = yield* (yield* ParserStore).installed
       return McpServer.layerStdio({
         name: "pix",
         version,
-        instructions: `${INSTRUCTIONS}${parsers === 0 ? ` ${NO_PARSERS}` : ""}${describeAliases(aliases)}`,
+        instructions: `${INSTRUCTIONS}${testFiles.lower ? "" : ` ${LOWER_TESTS}`}${parsers === 0 ? ` ${NO_PARSERS}` : ""}${describeAliases(aliases)}`,
         protocols: MCP_PROTOCOLS,
         registrations: pixMcpTools(searchLayer),
         onStdinEnd: "interrupt",

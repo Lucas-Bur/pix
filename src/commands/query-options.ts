@@ -16,6 +16,13 @@ export const onlyPathFlag = (description: string) =>
     Flag.atLeast(0),
   )
 
+/** Leave out matching files. */
+export const ignorePathFlag = Flag.String("ignore-path").pipe(
+  Flag.withMetavar("PATTERN"),
+  Flag.withDescription("Leave out files that match a gitignore-style pattern; may be repeated"),
+  Flag.atLeast(0),
+)
+
 /** Projects to search. */
 const rootFlag = (description: string) =>
   Flag.String("root").pipe(
@@ -34,7 +41,7 @@ export const queryAliasFlags = {
     Flag.withAlias("n"),
     Flag.withMetavar("COUNT"),
     Flag.withDescription(
-      `Maximum result count; values are clamped to 1-100 (default: ${QUERY_DEFAULTS.top})`,
+      `Maximum number of files, or of chunks with --no-group; clamped to 1-100 (default: ${QUERY_DEFAULTS.top})`,
     ),
     Flag.optional,
   ),
@@ -42,22 +49,20 @@ export const queryAliasFlags = {
     Flag.withSchema(NonNegativeIntSchema),
     Flag.withMetavar("LINES"),
     Flag.withDescription(
-      `Source lines before and after each result (default: ${QUERY_DEFAULTS.contextLines})`,
+      `Source lines to add before and after each result (default: ${QUERY_DEFAULTS.contextLines})`,
     ),
     Flag.optional,
   ),
-  ignorePath: Flag.String("ignore-path").pipe(
-    Flag.withMetavar("PATTERN"),
-    Flag.withDescription("Exclude a gitignore-style path pattern; may be repeated"),
-    Flag.atLeast(0),
-  ),
+  ignorePath: ignorePathFlag,
   onlyPath: onlyPathFlag(
     "Refresh and search only files that match a gitignore-style pattern such as *.md; may be repeated",
   ),
   maxCharacters: Flag.Int("max-characters").pipe(
     Flag.withSchema(PositiveIntSchema),
     Flag.withMetavar("COUNT"),
-    Flag.withDescription("Maximum characters across the complete response"),
+    Flag.withDescription(
+      "Maximum characters of all results together, the rest is left out (default: no limit); has no effect with --no-content",
+    ),
     Flag.optional,
   ),
   groupByFile: Flag.Boolean("group").pipe(
@@ -81,7 +86,7 @@ export const queryCommandConfig = {
     Argument.withSchema(NonEmptyTextSchema),
     Argument.withMetavar("QUERY"),
     Argument.withDescription(
-      "Concept, behavior, file, or symbol to locate; optional for an alias with a saved text",
+      "What to find: a question, keywords as they may appear in the code, and a guessed name in one text; may be left out if the alias has a saved text",
     ),
     Argument.optional,
   ),
@@ -98,7 +103,7 @@ export const queryCommandConfig = {
   copy: Flag.Boolean("copy").pipe(
     Flag.withDefault(false),
     Flag.withAlias("c"),
-    Flag.withDescription("Copy all returned results to the system clipboard"),
+    Flag.withDescription("Also copy the results to the clipboard"),
   ),
 }
 
