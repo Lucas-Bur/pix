@@ -42,6 +42,7 @@ const meanWeights = (responses: readonly ProjectQueryResponse[]): RankingWeights
     bm25: mean("bm25"),
     dense: mean("dense"),
     sparse: mean("sparse"),
+    coverage: mean("coverage"),
     importNames: mean("importNames"),
     fileStart: mean("fileStart"),
   }
@@ -66,7 +67,7 @@ export const mergeProjects = (
   )
   if (candidates.length === 0) return []
 
-  const ranking = (channel: ChannelName) =>
+  const ranking = (channel: ChannelName | "coverage") =>
     candidates
       .flatMap(({ channels }, chunkIndex) => {
         const score = channels[channel]
@@ -93,6 +94,7 @@ export const mergeProjects = (
     )
   }
   const merged = fuseWithFiles(rankings, meanWeights(responses), PRODUCTION_ROUTER_CONFIG, {
+    coverage: ranking("coverage"),
     rankings: { importNames: fileRanking("importNames"), fileStart: fileRanking("fileStart") },
     fileOf: (chunkIndex) => path(candidates[chunkIndex]!),
   })

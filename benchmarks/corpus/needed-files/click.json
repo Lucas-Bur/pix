@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 2,
+  "id": "click",
+  "repository": "https://github.com/pallets/click.git",
+  "revision": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+  "language": "Python",
+  "size": "small",
+  "includeRoots": [""],
+  "excludePaths": ["uv.lock"],
+  "extensions": [
+    ".c",
+    ".css",
+    ".go",
+    ".h",
+    ".html",
+    ".java",
+    ".jq",
+    ".js",
+    ".json",
+    ".kt",
+    ".l",
+    ".md",
+    ".mjs",
+    ".mod",
+    ".proto",
+    ".py",
+    ".rst",
+    ".sh",
+    ".toml",
+    ".ts",
+    ".tsx",
+    ".txt",
+    ".xml",
+    ".y",
+    ".yaml",
+    ".yml"
+  ],
+  "questions": [
+    {
+      "id": "click-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the tool complete arguments in the shell?",
+        "searchPhrase": "shell completion bash zsh items",
+        "identifier": "ShellComplete"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/click/shell_completion.py",
+            "text": "class ShellComplete:"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "click-2",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How is a password typed twice and compared?",
+        "searchPhrase": "prompt hide input confirmation",
+        "identifier": "prompt"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/click/termui.py",
+            "text": "value2 = prompt_func(confirmation_prompt)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "click-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are long help texts wrapped to the width of the terminal?",
+        "searchPhrase": "help formatter wrap text width",
+        "identifier": "HelpFormatter"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/click/formatting.py",
+            "text": "def wrap_text("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "click-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does a command line value get turned into a date?",
+        "searchPhrase": "datetime param type formats convert",
+        "identifier": "DateTime"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/click/types.py",
+            "text": "class DateTime(ParamType[datetime]):"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "click-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What happens when the user presses Ctrl-C?",
+        "searchPhrase": "keyboard interrupt abort exit code",
+        "identifier": "Abort"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/click/core.py",
+            "text": "# The blank line closes the terminal's ``^C`` echo."
+          }
+        ]
+      ]
+    },
+    {
+      "id": "click-6",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How does a mistyped option lead to a suggestion?",
+        "searchPhrase": "did you mean possibilities no such option",
+        "identifier": "NoSuchOption"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/click/exceptions.py",
+            "text": "class NoSuchOption(UsageError):"
+          },
+          {
+            "file": "src/click/exceptions.py",
+            "text": "def _format_possibilities(possibilities: list[str]) -> str:"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "click-7",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How does an option read its value from an environment variable?",
+        "searchPhrase": "envvar auto prefix resolve value",
+        "identifier": "resolve_envvar_value"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/click/core.py",
+            "text": "def value_from_envvar(self, ctx: Context) -> str | cabc.Sequence[str] | None:"
+          },
+          {
+            "file": "src/click/core.py",
+            "text": ":class:`Option` resolves its environment variable the same way as"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "click-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are results of several chained subcommands collected?",
+        "searchPhrase": "chain result callback pipeline",
+        "identifier": "result_callback"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/click/core.py",
+            "text": "def _process_result(value: t.Any) -> t.Any:"
+          },
+          {
+            "file": "src/click/core.py",
+            "text": "def result_callback(self, replace: bool = False)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "click-9",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How can tests run a command without a real terminal?",
+        "searchPhrase": "cli runner isolated invoke output",
+        "identifier": "CliRunner"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/click/testing.py",
+            "text": "class CliRunner:"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "click-10",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How is a progress bar drawn with the remaining time?",
+        "searchPhrase": "progress bar eta render",
+        "identifier": "ProgressBar"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/click/_termui_impl.py",
+            "text": "def render_progress(self) -> None:"
+          }
+        ]
+      ]
+    }
+  ]
+}

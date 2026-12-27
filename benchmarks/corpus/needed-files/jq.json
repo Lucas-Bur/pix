@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 2,
+  "id": "jq",
+  "repository": "https://github.com/jqlang/jq.git",
+  "revision": "8615ef2929e2afda8e1feadfade3d60e11e611a5",
+  "language": "C",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": [
+    "vendor/",
+    "docs/content/manual/v",
+    "src/lexer.c",
+    "src/lexer.h",
+    "src/parser.c",
+    "src/parser.h"
+  ],
+  "extensions": [
+    ".c",
+    ".css",
+    ".go",
+    ".h",
+    ".html",
+    ".java",
+    ".jq",
+    ".js",
+    ".json",
+    ".kt",
+    ".l",
+    ".md",
+    ".mjs",
+    ".mod",
+    ".proto",
+    ".py",
+    ".rst",
+    ".sh",
+    ".toml",
+    ".ts",
+    ".tsx",
+    ".txt",
+    ".xml",
+    ".y",
+    ".yaml",
+    ".yml"
+  ],
+  "questions": [
+    {
+      "id": "jq-1",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How does the program turn the filter text into instructions?",
+        "searchPhrase": "compile bytecode block gen",
+        "identifier": "block_compile"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/compile.c",
+            "text": "static int compile(struct bytecode* bc, block b,"
+          },
+          {
+            "file": "src/compile.c",
+            "text": "int block_compile(block b, struct bytecode** out,"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "jq-2",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are values shared without copying and freed when nobody uses them?",
+        "searchPhrase": "reference count copy free value",
+        "identifier": "jv_free"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/jv.c",
+            "text": "static int jvp_refcnt_dec(jv_refcnt* c) {"
+          },
+          {
+            "file": "src/jv.c",
+            "text": "void jv_free(jv j) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "jq-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does backtracking produce several outputs for one input?",
+        "searchPhrase": "fork backtrack stack execute",
+        "identifier": "jq_next"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/execute.c",
+            "text": "jv jq_next(jq_state *jq) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "jq-4",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are numbers printed without losing digits?",
+        "searchPhrase": "double to string decimal literal",
+        "identifier": "jvp_dtoa_fmt"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/jv_dtoa.c",
+            "text": "s = s0 = jvp_dtoa(C, x, 0, 0, &decpt, &sign, &se);"
+          },
+          {
+            "file": "src/jv.c",
+            "text": "static const char* jvp_literal_number_literal(jv n) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "jq-5",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are regular expressions matched?",
+        "searchPhrase": "oniguruma regex match",
+        "identifier": "f_match"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/builtin.c",
+            "text": "onig_new("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "jq-6",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How can very large files be read piece by piece?",
+        "searchPhrase": "stream parser incremental",
+        "identifier": "jv_parser_next"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/jv_parse.c",
+            "text": "static pfunc stream_token(struct jv_parser* p, char ch) {"
+          },
+          {
+            "file": "src/jv_parse.c",
+            "text": "jv jv_parser_next(struct jv_parser* p) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "jq-7",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are objects stored internally?",
+        "searchPhrase": "object hash slots buckets",
+        "identifier": "jvp_object"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/jv.c",
+            "text": "struct object_slot {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "jq-8",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "Where are the colors of the output chosen?",
+        "searchPhrase": "color output environment variable",
+        "identifier": "jq_set_colors"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/jv_print.c",
+            "text": "int jq_set_colors(const char *code_str) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "jq-9",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are modules and imports found on disk?",
+        "searchPhrase": "module search path import library",
+        "identifier": "find_lib"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/linker.c",
+            "text": "static jv find_lib(jq_state *jq, jv rel_path,"
+          },
+          {
+            "file": "src/linker.c",
+            "text": "static jv build_lib_search_chain("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "jq-10",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are dates converted from text?",
+        "searchPhrase": "strptime mktime time parse",
+        "identifier": "f_strptime"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/builtin.c",
+            "text": "static jv f_strptime(jq_state *jq, jv a, jv b) {"
+          }
+        ]
+      ]
+    }
+  ]
+}

@@ -1,25 +1,23 @@
+import { DEFAULT_CONFIG } from "../../../src/domain/config.js"
+import type { RankedChunk } from "../../../src/domain/ports.js"
 import {
   BASE_WEIGHTS,
   CHANNEL_NAMES,
   FILE_SIGNAL_NAMES,
-  OWN_SIGNAL_NAMES,
   PRODUCTION_ROUTER_CONFIG,
   QUERY_SIGNAL_NAMES,
-  type ChannelName,
+  type QuerySignalName,
   type SignalCoefficients,
 } from "../../../src/domain/retrieval.js"
-import {
-  buildRoutingEvidence,
-  ownSignals,
-  querySignals,
-} from "../../../src/lib/retrieval/evidence-router.js"
-import { distributionScores } from "../../../src/lib/retrieval/fusion.js"
+import { querySignals } from "../../../src/lib/retrieval/evidence-router.js"
+import { distributionScores, OPEN_CHANNELS } from "../../../src/lib/retrieval/fusion.js"
+import { applyPathWeights, pathWeightsFor } from "../../../src/lib/retrieval/path-weights.js"
 import type { WeightSearchSample } from "../evaluation/weight-search.js"
 
-/** The rankings whose weights are fitted: five of chunks, two of files. */
-export const RANKING_NAMES = [...CHANNEL_NAMES, ...FILE_SIGNAL_NAMES] as const
+/** The rankings whose weights are fitted: six of chunks, two of files. */
+export const RANKING_NAMES = [...CHANNEL_NAMES, "coverage", ...FILE_SIGNAL_NAMES] as const
 
-const SIGNAL_COUNT = QUERY_SIGNAL_NAMES.length + OWN_SIGNAL_NAMES.length
+const SIGNAL_COUNT = QUERY_SIGNAL_NAMES.length
 
 /** Parameters per ranking: one constant, then one coefficient per signal. */
 export const PARAMETERS_PER_RANKING = 1 + SIGNAL_COUNT
@@ -37,9 +35,11 @@ export interface FitQuery {
   readonly chunkIndexes: readonly number[]
   /** Normalized score of each chunk in each ranking, one chunk after the other. */
   readonly values: Float64Array
+  /** Path weight of each chunk with the default settings. It multiplies the fused score. */
+  readonly pathWeights: Float64Array
   /** Rankings with results. Only their weights count in the sum that scores are divided by. */
   readonly available: Float64Array
-  /** Signals of each ranking, from -1 to 1. */
+  /** Signals of the query, from -1 to 1. */
   readonly signals: Float64Array
   /** File of each chunk as an index into `fileParts`. */
   readonly files: Int32Array
@@ -51,9 +51,6 @@ export interface FitQuery {
   readonly targetCount: number
 }
 
-const isChannel = (name: string): name is ChannelName =>
-  name in PRODUCTION_ROUTER_CONFIG.baseWeights
-
 const bits = (memberships: readonly boolean[]): number =>
   memberships.reduce((mask, member, index) => mask | (member ? 1 << index : 0), 0)
 
@@ -62,23 +59,34 @@ export const toFitQuery = (
   sample: WeightSearchSample,
   needed: readonly ReadonlySet<string>[],
 ): FitQuery => {
-  const { rankings, chunks, targets, fileRankings } = sample
-  if (fileRankings === undefined) throw new Error("The fit needs the rankings of whole files")
+  const { rankings, chunks, targets, coverage, fileRankings, termCoverage } = sample
+  if (!coverage || !fileRankings || !termCoverage)
+    throw new Error("The fit needs every ranking and signal of a product query")
   if (needed.length > 31 || targets.length > 31) throw new Error("A question has too many parts")
-  const evidence = buildRoutingEvidence(sample.query, rankings, sample.termCoverage)
-  const byChunk = CHANNEL_NAMES.map((channel) => {
-    const ranked = rankings[channel].slice(0, PRODUCTION_ROUTER_CONFIG.candidateDepth)
-    const scores = distributionScores(ranked)
+  const valuesOf = (ranking: readonly RankedChunk[], isOpen = false) => {
+    const ranked = ranking.slice(0, PRODUCTION_ROUTER_CONFIG.candidateDepth)
+    const scores = distributionScores(ranked, isOpen)
     return new Map(ranked.map(({ chunkIndex }, index) => [chunkIndex, scores[index]!]))
-  })
+  }
+  const byChannel = CHANNEL_NAMES.map((channel) =>
+    valuesOf(rankings[channel], OPEN_CHANNELS.has(channel)),
+  )
+  const byChunk = [...byChannel, valuesOf(coverage)]
   const byFile = FILE_SIGNAL_NAMES.map((signal) => {
     const scores = distributionScores(fileRankings[signal])
     return new Map(fileRankings[signal].map(({ file }, index) => [file, scores[index]!]))
   })
-  const chunkIndexes = [...new Set(byChunk.flatMap((scores) => [...scores.keys()]))]
+  const chunkIndexes = [...new Set(byChannel.flatMap((scores) => [...scores.keys()]))]
   const fileNames = [...new Set(chunkIndexes.map((index) => chunks[index]!.file))]
+  const rules = pathWeightsFor(sample.query, DEFAULT_CONFIG)
+  const pathWeights = new Map(
+    applyPathWeights(
+      fileNames.map((file) => ({ file, score: 1 })),
+      rules,
+    ).map(({ file, pathWeight }) => [file, pathWeight]),
+  )
   const fileIds = new Map(fileNames.map((file, index) => [file, index]))
-  const query = querySignals(evidence)
+  const signals = querySignals(sample.query, termCoverage)
 
   return {
     repository: sample.repository,
@@ -91,16 +99,9 @@ export const toFitQuery = (
         ...byFile.map((scores) => scores.get(chunks[index]!.file) ?? 0),
       ]),
     ),
+    pathWeights: Float64Array.from(chunkIndexes, (index) => pathWeights.get(chunks[index]!.file)!),
     available: Float64Array.from([...byChunk, ...byFile], ({ size }) => (size > 0 ? 1 : 0)),
-    signals: Float64Array.from(
-      RANKING_NAMES.flatMap((name) => {
-        const own = isChannel(name) ? ownSignals(evidence, name) : undefined
-        return [
-          ...QUERY_SIGNAL_NAMES.map((signal) => 2 * query[signal] - 1),
-          ...OWN_SIGNAL_NAMES.map((signal) => (own ? 2 * own[signal] - 1 : 0)),
-        ]
-      }),
-    ),
+    signals: Float64Array.from(QUERY_SIGNAL_NAMES, (name) => 2 * signals[name] - 1),
     files: Int32Array.from(chunkIndexes, (index) => fileIds.get(chunks[index]!.file)!),
     fileParts: Int32Array.from(fileNames, (file) => bits(needed.map((part) => part.has(file)))),
     filePartCount: needed.length,
@@ -117,7 +118,7 @@ export const fitWeights = (parameters: Float64Array, query: FitQuery): Float64Ar
     const offset = ranking * PARAMETERS_PER_RANKING
     let exponent = parameters[offset]!
     for (let signal = 0; signal < SIGNAL_COUNT; signal++)
-      exponent += parameters[offset + 1 + signal]! * query.signals[ranking * SIGNAL_COUNT + signal]!
+      exponent += parameters[offset + 1 + signal]! * query.signals[signal]!
     return BASE_WEIGHTS[name] * Math.exp(exponent)
   })
 
@@ -131,37 +132,33 @@ export const addParameterGradient = (
   const offset = ranking * PARAMETERS_PER_RANKING
   gradient[offset]! += exponentGradient
   for (let signal = 0; signal < SIGNAL_COUNT; signal++)
-    gradient[offset + 1 + signal]! +=
-      exponentGradient * query.signals[ranking * SIGNAL_COUNT + signal]!
+    gradient[offset + 1 + signal]! += exponentGradient * query.signals[signal]!
 }
 
 const round = (value: number): number => Math.round(value * 100) / 100
 
 /** Rewrite parameters for signals from -1 to 1 as `SIGNAL_COEFFICIENTS` for signals from 0 to 1. */
 export const toCoefficients = (parameters: Float64Array): SignalCoefficients => {
-  const of = <Signal extends string>(
-    name: (typeof RANKING_NAMES)[number],
-    signals: readonly Signal[],
-  ) => {
+  const of = (name: (typeof RANKING_NAMES)[number]) => {
     const offset = RANKING_NAMES.indexOf(name) * PARAMETERS_PER_RANKING
-    const own = parameters.subarray(offset + 1, offset + 1 + signals.length)
+    const own = parameters.subarray(offset + 1, offset + PARAMETERS_PER_RANKING)
     const coefficients = Object.fromEntries(
-      signals.map((signal, index) => [signal, round(2 * own[index]!)]),
-    ) as Record<Signal, number>
+      QUERY_SIGNAL_NAMES.map((signal, index) => [signal, round(2 * own[index]!)]),
+    ) as Record<QuerySignalName, number>
     return {
       constant: round(parameters[offset]! - own.reduce((a, b) => a + b, 0)),
       ...coefficients,
     }
   }
-  const channel = (name: ChannelName) => of(name, [...QUERY_SIGNAL_NAMES, ...OWN_SIGNAL_NAMES])
   return {
-    identity: channel("identity"),
-    camelcase: channel("camelcase"),
-    bm25: channel("bm25"),
-    dense: channel("dense"),
-    sparse: channel("sparse"),
-    importNames: of("importNames", QUERY_SIGNAL_NAMES),
-    fileStart: of("fileStart", QUERY_SIGNAL_NAMES),
+    identity: of("identity"),
+    camelcase: of("camelcase"),
+    bm25: of("bm25"),
+    dense: of("dense"),
+    sparse: of("sparse"),
+    coverage: of("coverage"),
+    importNames: of("importNames"),
+    fileStart: of("fileStart"),
   }
 }
 
@@ -170,12 +167,7 @@ export const toParameters = (coefficients: SignalCoefficients): Float64Array =>
   Float64Array.from(
     RANKING_NAMES.flatMap((name) => {
       const { constant, ...signals } = coefficients[name]
-      const own = isChannel(name)
-        ? OWN_SIGNAL_NAMES.map((signal) => coefficients[name][signal])
-        : [0, 0, 0]
-      const halves = [...QUERY_SIGNAL_NAMES.map((signal) => signals[signal]), ...own].map(
-        (v) => v / 2,
-      )
+      const halves = QUERY_SIGNAL_NAMES.map((signal) => signals[signal] / 2)
       return [constant + halves.reduce((a, b) => a + b, 0), ...halves]
     }),
   )

@@ -149,9 +149,9 @@ init, incremental index, self-refreshing query, status, reset, and explicit embe
 ### Query Routing
 
 The router sets the weight of each ranking before fusion. It starts from `BASE_WEIGHTS` (ADR-0032, ADR-0033) and
-multiplies each weight by a factor in `productionWeights`. The factor depends on the signals of the query and its
-rankings (see **Signal**), such as term coverage, agreement of the channels, and query length. The fitted values are in
-`SIGNAL_COEFFICIENTS` (ADR-0034) and apply to every Dense model. `mergeProjects` fuses the results of several projects
+multiplies each weight by a factor in `productionWeights`. The factor depends on the signals of the query
+(see **Signal**), such as the share of its words that the index knows. The fitted values are in
+`SIGNAL_COEFFICIENTS` (ADR-0038) and apply to every Dense model. `mergeProjects` fuses the results of several projects
 again with the mean of their adjusted weights. The influences in `PRODUCTION_ROUTER_CONFIG` are zero and only used by the
 router search of the benchmark.
 
@@ -159,21 +159,27 @@ router search of the benchmark.
 
 Ranking of chunks for a query, listed in `CHANNEL_NAMES`: `identity`, `camelcase`, `bm25`, `dense`, and `sparse`. Each
 channel finds up to 200 candidates (`candidateDepth`) and gives them a score. Fusion normalizes the scores of each
-channel and adds them up, each times the weight of its channel. Only channels add candidates. A **File Signal** ranks
-files instead and only changes the scores of candidates.
+channel and adds them up, each times the weight of its channel. The normalized scores of `bm25` and `sparse` can exceed 1
+(`OPEN_CHANNELS`). Only channels add candidates. **Coverage** and a **File Signal** only change the scores of candidates.
+
+### Coverage
+
+Ranking of chunks by how much of the query they contain (`rankCoverage` in `src/lib/retrieval/coverage.ts`): the share of
+its words, weighted by IDF, that are in the text or path of the chunk, squared. Other forms of a word count, words such as
+"where" do not. It reads the vocabulary of the BM25 index, so nothing of it is stored. It is no **Channel**, because it
+adds no candidates. See ADR-0038.
 
 ### Signal
 
-Number from 0 to 1 that describes a query or its rankings, never a single result. It gives no points to a chunk or file.
-It only changes how much each ranking counts for this query. `QUERY_SIGNAL_NAMES` apply to the weights of all channels
-and file signals, for example `bm25Coverage`, the share of the query's words that the index knows, weighted by IDF.
-`OWN_SIGNAL_NAMES` describe the ranking of one channel and apply only to its own weight. `productionWeights` multiplies
-a base weight by `exp(constant + sum(coefficient * signal))`, so a coefficient of 0 means that the signal has no effect.
+Number from 0 to 1 that describes a query, never a single result. It gives no points to a chunk or file. It only changes
+how much each ranking counts for this query. `QUERY_SIGNAL_NAMES` lists both: `bm25Coverage` is the share of the query's
+words that the index knows, weighted by IDF, and `identifierLikelihood` is 1 for a query without spaces.
+`productionWeights` multiplies a base weight by `exp(constant + sum(coefficient * signal))`, so a coefficient of 0 means that the signal has no effect.
 
 To place new information, ask whether it differs between the results of one query. If it does, it belongs in a channel
 when it scores chunks, in a file signal when it scores files, and in the path weights when it is a fixed factor for a
 path pattern. If it is the same for all results and should change how much the rankings count, it is a signal. A new
-signal needs a new fit of `SIGNAL_COEFFICIENTS` (ADR-0034).
+signal needs a new fit of `SIGNAL_COEFFICIENTS` (ADR-0038).
 
 ### File Signal
 
@@ -192,8 +198,8 @@ Results carry the raw scores in `channels`, because `mergeProjects` needs them. 
 reranker shortlist, file grouping, and top-K. The last matching entry decides. Each result of a project carries its
 `pathWeight`, because `mergeProjects` replaces the fused score and has to apply the weight to the new one. The reranker
 score is not weighted. `testFiles` (`pix config --lower-tests`, `--test-path`) lowers `TEST_PATHS` and the patterns of
-the project, and `activePathWeights` puts this entry in front of the others. Both are off by default, because lower test
-files also cost answers in tests (`benchmarks/BASELINE.md`). Nothing in the index depends on the weights.
+the project, and `activePathWeights` puts this entry in front of the others. This is on by default, but `pathWeightsFor`
+leaves it out for a query that mentions tests. Nothing in the index depends on the weights.
 
 ### Query API
 
