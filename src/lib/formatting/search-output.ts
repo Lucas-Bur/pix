@@ -30,8 +30,8 @@ const formatResultMetadata = ({
 
 const formatScores = ({ score, rerankScore }: SearchResult): string =>
   rerankScore === undefined
-    ? `(score: ${score.toFixed(3)})`
-    : `(rerank: ${rerankScore.toFixed(3)}, score: ${score.toFixed(3)})`
+    ? `(similarity: ${score.toFixed(2)})`
+    : `(rerank: ${rerankScore.toFixed(3)}, similarity: ${score.toFixed(2)})`
 
 /** Format a search result for display. A result without source text is one line. */
 export const formatResult = (result: SearchResult): string => {

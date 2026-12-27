@@ -169,7 +169,7 @@ See ADR-0033.
 `pathWeights` in the config lists gitignore-style patterns with a factor above 0 and at most 1. `applyPathWeights`
 (`src/lib/retrieval/path-weights.ts`) multiplies the fused scores and sorts again, after path filters and before the
 reranker shortlist, file grouping, and top-K. The last matching entry decides. Each result of a project carries its
-`pathWeight`, because `mergeProjects` replaces the fused score and has to apply the weight to the new one. The reranker
+`pathWeight`, because `mergeProjects` fuses again and has to apply the weight to the new fused score. The reranker
 score is not weighted. `testFiles` (`pix config --lower-tests`, `--test-path`) lowers `TEST_PATHS` and the patterns of
 the project, and `activePathWeights` puts this entry in front of the others. Both are off by default, because lower test
 files also cost answers in tests (`benchmarks/BASELINE.md`). Nothing in the index depends on the weights.
@@ -182,10 +182,19 @@ runs hybrid retrieval, and applies the character budget. While it checks the ind
 the pix-owned Dense and reranker servers side by side. CLI-only presentation controls such as
 `--json` and `--copy` stay outside this API. The CLI renders `QueryResponse`; the MCP adapter returns
 the same structured response through a read-only `query` tool. `rank` is the only field that defines
-the result order. `score` is the fused score after path weights, on a rough 0-1 scale. `rerankScore` is present only on
+the result order. `score` is explained in Score. `rerankScore` is present only on
 results a reranker scored; it then decides the order, and its scale depends on the reranker model.
 `within` names the smallest declaration that has all lines of the result and more, including the
 comments and decorators in front of it. See ADR-0017.
+
+### Score
+
+The `score` of a result is the cosine similarity of its own Dense vector to the query, printed as `similarity` by the CLI. It
+depends on nothing else, so filters, path weights, grouping, other projects, and the reranker never change it. A
+cosine that is not positive counts as 0, because `IndexStore.searchDense` leaves these chunks out. TurboQuant values are
+approximate. `QueryProject` reads it from the complete Dense ranking, because `channels.dense` is missing beyond the
+candidate depth. Only `rank` has the order. The fused scores that decide it stay inside `QueryProject` and
+`mergeProjects`, and only compare the candidates of one query. See ADR-0038.
 
 ### Similar Places
 

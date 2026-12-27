@@ -41,6 +41,13 @@ const nonZeroEmbedder = Layer.succeed(Embedder, {
   getDevice: Effect.succeed(undefined),
 })
 
+/** Vector whose cosine similarity to the query of `nonZeroEmbedder` is `cosine`. */
+const atCosine = (cosine: number) => {
+  const { vector, dims } = makeEmbedding()
+  const across = Math.sqrt(1 - cosine ** 2)
+  return { dims, vector: vector.map((_, index) => cosine + (index % 2 ? across : -across)) }
+}
+
 const hybridLayer = testLayer({
   contents: { ".pix/config.json": makeConfigJson() },
   embedderLayer: nonZeroEmbedder,
@@ -59,6 +66,10 @@ const indexFixture = (
   sparseVectors: readonly SparseVector[] = chunks.map(() => ({ terms: [] })),
   sparseIdf: Parameters<IndexStore["Service"]["persistIndex"]>[0]["sparseIdf"] = [],
   fileVectors: Parameters<IndexStore["Service"]["persistIndex"]>[0]["fileVectors"] = [],
+  identifierIndex: Parameters<IndexStore["Service"]["persistIndex"]>[0]["identifierIndex"] = {
+    exact: {},
+    split: {},
+  },
 ) =>
   Effect.gen(function* () {
     const store = yield* IndexStore
@@ -67,7 +78,7 @@ const indexFixture = (
         (chunk, i) => [makeStoredChunk(chunk), embeddings[i]!, sparseVectors[i]!] as const,
       ),
       documentTexts: [],
-      identifierIndex: { exact: {}, split: {} },
+      identifierIndex,
       fileVectors,
       importNames: buildImportNameIndex([]),
       bm25Index: buildBm25Index(chunks.map((chunk, index) => ({ index, text: chunk.text }))),
@@ -94,7 +105,7 @@ it.effect(
       })
     }
     return Effect.gen(function* () {
-      yield* indexFixture([first, second], [makeEmbedding(), makeEmbedding()])
+      yield* indexFixture([first, second], [atCosine(1), atCosine(0.5)])
       const project = yield* QueryProject
       const store = yield* ConfigStore
       const options = { topK: 1, noContent: true }
@@ -107,6 +118,12 @@ it.effect(
         file: second.file,
         text: null,
       })
+      // The reranker changes the order, not the scores.
+      const reranked = (yield* project.queryProject("hello", { noContent: true })).results
+      expect(reranked.map(({ file, score }) => [file, score])).toEqual([
+        [second.file, expect.closeTo(0.5)],
+        [first.file, expect.closeTo(1)],
+      ])
       yield* store.writeConfig({ ...DEFAULT_CONFIG, reranker: { ...reranker, enabled: false } })
       const [fused] = (yield* project.queryProject("hello", options)).results
       expect(fused).toMatchObject({ rank: 1, file: first.file })
@@ -519,4 +536,83 @@ it.effect("QueryProject prefers the file whose start is closer to the query", ()
     const filtered = yield* search({ ignorePaths: ["c.ts"] })
     expect(filtered.map(({ file }) => file)).toEqual(["a.ts", "b.ts"])
   }).pipe(Effect.provide(hybridLayer), Effect.scoped)
+})
+
+/** Score of each file, to compare searches whose results have another order. */
+const scoresOf = (options: SearchOptions = {}, query = "question") =>
+  Effect.gen(function* () {
+    const project = yield* QueryProject
+    const { results } = yield* project.queryProject(query, { noContent: true, ...options })
+    return Object.fromEntries(results.map(({ file, score }) => [file, score]))
+  })
+
+it.effect("the score of a result is its own similarity, whatever else is found or left out", () => {
+  const cosines = { "a.test.ts": 0.8, "b.ts": 0.75, "c.ts": 0.3 }
+  return Effect.gen(function* () {
+    yield* indexFixture(
+      Object.keys(cosines).map((file, idx) => makeChunk({ id: file, idx, file, text: "text" })),
+      Object.values(cosines).map(atCosine),
+    )
+    const store = yield* ConfigStore
+    const all = yield* scoresOf()
+    expect(all).toEqual({
+      "a.test.ts": expect.closeTo(0.8),
+      "b.ts": expect.closeTo(0.75),
+      "c.ts": expect.closeTo(0.3),
+    })
+    const { "a.test.ts": _, ...others } = all
+    expect(yield* scoresOf({ ignorePaths: ["a.test.ts"] })).toEqual(others)
+    expect(yield* scoresOf({ groupByFile: true })).toEqual(all)
+
+    yield* store.writeConfig({
+      ...DEFAULT_CONFIG,
+      pathWeights: [{ paths: ["*.test.ts"], weight: 0.1 }],
+    })
+    const weighted = yield* scoresOf()
+    expect(weighted).toEqual(all)
+    expect(Object.keys(weighted)[0]).toBe("b.ts")
+  }).pipe(Effect.provide(hybridLayer))
+})
+
+it.effect("a name can come first with the score 0, and a later result has its similarity", () => {
+  const { dims, vector } = makeEmbedding()
+  const named = { parsedate: [0], parse: [0], date: [0] }
+  return Effect.gen(function* () {
+    yield* indexFixture(
+      [
+        makeChunk({ file: "name.ts", text: "parseDate" }),
+        makeChunk({ id: "b2", idx: 1, file: "meaning.ts", text: "other words" }),
+      ],
+      [{ dims, vector: vector.map((value) => -value) }, atCosine(0.4)],
+      undefined,
+      undefined,
+      undefined,
+      { exact: named, split: named },
+    )
+    const project = yield* QueryProject
+    const { results } = yield* project.queryProject("parseDate", { noContent: true })
+    expect(results).toMatchObject([
+      { rank: 1, file: "name.ts", score: 0 },
+      { rank: 2, file: "meaning.ts", score: expect.closeTo(0.4) },
+    ])
+    expect(results[0]!.channels).not.toHaveProperty("dense")
+  }).pipe(Effect.provide(hybridLayer))
+})
+
+it.effect("a result beyond the candidates of the Dense ranking still has its similarity", () => {
+  const closer = Array.from({ length: 200 }, (_, idx) => idx)
+  return Effect.gen(function* () {
+    yield* indexFixture(
+      [
+        ...closer.map((idx) => makeChunk({ id: `c${idx}`, idx, file: `${idx}.ts`, text: "text" })),
+        makeChunk({ id: "word", idx: 200, file: "word.ts", text: "needle" }),
+      ],
+      [...closer.map(() => atCosine(0.5)), atCosine(0.2)],
+    )
+    const project = yield* QueryProject
+    const { results } = yield* project.queryProject("needle", { noContent: true })
+    const found = results.find(({ file }) => file === "word.ts")!
+    expect(found.channels).not.toHaveProperty("dense")
+    expect(found.score).toBeCloseTo(0.2)
+  }).pipe(Effect.provide(hybridLayer))
 })

@@ -162,7 +162,8 @@ index knows the words of the query ([ADR 0032](./docs/adr/0032-one-set-of-router
 [ADR 0033](./docs/adr/0033-ranking-signals-for-whole-files.md),
 [ADR 0034](./docs/adr/0034-weights-adjusted-to-the-query.md)). When a query covers several projects,
 each project runs these steps on its own. Pix then fuses the scores of all results once more, so that
-they are comparable.
+they are comparable. These scores only decide the order. The [similarity](./docs/guide.md#scores) that a result shows
+is the one that Dense measured for its text.
 
 ## Development
 
