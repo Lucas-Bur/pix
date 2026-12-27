@@ -477,7 +477,7 @@ it.effect.each(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"])(
         result: {
           protocolVersion,
           instructions: expect.stringMatching(
-            /project_list.*pix --help.*--lower-tests on.*docs \{"query":"test","top":1/s,
+            /project_list.*pix --help.*docs \{"query":"test","top":1/s,
           ),
         },
       })
@@ -635,8 +635,9 @@ const readInstructions = (config: string) =>
 
 it.effect("suggests lower tests in the instructions only while the setting is off", () =>
   Effect.gen(function* () {
-    expect(yield* readInstructions("{}")).toContain("--lower-tests on")
-    const enabled = yield* readInstructions('{"testFiles":{"lower":true}}')
+    const disabled = yield* readInstructions('{"testFiles":{"lower":false}}')
+    expect(disabled).toContain("--lower-tests on")
+    const enabled = yield* readInstructions("{}")
     expect(enabled).toContain("pix --help")
     expect(enabled).not.toContain("--lower-tests")
   }),
