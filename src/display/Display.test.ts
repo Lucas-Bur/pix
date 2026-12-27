@@ -2,10 +2,13 @@ import { describe, expect, it } from "@effect/vitest"
 import type { FileTree } from "@lucas-bur/effect-memfs"
 import { Effect, Layer, Ref, Schema } from "effect"
 import { FileSystem } from "effect/FileSystem"
+import { vi } from "vitest"
 
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
+import { InferenceError } from "../domain/errors.js"
 import { Display } from "../domain/ports.js"
+import { reportError } from "../lib/errors/error-format.js"
 import { JsonDisplayLive } from "./json-display.js"
 
 describe("SilentDisplay", () => {
@@ -199,6 +202,12 @@ describe("JsonDisplay file logging", () => {
   const makeJsonDisplayLayer = (contents: FileTree = { ".pix/config.json": "{}" }) =>
     Layer.provideMerge(JsonDisplayLive, memoryFsLayer(contents))
 
+  const fullLog = Array.from(
+    { length: 10_000 },
+    (_, index) =>
+      `${JSON.stringify({ timestamp: "2026-12-01T00:00:00.000Z", message: `${index}`, padding: "ä".repeat(30) })}\n`,
+  ).join("")
+
   const readLogEntries = () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem
@@ -258,6 +267,80 @@ describe("JsonDisplay file logging", () => {
       expect(entries[1]).toMatchObject({ severity: "warn", message: "second" })
       expect(entries[2]).toMatchObject({ type: "outro", message: "done" })
     }).pipe(Effect.provide(makeJsonDisplayLayer())),
+  )
+
+  it.effect("logs of a text only what the caller names", () =>
+    Effect.gen(function* () {
+      const d = yield* Display
+      yield* d.text("src/a.ts:1-2\nconst secret = 1", "src/a.ts:1-2")
+      yield* d.text("const secret = 1")
+      const [named, unnamed] = yield* readLogEntries()
+      expect(named).toMatchObject({ type: "text", message: "src/a.ts:1-2" })
+      expect(Object.keys(unnamed)).toEqual(["timestamp", "type"])
+    }).pipe(Effect.provide(makeJsonDisplayLayer())),
+  )
+
+  it.effect("logs an error without the text of its cause", () =>
+    Effect.gen(function* () {
+      const write = vi.spyOn(process.stdout, "write").mockReturnValue(true)
+      yield* reportError(
+        new InferenceError({ message: "embedding failed", cause: new Error("const secret = 1") }),
+      ).pipe(Effect.exit, Effect.ensuring(Effect.sync(() => write.mockRestore())))
+      const [entry] = yield* readLogEntries()
+      expect(entry).toMatchObject({ message: "INFERENCE_ERROR: embedding failed" })
+    }).pipe(Effect.provide(makeJsonDisplayLayer())),
+  )
+
+  it.effect("keeps the newest entries within 1 MiB", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem
+      yield* (yield* Display).log("newest", "info")
+
+      expect(Number((yield* fs.stat(".pix/logs/events.jsonl")).size)).toBeLessThan(600_000)
+      const entries = yield* readLogEntries()
+      expect(entries.length).toBeGreaterThan(1000)
+      expect(entries[0].message).not.toBe("0")
+      expect(entries.slice(-2)).toMatchObject([{ message: "9999" }, { message: "newest" }])
+      // No temporary file stays behind.
+      expect(yield* fs.readDirectory(".pix/logs")).toEqual(["events.jsonl"])
+    }).pipe(
+      Effect.provide(
+        makeJsonDisplayLayer({
+          ".pix/logs/events.jsonl": fullLog,
+        }),
+      ),
+    ),
+  )
+
+  it.effect("does not fail when the temporary file of a full log cannot be removed", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem
+      const busy = Layer.succeed(FileSystem, {
+        ...fs,
+        makeTempFileScoped: (options) =>
+          Effect.acquireRelease(fs.makeTempFile(options), () => Effect.die(new Error("EBUSY"))),
+      })
+      const exit = yield* Effect.flatMap(Display, (d) => d.log("newest", "info")).pipe(
+        Effect.provide(JsonDisplayLive.pipe(Layer.provide(busy))),
+        Effect.exit,
+      )
+      expect(exit._tag).toBe("Success")
+    }).pipe(Effect.provide(memoryFsLayer({ ".pix/logs/events.jsonl": fullLog }))),
+  )
+
+  it.effect("prints the result of a command when the log cannot be written", () =>
+    Effect.gen(function* () {
+      const write = vi.spyOn(process.stdout, "write").mockReturnValue(true)
+      const print = vi.spyOn(console, "log").mockReturnValue()
+      yield* (yield* Display).json({ ok: true })
+      const written = write.mock.calls.map(([text]) => text)
+      const printed = print.mock.calls
+      write.mockRestore()
+      print.mockRestore()
+      expect(written).toEqual(['{"ok":true}\n'])
+      expect(printed).toEqual([])
+      // A file has the name of the log directory.
+    }).pipe(Effect.provide(makeJsonDisplayLayer({ ".pix/logs": "" }))),
   )
 
   it.effect("records spinner start/stop entries", () =>

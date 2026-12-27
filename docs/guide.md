@@ -437,7 +437,7 @@ Limits:
 
 If `XDG_CACHE_HOME` is set on Linux or macOS, it replaces `~/.cache`. [Other variables](./llama-cpp.md#environment-variables) concern the models and the network.
 
-The `.pix` folder also has `logs/events.jsonl` with the messages of the commands. This includes the source text of all results of `pix query`, also with `--json`, unless it ran with `--no-content`. Queries over MCP do not write their results there. You can delete the file at any time. Linked worktrees share a copy of the main checkout's index in the `pix` folder of the Git directory.
+The `.pix` folder also has `logs/events.jsonl` with the messages of the commands, one JSON object per line. For `pix query` these are the search text and the files, lines, and scores of the results, without their source text. The file holds up to about 1 MiB, then pix deletes the older half. You can delete it at any time. The [query log](#query-log) has more details of each search and also covers MCP. Linked worktrees share a copy of the main checkout's index in the `pix` folder of the Git directory.
 
 The index also contains the text of PDF files. All projects share the models, the parsers, and the cache. The cache holds up to about 1 GiB of hashes, vectors, and line numbers, no source text. `PIX_EMBEDDING_CACHE=off` turns it off, and `pix cache clear` empties it.
 
@@ -489,7 +489,7 @@ OpenCode uses another layout in `~/.config/opencode/config.json`:
 
 ### Query log
 
-`pix query` and `pix mcp` write each query to a file per day in `~/.cache/pix/queries`, one JSON object per line. `client` is `cli` or `mcp`. The object also has the arguments, the duration, and the files found with their lines and scores, or the error. Only searches of a single project have the score of each ranking. A query that takes its text from an alias has just the name of the alias. The log contains no source text, stays on this machine, and is deleted after 30 days. `PIX_QUERY_LOG=off` turns it off, and a path moves it.
+`pix query` and `pix mcp` write each query to a file per day in `~/.cache/pix/queries`, one JSON object per line. `client` is `cli` or `mcp`. The object also has the arguments, the duration, and the files found with their lines and scores, or the error. Only searches of a single project have the score of each ranking. A query that takes its text from an alias has just the name of the alias. The log contains no source text of results, but an error can quote what a model server answered, and with it text that pix sent. It stays on this machine and is deleted after 30 days. `PIX_QUERY_LOG=off` turns it off, and a path moves it.
 
 This lists the questions of all days with the first file found:
 

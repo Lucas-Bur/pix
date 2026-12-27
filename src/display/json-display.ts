@@ -16,9 +16,10 @@ export const JsonDisplayLive = Layer.effect(
     return {
       intro: (title) => appendLogEntry(fs, { type: "intro", title }),
       outro: (message) => appendLogEntry(fs, { type: "outro", message }),
-      log: (message, severity) => appendLogEntry(fs, { severity, message }),
+      log: (message, severity, logged = message) =>
+        appendLogEntry(fs, { severity, message: logged }),
       note: (content, title) => appendLogEntry(fs, { type: "note", content, title }),
-      text: (message) => appendLogEntry(fs, { type: "text", message }),
+      text: (_message, logged) => appendLogEntry(fs, { type: "text", message: logged }),
       table: (header, rows) => appendLogEntry(fs, { type: "table", header, rows }),
       spinner: <A, E, R>(message: string, effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
         withLoggedEffect(fs, effect, { type: "spinner-start", message }, { type: "spinner-stop" }),

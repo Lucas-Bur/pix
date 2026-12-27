@@ -1,4 +1,4 @@
-import { appendFile, readdir, writeFile } from "node:fs/promises"
+import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { expect, it } from "@effect/vitest"
@@ -38,6 +38,9 @@ it("indexes a project, finds an edited file, and rebuilds after a reset", async 
     endLine: 19,
     text: expect.stringContaining("retryWithBackoff"),
   })
+  const log = await readFile(join(root, ".pix/logs/events.jsonl"), "utf8")
+  expect(log).toContain("src/retry.ts:1-19")
+  expect(log).not.toContain("retryWithBackoff(")
   expect((await query("how to roll back a release")).results[0]).toMatchObject({
     file: "docs/deployment.md",
     startLine: 1,
@@ -76,6 +79,26 @@ it("indexes a project, finds an edited file, and rebuilds after a reset", async 
     cacheHits: 6,
     cacheMisses: 0,
   })
+})
+
+it("keeps the event log readable while several processes shorten it", async () => {
+  const { root, json } = await openFixture("ts-docs")
+  await json("init")
+  const file = join(root, ".pix/logs/events.jsonl")
+  await mkdir(join(root, ".pix/logs"), { recursive: true })
+  const line = `${JSON.stringify({ timestamp: "2026-12-01T00:00:00.000Z", message: "old" })}\n`
+  await writeFile(file, line.repeat(Math.floor(1024 ** 2 / line.length)))
+
+  await Promise.all(Array.from({ length: 12 }, () => json("status")))
+
+  const log = await readFile(file, "utf8")
+  expect(log.length).toBeLessThan(600_000)
+  const entries = log
+    .trimEnd()
+    .split("\n")
+    .map((entry): unknown => JSON.parse(entry))
+  expect(entries.at(-1)).toMatchObject({ timestamp: expect.not.stringContaining("2026-12-01") })
+  expect(await readdir(join(root, ".pix/logs"))).toEqual(["events.jsonl"])
 })
 
 it("searches Go, YAML, German text, and a file with a very long word", async () => {

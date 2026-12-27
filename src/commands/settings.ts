@@ -205,7 +205,7 @@ export const showProjectConfig = Effect.gen(function* () {
       Effect.catchTag("ConfigNotFoundError", () => Effect.succeed(DEFAULT_CONFIG)),
     ),
   )
-  yield* display.text(JSON.stringify(status, null, 2))
+  yield* display.text(JSON.stringify(status, null, 2), "Settings shown")
   yield* display.json(status)
 }).pipe(Effect.catch(reportError))
 

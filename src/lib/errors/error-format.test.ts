@@ -80,11 +80,6 @@ test("formatError coerces non-string _tag to string", () => {
   expectError(result, { code: "UNKNOWN", message: "not found" })
 })
 
-test("formatError maps DisplayLogError to DISPLAY_LOG_ERROR", () => {
-  const result = formatError({ _tag: "DisplayLogError", message: "log failed" })
-  expect(result.code).toBe("DISPLAY_LOG_ERROR")
-})
-
 test("formatError maps UnsupportedFormat to UNSUPPORTED_FORMAT", () => {
   const result = formatError({ _tag: "UnsupportedFormat", message: "bad format" })
   expect(result.code).toBe("UNSUPPORTED_FORMAT")

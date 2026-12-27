@@ -354,9 +354,9 @@ Methods:
 | ---------------------------- | --------------------------------------------------------------------------- | ------------------- | -------------- |
 | `intro(title)`               | Opens a frame header                                                        | `clack.intro`       | no-op          |
 | `outro(msg)`                 | Closes a frame                                                              | `clack.outro`       | no-op          |
-| `log(msg, sev)`              | Styled permanent line (severity: info/success/warn/error)                   | `clack.log.*`       | no-op          |
+| `log(msg, sev, logged?)`     | Styled permanent line (severity: info/success/warn/error)                   | `clack.log.*`       | no-op          |
 | `note(content, title?)`      | Boxed note block                                                            | `clack.note`        | no-op          |
-| `text(msg)`                  | Plain unstyled output line                                                  | `clack.log.message` | no-op          |
+| `text(msg, logged?)`         | Plain unstyled output line. The event log contains only `logged`            | `clack.log.message` | no-op          |
 | `spinner(msg, eff)`          | Wrap effect with spinner (live text updates via `d.updateInteractive`)      | runs spinner        | runs effect    |
 | `progress(opts, eff)`        | Wrap effect with progress bar (also accepts `d.updateInteractive` payloads) | runs bar            | runs effect    |
 | `updateInteractive(payload)` | Update text & optionally advance progress bar                               | see below           | no-op          |
@@ -383,6 +383,12 @@ Three implementations:
 - **SilentDisplay** (tests): records `DisplayEntry[]` to a `Ref` for test assertions. Spinner/progress entries are recorded on scope entry (before the wrapped effect runs) for reliable assertions regardless of outcome.
 
 **`DisplayEntry`**: Defined via `Data.TaggedEnum<{ intro, outro, log, note, text, spinner, progress, updateInteractive, json }>`. Provides typed constructors (`DisplayEntry.log({ message, severity })`) instead of manual `{ _tag: "log" as const, ... }` objects.
+
+### Event Log
+
+`.pix/logs/events.jsonl` has the messages of the CLI commands. `appendLogEntry` in `src/display/logging.ts` writes it, keeps
+it below about 1 MiB, and never fails a command. `d.text` logs only its second argument, because the text can have source
+text. The query log (`src/services/query-log.ts`) is separate.
 
 ### Silent Display (test)
 

@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest"
 import type { FileTree } from "@lucas-bur/effect-memfs"
 import { Effect, Layer, Ref } from "effect"
+import { FileSystem } from "effect/FileSystem"
 import { vi } from "vitest"
 
 import { testClipboard } from "../../tests/test-utils/clipboard.js"
@@ -14,8 +15,11 @@ import {
   runCommand,
 } from "../../tests/test-utils/command.js"
 import { makeLargeIndexSeed, TEST_CONFIG_JSON } from "../../tests/test-utils/fixtures.js"
+import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer, type TestIndexSeed } from "../../tests/test-utils/testLayer.js"
+import { ClackDisplayLive } from "../display/clack-display.js"
+import { JsonDisplayLive } from "../display/json-display.js"
 import { ClipboardError } from "../domain/errors.js"
 import { Clipboard, ProjectRegistry, ProjectSearch, QueryLog } from "../domain/ports.js"
 import { ScannerLive } from "../services/scanner.js"
@@ -47,12 +51,50 @@ it.effect("pix query --json outputs search results", () => {
   return Effect.gen(function* () {
     yield* effect
     const entries = yield* Ref.get(ref)
-    expect(entries[0]._tag).toBe("spinner")
+    expect(entries.map(({ _tag }) => _tag)).toContain("spinner")
     yield* expectJsonEntry(ref, (data) => {
       expect(resultsOf(data).length).toBeGreaterThan(0)
     })
   })
 })
+
+it.effect.each([
+  { mode: "with --json", displayLayer: JsonDisplayLive },
+  { mode: "without --json", displayLayer: ClackDisplayLive },
+])(
+  "pix query $mode logs the search text and the places of the results without source text",
+  ({ displayLayer }) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem
+      const write = vi.spyOn(process.stdout, "write").mockReturnValue(true)
+      const query = `test query\na${"🔍".repeat(100)}`
+      const output = yield* run(["query", "--context-lines", "1", "--alias", "saved"]).pipe(
+        Effect.andThen(Effect.sync(() => write.mock.calls.join(""))),
+        Effect.provide(
+          testLayer({
+            contents: {
+              ...indexFixtures,
+              ".pix/aliases.json": JSON.stringify({ saved: { query, options: {} } }),
+            },
+            indexSeed,
+            displayLayer: displayLayer.pipe(Layer.provide(Layer.succeed(FileSystem, fs))),
+          }),
+        ),
+        Effect.ensuring(Effect.sync(() => write.mockRestore())),
+      )
+      const log = yield* fs.readFileString(".pix/logs/events.jsonl")
+      expect(log).toContain(JSON.stringify(`Searching for: ${query}`))
+      // The terminal gets one short line without half an emoji.
+      expect(output.isWellFormed()).toBe(true)
+      expect(output.includes("Searching for: test query a🔍")).toBe(
+        displayLayer === ClackDisplayLive,
+      )
+      expect(output).not.toContain(query.slice(11))
+      expect(log).toContain("src/a.ts:1-2")
+      expect(log).toContain("src/b.ts:1-1")
+      expect(log).not.toContain("const")
+    }).pipe(Effect.provide(memoryFsLayer({ ".pix/config.json": "{}" }))),
+)
 
 it.effect("pix query with --top flag clamps to valid range", () => {
   const { ref, effect } = runQuery(["--json", "--top", "3", "search term"])
