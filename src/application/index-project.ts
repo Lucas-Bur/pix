@@ -27,6 +27,7 @@ import {
   ParserStore,
   type IndexOptions,
   type IndexSnapshot,
+  type PersistIndexInput,
   type IndexStatus,
 } from "../domain/ports.js"
 import type { ExcludedRepositories } from "../domain/repositories.js"
@@ -93,6 +94,35 @@ interface VectorChannel<V> {
   readonly known: Map<string, V>
 }
 
+/** What decides which vectors are known and how the others are computed. */
+interface EmbeddingInput {
+  readonly chunks: PreparedFiles["chunks"]
+  readonly fileStarts: PreparedFiles["fileStarts"]
+  /** Previous index. Its vectors are reused per model, also when chunks have another size now. */
+  readonly snapshot: Option.Option<IndexSnapshot>
+  readonly contract: IndexContract
+  /** Number of texts per request to each model. */
+  readonly batchSizes: { readonly dense: number; readonly sparse: number }
+}
+
+/** Vectors that a run needs, after a look into the previous index and the shared cache. */
+interface VectorPlan {
+  /** Number of vectors to compute. `compute` advances the active progress bar by one for each. */
+  readonly missing: number
+  /** Dense vectors that need no inference. */
+  readonly cacheHits: number
+  /** Dense vectors to compute. */
+  readonly cacheMisses: number
+  /** Compute the missing vectors and join them with the known ones. */
+  readonly compute: Effect.Effect<ComputedVectors, IndexError>
+}
+
+/** Vectors of all chunks and files, ready for `IndexStore.persistIndex`. */
+interface ComputedVectors extends Pick<PersistIndexInput, "chunks" | "fileVectors"> {
+  readonly denseBatchMs: number
+  readonly sparseBatchMs: number
+}
+
 const sortDiagnostics = (diagnostics: readonly IndexDiagnostic[]): readonly IndexDiagnostic[] =>
   [...diagnostics].sort(
     (left, right) =>
@@ -126,7 +156,6 @@ const make = Effect.gen(function* () {
     readonly eff: ReturnType<typeof mergeConfig>
     readonly config: Config
     readonly contractMatches: boolean
-    readonly sparseContractMatches: boolean
     readonly start: number
     readonly excludedRepositories: readonly ExcludedRepositories[]
   }
@@ -228,9 +257,6 @@ const make = Effect.gen(function* () {
       // Another writer may have committed since the check. Only reuse data from this snapshot.
       const snapshot = yield* indexStore.loadIndexSnapshot(contract)
       const contractMatches = Option.isSome(snapshot) && fitsContract(snapshot.value, contract)
-      const sparseContractMatches =
-        Option.isSome(snapshot) &&
-        sparseContractsEqual(snapshot.value.sparseContract, sparseEmbedder.contract)
       // A refresh limited by onlyPaths keeps every other file as it was indexed before.
       if (contractMatches) {
         for (const { file, mtimeMs, size } of snapshot.value.files) {
@@ -270,7 +296,6 @@ const make = Effect.gen(function* () {
         countTokens,
         snapshot,
         contractMatches,
-        sparseContractMatches,
         contract,
         missingParser,
         outdatedFiles: outdated(previousDiagnostics),
@@ -341,20 +366,18 @@ const make = Effect.gen(function* () {
       return (yield* Clock.currentTimeMillis) - start
     })
 
-  /** Compute all missing vectors, then replace the index in one short transaction. */
-  const embedAndPersistChunks = (
-    ctx: IndexContext,
-    { chunks, files, fileStarts, documentTexts }: PreparedFiles,
-    identifierIndex: IdentifierIndexMaps,
-    retainedIndexes: ReadonlyMap<number, number>,
-    diagnostics: readonly IndexDiagnostic[],
-  ) =>
+  const planVectors = ({
+    chunks,
+    fileStarts,
+    snapshot,
+    contract,
+    batchSizes,
+  }: EmbeddingInput): Effect.Effect<VectorPlan> =>
     Effect.gen(function* () {
-      const { contract } = ctx
       const { model, dims, sparseContract } = contract
       const dense: VectorChannel<Embedding> = {
         label: "Dense",
-        batchSize: ctx.eff.batchSize,
+        batchSize: batchSizes.dense,
         keyOf: (hash) => embeddingCacheKey(hash, model, dims),
         embed: (texts) => embedWithinLimit(embedder, texts),
         encode: ({ vector }) => encodeDense(vector),
@@ -366,15 +389,19 @@ const make = Effect.gen(function* () {
       }
       const sparse: VectorChannel<SparseVector> = {
         label: "Sparse",
-        batchSize: ctx.config.sparseEmbedder.batchSize,
+        batchSize: batchSizes.sparse,
         keyOf: (hash) => sparseEmbeddingCacheKey(hash, sparseContract),
         embed: sparseEmbedder.batch,
         encode: encodeSparse,
         decode: decodeSparse,
         known: new Map(),
       }
-      if (Option.isSome(ctx.snapshot)) {
-        const { entries, fileVectors, meta } = ctx.snapshot.value
+      if (Option.isSome(snapshot)) {
+        const { entries, fileVectors, meta } = snapshot.value
+        const sparseContractMatches = sparseContractsEqual(
+          snapshot.value.sparseContract,
+          sparseContract,
+        )
         for (const { contentHash: hash, vector } of fileVectors) {
           dense.known.set(embeddingCacheKey(hash, meta.model, meta.dims), {
             vector,
@@ -386,7 +413,7 @@ const make = Effect.gen(function* () {
             vector,
             dims: meta.dims,
           })
-          if (ctx.sparseContractMatches) sparse.known.set(sparse.keyOf(hash), sparseVector)
+          if (sparseContractMatches) sparse.known.set(sparse.keyOf(hash), sparseVector)
         }
       }
       const changed = chunks.flatMap((chunk): readonly HashedText[] =>
@@ -399,32 +426,16 @@ const make = Effect.gen(function* () {
       const denseTexts = [...changed, ...changedStarts]
       const missingDense = yield* findMissing(dense, denseTexts)
       const missingSparse = yield* findMissing(sparse, changed)
-      const bm25Index = rebuildBm25Index(
-        Option.match(ctx.snapshot, { onNone: () => null, onSome: (value) => value.bm25Index }),
-        retainedIndexes,
-        chunks.flatMap((chunk, index) => ("text" in chunk ? [{ index, text: chunk.text }] : [])),
-        chunks.length,
-      )
-      const sparseIdf =
-        ctx.sparseContractMatches && Option.isSome(ctx.snapshot)
-          ? ctx.snapshot.value.sparseIdf
-          : yield* d.spinner("Loading Sparse term weights...", sparseEmbedder.loadIdf)
-
-      return yield* d.progress(
-        {
-          message: `Preparing ${chunks.length} chunks...`,
-          max: Math.max(1, missingDense.size + missingSparse.size),
-          stopMessage: "SQLite index saved",
-        },
-        Effect.gen(function* () {
+      return {
+        missing: missingDense.size + missingSparse.size,
+        cacheHits: denseTexts.length - missingDense.size,
+        cacheMisses: missingDense.size,
+        compute: Effect.gen(function* () {
           const [denseBatchMs, sparseBatchMs] = yield* Effect.all(
             [embedMissing(dense, missingDense), embedMissing(sparse, missingSparse)],
             { concurrency: 2 },
           )
-          yield* d.updateInteractive(`Writing ${chunks.length} chunks to SQLite...`)
-          const devices = yield* resolveDevices(ctx.snapshot)
-          const stats = yield* indexStore.persistIndex({
-            ...contract,
+          return {
             chunks: chunks.map((chunk) => {
               const { stored } = chunk
               if ("entry" in chunk) {
@@ -443,6 +454,54 @@ const make = Effect.gen(function* () {
               contentHash: hash,
               vector: dense.known.get(dense.keyOf(hash))!.vector,
             })),
+            denseBatchMs,
+            sparseBatchMs,
+          }
+        }),
+      }
+    })
+
+  /** Compute all missing vectors, then replace the index in one short transaction. */
+  const embedAndPersistChunks = (
+    { snapshot, contract, eff, config }: IndexContext,
+    { chunks, files, fileStarts, documentTexts }: PreparedFiles,
+    identifierIndex: IdentifierIndexMaps,
+    retainedIndexes: ReadonlyMap<number, number>,
+    diagnostics: readonly IndexDiagnostic[],
+  ) =>
+    Effect.gen(function* () {
+      const { missing, cacheHits, cacheMisses, compute } = yield* planVectors({
+        chunks,
+        fileStarts,
+        snapshot,
+        contract,
+        batchSizes: { dense: eff.batchSize, sparse: config.sparseEmbedder.batchSize },
+      })
+      const bm25Index = rebuildBm25Index(
+        Option.match(snapshot, { onNone: () => null, onSome: (value) => value.bm25Index }),
+        retainedIndexes,
+        chunks.flatMap((chunk, index) => ("text" in chunk ? [{ index, text: chunk.text }] : [])),
+        chunks.length,
+      )
+      const sparseIdf =
+        Option.isSome(snapshot) &&
+        sparseContractsEqual(snapshot.value.sparseContract, contract.sparseContract)
+          ? snapshot.value.sparseIdf
+          : yield* d.spinner("Loading Sparse term weights...", sparseEmbedder.loadIdf)
+
+      return yield* d.progress(
+        {
+          message: `Preparing ${chunks.length} chunks...`,
+          max: Math.max(1, missing),
+          stopMessage: "SQLite index saved",
+        },
+        Effect.gen(function* () {
+          const { denseBatchMs, sparseBatchMs, ...vectors } = yield* compute
+          yield* d.updateInteractive(`Writing ${chunks.length} chunks to SQLite...`)
+          const devices = yield* resolveDevices(snapshot)
+          const stats = yield* indexStore.persistIndex({
+            ...contract,
+            ...vectors,
             documentTexts,
             identifierIndex,
             bm25Index,
@@ -452,14 +511,7 @@ const make = Effect.gen(function* () {
             diagnostics,
             devices,
           })
-          return {
-            stats,
-            devices,
-            cacheHits: denseTexts.length - missingDense.size,
-            cacheMisses: missingDense.size,
-            denseBatchMs,
-            sparseBatchMs,
-          }
+          return { stats, devices, cacheHits, cacheMisses, denseBatchMs, sparseBatchMs }
         }),
       )
     })
