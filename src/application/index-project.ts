@@ -113,6 +113,24 @@ interface FileStart {
 /** Chunk to store, either changed or taken over from the previous index. */
 type PreparedChunk = ChangedChunk | { readonly stored: StoredChunk; readonly entry: ChunkEntry }
 
+/** Files of one run and what decides how to prepare them. */
+interface PreparationInput {
+  readonly knownFiles: readonly ScannedFile[]
+  /** Previous index. Its files are only reused when it fits the contract. */
+  readonly snapshot: Option.Option<IndexSnapshot>
+  readonly contract: IndexContract
+  /** Files to read again: without a parser until now, or stopped by a limit. */
+  readonly outdatedFiles: ReadonlySet<string>
+  /** Parser that a file needs and that is not usable. */
+  readonly missingParser: (file: string) => ParserName | undefined
+  /** Diagnostics from the previous index and the scan. */
+  readonly knownDiagnostics: readonly IndexDiagnostic[]
+  readonly countTokens: ChunkingOptions["countTokens"]
+  readonly config: Pick<Config, "overlapLines" | "secretPatterns">
+  /** Number of files prepared at the same time. */
+  readonly concurrency: number
+}
+
 interface PreparedFiles {
   readonly chunks: readonly PreparedChunk[]
   /** Names declared in changed files, with positions in `chunks`. */
@@ -122,6 +140,8 @@ interface PreparedFiles {
   readonly fileStarts: readonly FileStart[]
   readonly documentTexts: readonly DocumentText[]
   readonly reusedFiles: number
+  /** The known diagnostics, without outdated ones of changed files and with the new ones. */
+  readonly diagnostics: readonly IndexDiagnostic[]
 }
 
 /** One kind of vector: its keys in the shared cache, its encoder, and the vectors known so far. */
@@ -333,20 +353,11 @@ const make = Effect.gen(function* () {
   const identifierExtractor = yield* IdentifierExtractor
   const parserStore = yield* ParserStore
 
-  interface IndexContext {
+  interface IndexContext extends PreparationInput {
     readonly eff: ReturnType<typeof mergeConfig>
     readonly config: Config
-    readonly knownFiles: ScannedFile[]
-    readonly diagnostics: Ref.Ref<readonly IndexDiagnostic[]>
-    readonly chunkingOptions: ChunkingOptions
-    readonly snapshot: Option.Option<IndexSnapshot>
     readonly contractMatches: boolean
     readonly sparseContractMatches: boolean
-    readonly contract: IndexContract
-    /** Parser that a file needs and that is not usable. */
-    readonly missingParser: (file: string) => ParserName | undefined
-    /** Files to read again: without a parser until now, or stopped by a limit. */
-    readonly outdatedFiles: ReadonlySet<string>
     readonly start: number
     readonly excludedRepositories: readonly ExcludedRepositories[]
   }
@@ -465,7 +476,7 @@ const make = Effect.gen(function* () {
             ({ file }) => knownPaths.has(file) || (contractMatches && !isSelected(file)),
           ),
       })
-      const diagnostics = yield* Ref.make<readonly IndexDiagnostic[]>([
+      const knownDiagnostics: readonly IndexDiagnostic[] = [
         ...previousDiagnostics,
         ...scanResult.skipped
           .filter((s) => !s.reason.startsWith("Ignored by config pattern") && isSelected(s.path))
@@ -480,27 +491,21 @@ const make = Effect.gen(function* () {
           file,
           message: UNKNOWN_FILE_TYPE,
         })),
-      ])
-
-      const chunkingOptions: ChunkingOptions = {
-        maxTokens,
-        overlapLines: config.overlapLines,
-        countTokens,
-        onDiagnostic: (diagnostic) => Ref.update(diagnostics, (prev) => [...prev, diagnostic]),
-      }
+      ]
 
       return {
         eff,
         config,
         knownFiles,
-        diagnostics,
-        chunkingOptions,
+        knownDiagnostics,
+        countTokens,
         snapshot,
         contractMatches,
         sparseContractMatches,
         contract,
         missingParser,
         outdatedFiles: outdated(previousDiagnostics),
+        concurrency: eff.concurrency,
         start,
         excludedRepositories: scanResult.excludedRepositories,
       }
@@ -524,14 +529,11 @@ const make = Effect.gen(function* () {
   }
 
   /** Split a file, or reuse the boundaries when any project already split the same content. */
-  const chunkFileWith = ({
-    chunkingOptions,
-    contract,
-    diagnostics,
-    missingParser,
-  }: IndexContext): ChunkFile => {
-    const { maxTokens, overlapLines } = chunkingOptions
-    const { model, sparseContract } = contract
+  const chunkFileWith = (
+    { contract, countTokens, config: { overlapLines }, missingParser }: PreparationInput,
+    diagnostics: Ref.Ref<readonly IndexDiagnostic[]>,
+  ): ChunkFile => {
+    const { model, sparseContract, chunkTokens: maxTokens } = contract
     const settings = JSON.stringify([model, sparseContract, maxTokens, overlapLines])
     return (text, file, fileHash) =>
       Effect.gen(function* () {
@@ -544,11 +546,13 @@ const make = Effect.gen(function* () {
         }
         const reported: IndexDiagnostic[] = []
         const chunks = yield* chunker.chunkText(text, file, {
-          ...chunkingOptions,
+          maxTokens,
+          overlapLines,
+          countTokens,
           onDiagnostic: (diagnostic) =>
             Effect.andThen(
               Effect.sync(() => reported.push(diagnostic)),
-              chunkingOptions.onDiagnostic(diagnostic),
+              Ref.update(diagnostics, (entries) => [...entries, diagnostic]),
             ),
         })
         // A parser installed or removed during this run would store the chunks under the wrong key.
@@ -560,9 +564,10 @@ const make = Effect.gen(function* () {
       })
   }
 
-  const scanAndChunkFiles = (ctx: IndexContext): Effect.Effect<PreparedFiles, IndexError> =>
+  const prepareFiles = (input: PreparationInput): Effect.Effect<PreparedFiles, IndexError> =>
     Effect.gen(function* () {
-      if (ctx.knownFiles.length === 0)
+      const { knownFiles, snapshot, contract, outdatedFiles, knownDiagnostics } = input
+      if (knownFiles.length === 0)
         return {
           chunks: [],
           identifiers: [],
@@ -570,12 +575,13 @@ const make = Effect.gen(function* () {
           fileStarts: [],
           documentTexts: [],
           reusedFiles: 0,
+          diagnostics: knownDiagnostics,
         }
 
-      yield* d.updateInteractive(`Checking and chunking ${ctx.knownFiles.length} files...`)
+      yield* d.updateInteractive(`Checking and chunking ${knownFiles.length} files...`)
       const reusable =
-        ctx.contractMatches && Option.isSome(ctx.snapshot)
-          ? ctx.snapshot.value
+        Option.isSome(snapshot) && fitsContract(snapshot.value, contract)
+          ? snapshot.value
           : { files: [], entries: [], fileVectors: [], documentTexts: [] }
       const previousFiles = new Map(reusable.files.map((file) => [file.file, file]))
       const previousStarts = new Map(
@@ -591,26 +597,28 @@ const make = Effect.gen(function* () {
         if (known) known.push(entry)
         else previousEntries.set(entry.file, [entry])
       }
-      const chunkFile = chunkFileWith(ctx)
-      const secretPatterns = ctx.config.secretPatterns.map((pattern) => new RegExp(pattern))
+      const diagnostics = yield* Ref.make(knownDiagnostics)
+      const chunkFile = chunkFileWith(input, diagnostics)
+      const secretPatterns = input.config.secretPatterns.map((pattern) => new RegExp(pattern))
       const prepared = yield* Effect.forEach(
-        [...ctx.knownFiles].sort((left, right) => left.path.localeCompare(right.path)),
+        [...knownFiles].sort((left, right) => left.path.localeCompare(right.path)),
         (file) =>
           prepareFile({
             file,
-            previous: ctx.outdatedFiles.has(file.path) ? undefined : previousFiles.get(file.path),
+            previous: outdatedFiles.has(file.path) ? undefined : previousFiles.get(file.path),
             previousEntries: previousEntries.get(file.path) ?? [],
             previousStart: previousStarts.get(file.path),
             previousText: previousTexts.get(file.path),
             extractor,
             identifierExtractor,
             chunkFile,
-            diagnostics: ctx.diagnostics,
+            diagnostics,
             secretPatterns,
           }),
-        { concurrency: ctx.eff.concurrency },
+        { concurrency: input.concurrency },
       )
-      for (const { kind, file, startLine } of yield* Ref.get(ctx.diagnostics)) {
+      const allDiagnostics = yield* Ref.get(diagnostics)
+      for (const { kind, file, startLine } of allDiagnostics) {
         if (kind === "skipped-secret")
           yield* d.log(`Skipped ${file}: possible secret on line ${startLine}`, "warn")
       }
@@ -625,6 +633,7 @@ const make = Effect.gen(function* () {
             : [],
         ),
         reusedFiles: prepared.filter(({ reused }) => reused).length,
+        diagnostics: allDiagnostics,
       }
     })
 
@@ -847,7 +856,7 @@ const make = Effect.gen(function* () {
             yield* embedder.prepare
           }
           const backendSetupMs = (yield* Clock.currentTimeMillis) - setupStart
-          const prepared = yield* scanAndChunkFiles(ctx)
+          const prepared = yield* prepareFiles(ctx)
           const retainedIndexes = new Map(
             prepared.chunks.flatMap((chunk, index) =>
               "entry" in chunk ? [[chunk.entry.index, index] as const] : [],
@@ -867,7 +876,7 @@ const make = Effect.gen(function* () {
       if ("status" in scanned) return yield* freshIndexResult(scanned, brief)
       const { ctx, prepared, backendSetupMs, identifierIndex, retainedIndexes } = scanned
       const preparedAt = yield* Clock.currentTimeMillis
-      const diagnostics = sortDiagnostics(yield* Ref.get(ctx.diagnostics))
+      const diagnostics = sortDiagnostics(prepared.diagnostics)
       const missingParsers = yield* missingParsersOf(diagnostics)
       const { stats, devices, cacheHits, cacheMisses, denseBatchMs, sparseBatchMs } =
         yield* embedAndPersistChunks(ctx, prepared, identifierIndex, retainedIndexes, diagnostics)
