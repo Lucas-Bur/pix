@@ -1,5 +1,34 @@
 # Changelog
 
+## [3.0.0](https://github.com/Lucas-Bur/pix/compare/pix-v2.0.0...pix-v3.0.0) (2026-12-27)
+
+### Breaking changes
+
+- The `score` of a result is now the similarity of its own text to the query, from 0 to 1, and the command line prints it as `similarity`. It no longer defines the order. Scripts that sort by `score` must use `rank`, and fixed thresholds need new values, because the scores are lower. [#297](https://github.com/Lucas-Bur/pix/pull/297)
+- An unknown setting in `.pix/config.json` is an error that names the setting and the valid names. Correct or delete these names, also those that older versions of pix wrote. [#303](https://github.com/Lucas-Bur/pix/pull/303)
+
+### Features
+
+- Results that contain more of the words of the query rank higher. [#310](https://github.com/Lucas-Bur/pix/pull/310)
+- Test files rank a little lower by default, unless the query is about tests. `pix config --lower-tests off` switches it off. [#310](https://github.com/Lucas-Bur/pix/pull/310)
+
+### Bug fixes
+
+- `pix query --copy` prints the results even if it cannot use the clipboard, and still ends with exit code 1 in this case. On Linux, the copied text stays in the clipboard after pix ends. [#304](https://github.com/Lucas-Bur/pix/pull/304)
+- A command that fails writes its complete output before it ends, also to a slow reader. [#304](https://github.com/Lucas-Bur/pix/pull/304)
+- `.pix/logs/events.jsonl` contains the full search text, but no longer the source text of the results, and stays at about 1 MiB. [#306](https://github.com/Lucas-Bur/pix/pull/306)
+- `pix mcp` ends when its client is gone and left output unread. [#309](https://github.com/Lucas-Bur/pix/pull/309)
+- sqlite-vector 1.2.0 is under the Apache License 2.0. The version before required a commercial license for some uses. [#295](https://github.com/Lucas-Bur/pix/pull/295)
+
+### Documentation
+
+- The README names a solution for common problems with the results, and the guide explains how to write a query and choose a model. [#294](https://github.com/Lucas-Bur/pix/pull/294)
+
+### Upgrade
+
+- Existing indexes stay valid.
+- Projects that saved their settings before this version keep the old rank of test files. `pix config --lower-tests on` changes it.
+
 ## [2.0.0](https://github.com/Lucas-Bur/pix/compare/pix-v1.6.0...pix-v2.0.0) (2026-12-25)
 
 ### Breaking changes
