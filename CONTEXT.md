@@ -459,6 +459,11 @@ Domain models and contracts — no infrastructure I/O. Entities (`Config`, `Chun
 
 Use cases as `Context.Service` classes. Orchestration only — declares port dependencies via `yield*`, never touches files or models directly. Examples: `InitProject`, `IndexProject`, `QueryProject`, `GetStatus`.
 
+`IndexProject` decides the order of a run and what the user sees at its end. Two modules do most of the work.
+`makePrepareFiles` (`prepare-files.ts`) turns files into chunks and identifiers and decides which files of the previous
+index stay. `makePlanVectors` (`plan-vectors.ts`) finds known vectors in the previous index and the shared cache, and
+computes the others.
+
 ### Infrastructure Layer (`src/services/`)
 
 Concrete adapters implementing domain ports. Reads/writes files, starts llama-server, shells out. Each provides an `Effect.Layer` for its port tag.
@@ -579,7 +584,7 @@ Domain-level lookup table mapping file extensions to processing functions (`Cont
 
 ### Secret Patterns
 
-`secretPatterns` in the config lists regular expressions for credentials. `IndexProject` checks the text of
+`secretPatterns` in the config lists regular expressions for credentials. `prepare-files.ts` checks the text of
 each new or changed file and stores a match as a `skipped-secret` diagnostic with its line, never with the
 matched text. The file stays in the manifest without chunks, so the freshness check still works. The defaults
 contain only formats that identify a credential on their own.

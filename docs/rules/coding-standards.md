@@ -88,6 +88,8 @@
 - NEVER use `Effect.log*` — errors must flow through return types or the error channel
 
 - Access services from the Effect environment inside Effect workflows. Pass services as function parameters only for pure helpers or deliberately dependency-free functions.
+- Move a large step of a use case into a module that captures its services once and returns the step, like `makePrepareFiles`
+  in `src/application/prepare-files.ts`. It needs no `Context.Service`, because nothing replaces it.
 - Prefer named reusable effects only when they are reused or clarify a workflow. Do not wrap a single inline operation in a local `() => Effect...` function just to call it once.
 - Use `Effect.fn` for named, reusable workflows where tracing/diagnostics or a stable semantic boundary help. Do not use it as ceremony for trivial one-off local code.
 - If an effect does not need runtime parameters and is used once, inline it. If it needs parameters, a plain function returning `Effect` is fine.
