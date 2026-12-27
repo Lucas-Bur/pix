@@ -276,7 +276,12 @@ pix config --lower-tests off
 pix config show
 ```
 
-`pix config show` prints all settings, including defaults that the file leaves out. The other settings are changed in the file. If a setting has a wrong type or value, searching fails and names it, and so does `pix doctor`.
+`pix config show` prints all settings, including defaults that the file leaves out. The other settings are changed in the file. If a setting has an unknown name, or a wrong type or value, searching fails and names it, and so does `pix doctor`:
+
+```text
+■  problem · Settings: Invalid .pix/config.json. sparseEmbedder.batchsize: Unknown setting. Valid names: device, batchSize
+│  Next: Fix .pix/config.json, or delete it to start with the defaults
+```
 
 | Setting            | Default                   | Meaning                                                                                                                                          |
 | ------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |

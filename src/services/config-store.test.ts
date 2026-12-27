@@ -10,7 +10,8 @@ const expectLeft = <A>(result: Result.Result<unknown, A>): A => {
 }
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { memoryFsLayer } from "../../tests/test-utils/memfs.js"
-import { DEFAULT_CONFIG } from "../domain/config.js"
+import { DEFAULT_CONFIG, llamaEmbedder } from "../domain/config.js"
+import { DEFAULT_RERANKER, LLAMA_EMBEDDING_PRESETS } from "../domain/llama-models.js"
 import { ConfigStore } from "../domain/ports.js"
 import { ConfigStoreLive } from "./config-store.js"
 
@@ -246,4 +247,61 @@ it.effect("ConfigStore.readConfig uses the main checkout in a new worktree", () 
       }),
     ),
   ),
+)
+
+it.effect("readConfig rejects unknown settings on every level and lists the valid names", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip((yield* ConfigStore).readConfig)
+    expect(error._tag).toBe("ConfigValidationError")
+    expect(error.message).toContain("ignorePaths: Unknown setting. Valid names: chunkTokens, ")
+    expect(error.message).toContain(
+      "sparseEmbedder.batchsize: Unknown setting. Valid names: device, batchSize; ",
+    )
+    for (const path of ["embedder.llamaServer.uri", "reranker.enable", "pathWeights.0.path"])
+      expect(error.message).toContain(`${path}: Unknown setting`)
+    expect(error.message).toContain("overlapLines: Expected number")
+  }).pipe(
+    Effect.provide(
+      makeLayer({
+        ".pix/config.json": JSON.stringify({
+          ignorePaths: ["docs/"],
+          overlapLines: "ten",
+          embedder: { llamaServer: { uri: "http://127.0.0.1:8080" } },
+          sparseEmbedder: { batchsize: 8 },
+          reranker: { url: "http://127.0.0.1:8091", candidates: 20, enable: true },
+          pathWeights: [{ path: ["docs/"], paths: [], weight: 0.5 }],
+        }),
+      }),
+    ),
+  ),
+)
+
+it.effect("readConfig names a misspelled server of a model without a preset", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip((yield* ConfigStore).readConfig)
+    expect(error.message).toContain("embedder.lamaServer: Unknown setting")
+  }).pipe(
+    Effect.provide(
+      makeLayer({
+        ".pix/config.json": JSON.stringify({ embedder: { model: "other", lamaServer: {} } }),
+      }),
+    ),
+  ),
+)
+
+it.effect.each([...LLAMA_EMBEDDING_PRESETS])(
+  "reads what writeConfig wrote for %s",
+  ([model, server]) =>
+    Effect.gen(function* () {
+      const store = yield* ConfigStore
+      const config = {
+        ...DEFAULT_CONFIG,
+        chunkTokens: 100,
+        embedder: llamaEmbedder(model, { ...server, managed: false }),
+        reranker: { ...DEFAULT_RERANKER, enabled: true, managed: true },
+        pathWeights: [{ paths: ["docs/"], weight: 0.5 }],
+      }
+      yield* store.writeConfig(config)
+      expect(yield* store.readConfig).toEqual(config)
+    }).pipe(Effect.provide(makeLayer())),
 )
