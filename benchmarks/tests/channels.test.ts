@@ -448,7 +448,6 @@ describe("retrieval benchmark fixture", () => {
 
   it("fuses the production variant with the weights of a product query", () => {
     const query = "find target"
-    const coverage = buildQueryTermCoverage(query, corpus.bm25Index, corpus.identifierIndex)
     const rankings = {
       identity: [],
       camelcase: [],
@@ -463,26 +462,19 @@ describe("retrieval benchmark fixture", () => {
       sparse: [],
     }
 
-    // The base weight of Dense is four times that of BM25, and the index knows no word of the query.
-    expect(
+    const best = (bm25Idf: number) =>
       fuseProduction(
         query,
         rankings,
+        [{ chunkIndex: 2, score: 1 }],
         { importNames: [], fileStart: [] },
-        coverage,
+        { bm25Idf, camelcase: 0, identity: 0 },
         corpus.chunks,
-      )[0]?.chunkIndex,
-    ).toBe(3)
-    // The base weights would keep the Dense result first here as well.
-    expect(
-      fuseProduction(
-        query,
-        rankings,
-        { importNames: [], fileStart: [] },
-        { bm25Idf: 1, camelcase: 0, identity: 0 },
-        corpus.chunks,
-      )[0]?.chunkIndex,
-    ).toBe(2)
+      )[0]?.chunkIndex
+
+    // Dense decides unless the index knows the words of the query.
+    expect(best(0)).toBe(3)
+    expect(best(1)).toBe(2)
   })
 
   it("keeps equal-weight RRF separate from production routing", () => {

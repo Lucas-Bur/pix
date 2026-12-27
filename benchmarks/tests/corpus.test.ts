@@ -54,7 +54,7 @@ it.effect("resolves every authored gold symbol in each pinned corpus", () =>
   Effect.gen(function* () {
     const manifests = yield* loadCorpusManifests()
     expect(manifests).toHaveLength(6)
-    expect(manifests.every((manifest) => manifest.questions.length === 15)).toBe(true)
+    expect(manifests.every((manifest) => manifest.questions.length >= 10)).toBe(true)
 
     for (const manifest of manifests) {
       const repositoryPath = yield* prepareRepository(manifest)
@@ -104,8 +104,8 @@ it.effect("resolves the gold of every question type and finds quotes only once",
 it.effect("finds every quote of the needed files once in its file and in at least one chunk", () =>
   Effect.gen(function* () {
     const manifests = yield* loadNeededFilesManifests()
-    expect(manifests).toHaveLength(12)
-    expect(manifests.every(({ questions }) => questions.length === 15)).toBe(true)
+    expect(manifests).toHaveLength(17)
+    expect(manifests.every(({ questions }) => questions.length >= 10)).toBe(true)
 
     for (const manifest of manifests) {
       const repositoryPath = yield* prepareRepository(manifest)

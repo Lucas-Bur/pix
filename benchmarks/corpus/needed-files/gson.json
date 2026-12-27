@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 2,
+  "id": "gson",
+  "repository": "https://github.com/google/gson.git",
+  "revision": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+  "language": "Java",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": [],
+  "extensions": [
+    ".c",
+    ".css",
+    ".go",
+    ".h",
+    ".html",
+    ".java",
+    ".jq",
+    ".js",
+    ".json",
+    ".kt",
+    ".l",
+    ".md",
+    ".mjs",
+    ".mod",
+    ".proto",
+    ".py",
+    ".rst",
+    ".sh",
+    ".toml",
+    ".ts",
+    ".tsx",
+    ".txt",
+    ".xml",
+    ".y",
+    ".yaml",
+    ".yml"
+  ],
+  "questions": [
+    {
+      "id": "gson-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the library keep the generic type of a list at run time?",
+        "searchPhrase": "type token generic super type capture",
+        "identifier": "TypeToken"
+      },
+      "parts": [
+        [
+          {
+            "file": "gson/src/main/java/com/google/gson/reflect/TypeToken.java",
+            "text": "private Type getTypeTokenTypeArgument() {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gson-2",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are objects created when a class has no constructor without arguments?",
+        "searchPhrase": "unsafe allocate instance no-args constructor",
+        "identifier": "UnsafeAllocator"
+      },
+      "parts": [
+        [
+          {
+            "file": "gson/src/main/java/com/google/gson/internal/UnsafeAllocator.java",
+            "text": "public abstract class UnsafeAllocator {"
+          },
+          {
+            "file": "gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java",
+            "text": "private <T> ObjectConstructor<T> newUnsafeAllocator("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gson-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "What decides the JSON key of a field when the developer wants snake case?",
+        "searchPhrase": "field naming policy lower case underscores",
+        "identifier": "FieldNamingPolicy"
+      },
+      "parts": [
+        [
+          {
+            "file": "gson/src/main/java/com/google/gson/FieldNamingPolicy.java",
+            "text": "  LOWER_CASE_WITH_UNDERSCORES() {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gson-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are fields skipped that were added in a later version of the data model?",
+        "searchPhrase": "since until version exclusion",
+        "identifier": "Excluder"
+      },
+      "parts": [
+        [
+          {
+            "file": "gson/src/main/java/com/google/gson/internal/Excluder.java",
+            "text": "private boolean isValidVersion(Since since, Until until) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gson-5",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How does the parser cope with input that is not strictly valid JSON, such as comments or single quotes?",
+        "searchPhrase": "lenient json reader comments unquoted",
+        "identifier": "JsonReader"
+      },
+      "parts": [
+        [
+          {
+            "file": "gson/src/main/java/com/google/gson/stream/JsonReader.java",
+            "text": "private int nextNonWhitespace(boolean throwOnEof)"
+          },
+          {
+            "file": "gson/src/main/java/com/google/gson/stream/JsonReader.java",
+            "text": "private void checkLenient() throws"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gson-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are enum constants written and read with custom names?",
+        "searchPhrase": "enum serialized name adapter",
+        "identifier": "EnumTypeAdapter"
+      },
+      "parts": [
+        [
+          {
+            "file": "gson/src/main/java/com/google/gson/internal/bind/EnumTypeAdapter.java",
+            "text": "class EnumTypeAdapter<T extends Enum<T>>"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gson-7",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How can a map with object keys be written as an array of pairs?",
+        "searchPhrase": "complex map key serialization",
+        "identifier": "MapTypeAdapterFactory"
+      },
+      "parts": [
+        [
+          {
+            "file": "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java",
+            "text": "private final class Adapter<K, V> extends TypeAdapter<Map<K, V>> {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gson-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "What happens when a number is not a finite value?",
+        "searchPhrase": "nan infinity special floating point values",
+        "identifier": "checkValidFloatingPoint"
+      },
+      "parts": [
+        [
+          {
+            "file": "gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java",
+            "text": "private static void checkValidFloatingPoint(double value) {"
+          },
+          {
+            "file": "gson/src/main/java/com/google/gson/stream/JsonWriter.java",
+            "text": "if (strictness != Strictness.LENIENT && (Double.isNaN(value)"
+          },
+          {
+            "file": "gson/src/main/java/com/google/gson/stream/JsonReader.java",
+            "text": "if (strictness != Strictness.LENIENT && (Double.isNaN(result)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gson-9",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How is endless recursion avoided when an adapter refers to itself while it is being built?",
+        "searchPhrase": "cyclic type adapter future thread local",
+        "identifier": "FutureTypeAdapter"
+      },
+      "parts": [
+        [
+          {
+            "file": "gson/src/main/java/com/google/gson/Gson.java",
+            "text": "static class FutureTypeAdapter<T>"
+          },
+          {
+            "file": "gson/src/main/java/com/google/gson/Gson.java",
+            "text": "threadCalls.put(type, call);"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "gson-10",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are characters escaped so that the output is safe inside a web page?",
+        "searchPhrase": "html safe escape characters json writer",
+        "identifier": "HTML_SAFE_REPLACEMENT_CHARS"
+      },
+      "parts": [
+        [
+          {
+            "file": "gson/src/main/java/com/google/gson/stream/JsonWriter.java",
+            "text": "HTML_SAFE_REPLACEMENT_CHARS = REPLACEMENT_CHARS.clone();"
+          }
+        ]
+      ]
+    }
+  ]
+}

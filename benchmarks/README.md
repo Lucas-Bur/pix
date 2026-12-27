@@ -109,22 +109,29 @@ questions as before.
 
 ### Needed files
 
-`benchmarks/corpus/needed-files` has 180 questions about 12 repositories. An answer has one or more `parts`. All parts are
+`benchmarks/corpus/needed-files` has 230 questions about 17 repositories. An answer has one or more `parts`. All parts are
 needed, and each part can name several places of which one is enough. The file metrics count a part as found when any of
 its files is listed. `type` says what the question tests: one place (`single`), several that each answer it (`any`), two or
 three files that are needed together (`multi`), or no program code (`other`).
 
 The questions have three written forms: a question, keywords, and a likely name. Keywords and name are guesses of an agent
-that saw neither the code nor the answers, so a wrong name is part of the test. The loader builds the fourth form,
-`agentTask`, from all three in one text, the way the MCP server asks agents to write a query.
+that saw neither the code nor the answers, so a wrong name is part of the test. For Click, Gin, Gson, Hono, and jq, the
+questions were written before looking at the code as well. The shipped coefficients were not fitted to these five. The
+loader builds the fourth form, `agentTask`, from all three in one text, the way the MCP server asks agents to write a
+query.
 
 | Repository                                                                                           | Language              | License             |
 | ---------------------------------------------------------------------------------------------------- | --------------------- | ------------------- |
 | [Apollo](https://github.com/apolloconfig/apollo)                                                     | Java                  | Apache-2.0          |
+| [Click](https://github.com/pallets/click)                                                            | Python                | BSD-3-Clause        |
 | [Django Oscar](https://github.com/django-oscar/django-oscar)                                         | Python                | BSD-3-Clause        |
 | [eShop](https://github.com/dotnet/eShop)                                                             | C#                    | MIT                 |
 | [Exposed](https://github.com/JetBrains/Exposed)                                                      | Kotlin                | Apache-2.0          |
 | [Full Stack FastAPI Template](https://github.com/fastapi/full-stack-fastapi-template)                | Python and TypeScript | MIT                 |
+| [Gin](https://github.com/gin-gonic/gin)                                                              | Go                    | MIT                 |
+| [Gson](https://github.com/google/gson)                                                               | Java                  | Apache-2.0          |
+| [Hono](https://github.com/honojs/hono)                                                               | TypeScript            | MIT                 |
+| [jq](https://github.com/jqlang/jq)                                                                   | C                     | MIT, docs CC BY 3.0 |
 | [Langfuse](https://github.com/langfuse/langfuse), without its `ee` directories                       | TypeScript            | MIT                 |
 | [LevelDB](https://github.com/google/leveldb)                                                         | C++                   | BSD-3-Clause        |
 | [libuv](https://github.com/libuv/libuv)                                                              | C                     | MIT, docs CC BY 4.0 |
@@ -182,7 +189,8 @@ vp run bench:retrieval:router-fit
 Collecting the rankings needs an embedding model and takes most of the time. The fit itself takes about a minute. The
 report in `benchmarks/results/router-fit-*.md` has the gain on each repository when it was left out of the fit, the gain
 of the shipped coefficients, and the new values. The command changes no source file: compare the values, then copy them to
-`SIGNAL_COEFFICIENTS`. A decision needs repositories that no fit has seen, because all 12 above were already used.
+`SIGNAL_COEFFICIENTS`. A decision needs repositories that no fit has seen. The five new ones were already used
+for the decision in ADR-0038.
 `PIX_BENCH_REPOS` selects repositories and `PIX_BENCH_MODELS` the model.
 
 Use the smallest profile that provides the evidence needed for the current change:
@@ -601,7 +609,7 @@ Do not infer statistical significance from one repository or from the 15-questio
 Expand the authored questions and preserve pinned revisions before making a product-wide claim.
 
 The evidence router is shared by production and benchmark. Production currently uses DBSF with
-weights adjusted to each query (ADR-0034); benchmark candidates remain experimental until grouped intent folds and
+weights adjusted to each query (ADR-0034 and ADR-0038); benchmark candidates remain experimental until grouped intent folds and
 leave-one-repository-out show that their dynamic holdout quality improves or matches the current Production
 router and matching static baseline without unacceptable context-recall regressions. A reranker
 candidate objective is not evidence that a reranker itself is beneficial; evaluate reranker quality and
