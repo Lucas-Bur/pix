@@ -23,8 +23,14 @@ const mergeMessages = (messages: readonly string[]): string => {
   return uniq.join("\n")
 }
 
+/** Name the valid settings next to an unknown one, so that a typo is easy to correct. */
+const describeIssue: SchemaIssue.LeafHook = (issue) =>
+  issue._tag === "UnexpectedKey" && issue.ast._tag === "Objects"
+    ? `Unknown setting. Valid names: ${issue.ast.propertySignatures.map(({ name }) => String(name)).join(", ")}`
+    : SchemaIssue.defaultLeafHook(issue)
+
 const formatSchemaErrors = (error: Schema.SchemaError): ReadonlyArray<ValidationEntry> => {
-  const formatter = SchemaIssue.makeFormatterStandardSchemaV1()
+  const formatter = SchemaIssue.makeFormatterStandardSchemaV1({ leafHook: describeIssue })
   const result = formatter(error.issue) as {
     issues: ReadonlyArray<{ message: string; path?: ReadonlyArray<PropertyKey> }>
   }
@@ -54,7 +60,8 @@ const clampPositive = (value: number, min = 1): number => Math.max(min, value)
 
 /**
  * Decode an unknown value against a schema, converting schema-level errors into the project's
- * `ConfigValidationError` so callers see a single failure type.
+ * `ConfigValidationError` so callers see a single failure type. Names that the schema does not have
+ * are errors, too.
  *
  * The decoder is restricted to schemas that need no services, which keeps the returned Effect
  * independent of the runtime environment.
@@ -63,7 +70,7 @@ export const decodeObjectWithErrors = <A>(
   schema: Schema.Decoder<A, never>,
   value: unknown,
 ): Effect.Effect<A, ConfigValidationError> =>
-  Schema.decodeUnknownEffect(schema)(value).pipe(
+  Schema.decodeUnknownEffect(schema)(value, { errors: "all", onExcessProperty: "error" }).pipe(
     Effect.mapError((error) => invalidConfig(formatSchemaErrors(error))),
   )
 

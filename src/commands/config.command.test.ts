@@ -1,7 +1,13 @@
 import { expect, it } from "@effect/vitest"
 import { Effect, Option, Ref } from "effect"
+import { FileSystem } from "effect/FileSystem"
 
-import { expectJsonEntry, runCommand } from "../../tests/test-utils/command.js"
+import {
+  assertCommandError,
+  expectJsonEntry,
+  expectLogEntry,
+  runCommand,
+} from "../../tests/test-utils/command.js"
 import { makeConfigJson } from "../../tests/test-utils/fixtures.js"
 import { silentDisplay } from "../../tests/test-utils/silentDisplay.js"
 import { testLayer } from "../../tests/test-utils/testLayer.js"
@@ -138,5 +144,20 @@ it.effect("test files rank lower when switched on, with patterns of the project"
     Effect.provide(
       testLayer({ contents: { ".pix/config.json": makeConfigJson() }, displayLayer: layer }),
     ),
+  )
+})
+
+it.effect("pix config names an unknown setting and leaves the file as it is", () => {
+  const { ref, layer } = silentDisplay()
+  const file = '{"ignorePaths":["docs/"]}'
+  return Effect.gen(function* () {
+    yield* assertCommandError(setup(["config", "--reranker", "on"]), ref, "CONFIG_VALIDATION_ERROR")
+    yield* expectLogEntry(ref, {
+      severity: "error",
+      messageIncludes: "ignorePaths: Unknown setting",
+    })
+    expect(yield* (yield* FileSystem).readFileString(".pix/config.json")).toBe(file)
+  }).pipe(
+    Effect.provide(testLayer({ contents: { ".pix/config.json": file }, displayLayer: layer })),
   )
 })

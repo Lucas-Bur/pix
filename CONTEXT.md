@@ -48,7 +48,7 @@ Runtime configuration stored in `.pix/config.json`. `pix init` also writes `.pix
 so all pix-owned state ignores itself without requiring a root `.gitignore` entry. Contains Dense and Sparse model contracts, devices,
 input batch sizes, optional token-aware chunk parameters (`chunkTokens`, parserless
 `overlapLines`, concurrency), ignored paths, and skip extensions.
-Missing fields are filled on read: the server settings of a preset model from `LLAMA_EMBEDDING_PRESETS`, everything else from `DEFAULT_CONFIG`. A field with a wrong type, or another model without its server settings, fails with `ConfigValidationError`. Reading never writes the file.
+Missing fields are filled on read: the server settings of a preset model from `LLAMA_EMBEDDING_PRESETS`, everything else from `DEFAULT_CONFIG`. An unknown name, a wrong type, or another model without its server settings fails with `ConfigValidationError`. Reading never writes the file.
 
 ### Embedder
 

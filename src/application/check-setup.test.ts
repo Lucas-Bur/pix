@@ -637,3 +637,16 @@ it.effect("leaves missing access to a database to the check of its directory", (
     expect(checks.has("embedding-cache")).toBe(false)
   }),
 )
+
+it.effect("reports an unknown setting like an invalid one", () =>
+  Effect.gen(function* () {
+    const checks = yield* check({
+      contents: { ".pix/config.json": '{"embedder":{"batchsize":8}}' },
+    })
+    expect(checks.get("settings")).toMatchObject({
+      state: "problem",
+      message: expect.stringContaining("embedder.batchsize: Unknown setting"),
+      next: expect.stringContaining("Fix .pix/config.json"),
+    })
+  }),
+)

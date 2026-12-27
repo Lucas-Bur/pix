@@ -43,14 +43,20 @@ const parseConfig = (content: string) =>
     const model = Predicate.hasProperty(embedder, "model")
       ? String(embedder.model)
       : DEFAULT_CONFIG.embedder.model
-    const llamaServer = LLAMA_EMBEDDING_PRESETS.get(model)
-    if (!llamaServer && !Predicate.hasProperty(embedder, "llamaServer"))
-      return yield* invalidConfig([{ path: "embedder.model", message: unknownPreset(model) }])
+    const preset = LLAMA_EMBEDDING_PRESETS.get(model)
+    const lacksServer = !preset && !Predicate.hasProperty(embedder, "llamaServer")
     const defaults = {
       ...DEFAULT_CONFIG,
-      embedder: { ...DEFAULT_CONFIG.embedder, llamaServer },
+      embedder: {
+        ...DEFAULT_CONFIG.embedder,
+        ...(!lacksServer && { llamaServer: preset }),
+      },
     }
-    return yield* decodeObjectWithErrors(ConfigSchema, deepMerge(defaults, parsed))
+    const config = yield* decodeObjectWithErrors(ConfigSchema, deepMerge(defaults, parsed))
+    // Checked last, because a misspelled name can be the reason.
+    if (lacksServer)
+      return yield* invalidConfig([{ path: "embedder.model", message: unknownPreset(model) }])
+    return config
   })
 
 const make = Effect.gen(function* () {
