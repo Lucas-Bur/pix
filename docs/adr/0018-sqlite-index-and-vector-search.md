@@ -54,9 +54,12 @@ Fallow's source-level dependency analysis cannot observe that bundle boundary, s
 `dev dependencies used in production` report is expected. PRs use the base-aware Fallow audit to gate
 new findings rather than changing runtime packaging to satisfy the full-repository health report.
 
-sqlite-vector is distributed under a modified Elastic License 2.0 with an open-source grant. pix is
-MIT-licensed and adopts the extension under that grant. This is an accepted project decision rather
-than a claim about downstream commercial licensing.
+pix pins sqlite-vector 1.2.0, which is distributed under the Apache License 2.0. All seven platform
+packages of this version contain the license text. pix itself is MIT-licensed. Up to pix 2.0.0, the
+pinned version was 1.0.0 under a modified Elastic License 2.0. That license allowed free use in
+open-source projects and required a commercial license from SQLite Cloud for non-open-source or
+commercial production use. Of the later releases, 1.1.0 still has the old license, and 1.1.2 is the
+first one under Apache 2.0.
 
 ## Consequences
 

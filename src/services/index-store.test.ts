@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer, Option } from "effect"
 import { FileSystem } from "effect/FileSystem"
@@ -23,11 +27,11 @@ import { ConfigStoreLive } from "./config-store.js"
 import { SqliteIndexStoreBase } from "./sqlite-index-store.js"
 import { sqliteIndexDatabaseLayer } from "./sqlite-index-store/client.js"
 
-const indexStoreLayer = (contents: Record<string, string | null> = {}) =>
+const indexStoreLayer = (contents: Record<string, string | null> = {}, database = ":memory:") =>
   Layer.provideMerge(
     Layer.provideMerge(
       SqliteIndexStoreBase,
-      Layer.merge(ConfigStoreLive, sqliteIndexDatabaseLayer(":memory:")),
+      Layer.merge(ConfigStoreLive, sqliteIndexDatabaseLayer(database)),
     ),
     memoryFsLayer({ ".pix/config.json": makeConfigJson(), ...contents }),
   )
@@ -415,6 +419,38 @@ it.effect("IndexStore persists completed TurboQuant builds in index metadata", (
     ),
     Effect.scoped,
   ),
+)
+
+it.effect("a reopened TurboQuant index returns the same ranking", () =>
+  Effect.gen(function* () {
+    const directory = yield* Effect.acquireRelease(
+      Effect.sync(() => mkdtempSync(join(tmpdir(), "pix-turboquant-"))),
+      (path) => Effect.sync(() => rmSync(path, { recursive: true, force: true })),
+    )
+    const vectorSearch = { mode: "turboquant" as const, turboQuantThreshold: 50_000 }
+    /** Use a connection of its own, like a separate pix process. */
+    const open = () =>
+      indexStoreLayer(
+        { ".pix/config.json": makeConfigJson({ vectorSearch }) },
+        join(directory, "index.db"),
+      )
+    const embeddings = Array.from({ length: 32 }, (_, index) =>
+      makeDeterministicEmbedding(index + 1),
+    )
+    const chunks = embeddings.map((_, index) => makeChunk({ id: `stored-${index}`, idx: index }))
+    const query = makeDeterministicEmbedding(7)
+
+    const first = yield* storeFixture(chunks, embeddings).pipe(
+      Effect.flatMap((store) => store.searchDense(query)),
+      Effect.provide(open()),
+    )
+    const reopened = yield* Effect.flatMap(IndexStore, (store) => store.searchDense(query)).pipe(
+      Effect.provide(open()),
+    )
+
+    expect(first[0]?.chunkIndex).toBe(6)
+    expect(reopened).toEqual(first)
+  }).pipe(Effect.scoped),
 )
 
 it.effect("TurboQuant preserves useful dense and fused top-10 recall", () =>

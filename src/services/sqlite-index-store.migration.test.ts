@@ -87,7 +87,7 @@ it.effect("loads sqlite-vector and applies index migrations", () =>
       readonly notnull: number
     }>`PRAGMA table_info(index_meta)`
 
-    expect(version[0]?.version).toBe("1.0.0")
+    expect(version[0]?.version).toBe("1.2.0")
     expect(tables.map(({ name }) => name)).toEqual(
       expect.arrayContaining([
         "chunks",
