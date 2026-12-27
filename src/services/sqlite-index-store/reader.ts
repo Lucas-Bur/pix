@@ -269,7 +269,7 @@ export const makeIndexReader = (sql: SqlClient.SqlClient) => {
 export type IndexReader = ReturnType<typeof makeIndexReader>
 
 /** Stored texts of PDFs by file. */
-export const readDocumentTexts = (reader: IndexReader) =>
+export const readDocumentTexts = (reader: Pick<IndexReader, "selectDocumentTexts">) =>
   Effect.map(
     reader.selectDocumentTexts(undefined),
     (rows) => new Map(rows.map(({ file, text }) => [file, text])),

@@ -4,7 +4,6 @@ import { FileSystem } from "effect/FileSystem"
 import { SqlClient } from "effect/sql"
 
 import type { Embedding } from "../domain/chunk.ts"
-import type { Config } from "../domain/config.js"
 import { NoIndexError, StoreError, VectorDecodeError } from "../domain/errors.js"
 import { fitsContract, type IndexContract, type IndexMeta } from "../domain/index-data.js"
 import { ConfigStore, IndexStore } from "../domain/ports.js"
@@ -29,6 +28,7 @@ import { PAGE_BREAK } from "../lib/pdf-pages.js"
 import { ConfigStoreLive } from "./config-store.js"
 import { makeBaseIndexes, noBaseIndexes, type BaseIndex } from "./sqlite-index-store/base-index.js"
 import { ExistingIndexDatabaseLive, SqliteIndexDatabaseLive } from "./sqlite-index-store/client.js"
+import { isQuantizedOnly, makeOverlay } from "./sqlite-index-store/overlay.js"
 import {
   makeIndexReader,
   readDocumentTexts,
@@ -76,16 +76,6 @@ const lostText = (
   return [...previous].some(([file, text]) => texts.get(file) !== text)
 }
 
-/** The part of an index that is stored in its base. */
-interface Overlay {
-  readonly base: BaseIndex
-  /** Ordinals of this index by their ordinal in the base. Other base chunks are hidden. */
-  readonly ordinals: ReadonlyMap<number, number>
-}
-
-/** Quantized search needs all vectors in one table, so it does not work with a base. */
-const isQuantizedOnly = (config: Config): boolean => config.vectorSearch.mode === "turboquant"
-
 const toIndexMeta = (row: IndexMetaRow): IndexMeta => ({
   model: row.model,
   dims: row.dims,
@@ -120,64 +110,10 @@ const make = (directory: string | null) =>
       directory === null
         ? noBaseIndexes
         : yield* makeBaseIndexes(directory).pipe(Effect.provide(NodePath.layer))
-    /** Base for the next commit: the one of the current index, or a new one before the first index. */
-    let currentBase: BaseIndex | undefined
-    let cachedOverlay: { readonly key: string; readonly overlay: Overlay } | undefined
+    const overlay = makeOverlay(local, bases)
 
     const readMeta = () =>
       local.selectMeta(undefined).pipe(Effect.mapError(asStoreError("read index metadata")))
-
-    /** Read which chunks come from the base, or `null` for an index that stores everything itself. */
-    const readOverlay = (meta: IndexMetaRow): Effect.Effect<Overlay | null, StoreError> =>
-      Effect.gen(function* () {
-        const ref = yield* local.selectBaseRef(undefined)
-        if (Option.isNone(ref)) {
-          currentBase = undefined
-          return null
-        }
-        const key = `${ref.value.baseId}:${meta.lastIndex}`
-        if (cachedOverlay?.key === key) return cachedOverlay.overlay
-        const base = yield* bases.open(ref.value.baseId)
-        if (Option.isNone(base)) {
-          return yield* new StoreError({
-            message: "The base index of this worktree is missing. Re-index to fix.",
-          })
-        }
-        const rows = yield* local.selectBaseChunks(undefined)
-        const overlay = {
-          base: base.value,
-          ordinals: new Map(rows.map((row) => [row.baseOrdinal, row.ordinal])),
-        }
-        currentBase = base.value
-        cachedOverlay = { key, overlay }
-        return overlay
-      }).pipe(Effect.mapError(asStoreError("read base index")))
-
-    /** Move rows of the base to their place in this index and drop hidden ones. */
-    const fromBase = <K extends string, T extends Readonly<Record<K, number>>>(
-      { ordinals }: Overlay,
-      rows: readonly T[],
-      key: K,
-    ): readonly T[] =>
-      rows.flatMap((row) => {
-        const ordinal = ordinals.get(row[key])
-        return ordinal === undefined ? [] : [Object.assign({}, row, { [key]: ordinal })]
-      })
-
-    /**
-     * Ranked matches of the index and its base. Scores are comparable because both share a
-     * contract.
-     */
-    const mergeRankings = (
-      overlay: Overlay | null,
-      own: readonly RankedChunk[],
-      inherited: readonly RankedChunk[],
-    ): readonly RankedChunk[] =>
-      overlay === null
-        ? own
-        : [...own, ...fromBase(overlay, inherited, "chunkIndex")].sort(
-            (left, right) => right.score - left.score || left.chunkIndex - right.chunkIndex,
-          )
 
     const requireMeta = (): Effect.Effect<IndexMetaRow, StoreError | NoIndexError> =>
       Effect.gen(function* () {
@@ -201,18 +137,6 @@ const make = (directory: string | null) =>
         const { id: _id, ...contract } = meta.value
         return contract
       })
-
-    const readChunkMetadata = (
-      overlay: Overlay | null,
-    ): Effect.Effect<readonly ChunkMetadataRow[], StoreError> =>
-      Effect.gen(function* () {
-        const own = yield* local.selectChunkMetadata(undefined)
-        if (overlay === null) return own
-        const inherited = yield* overlay.base.reader.selectChunkMetadata(undefined)
-        return [...own, ...fromBase(overlay, inherited, "ordinal")].sort(
-          (left, right) => left.ordinal - right.ordinal,
-        )
-      }).pipe(Effect.mapError(asStoreError("read chunk metadata")))
 
     const readRetrievalIndexes = (reader = local): Effect.Effect<RetrievalIndexesRow, StoreError> =>
       Effect.gen(function* () {
@@ -285,12 +209,9 @@ const make = (directory: string | null) =>
         const config = yield* configStore.readConfig.pipe(
           Effect.mapError(asStoreError("read config for index commit")),
         )
-        const base =
-          currentBase && !isQuantizedOnly(config) && fitsContract(currentBase, input)
-            ? currentBase
-            : undefined
+        const base = overlay.baseFor(input, config)
         // Only a new index may become the base. Refreshes would otherwise replace it again and again.
-        // Reading the previous index can close `currentBase`, so a run that uses it skips this.
+        // Reading the previous index can close the current base, so a run that uses it skips this.
         const isNewBase =
           !base && !Option.exists(yield* readManifest, (index) => fitsContract(index, input))
         const writeRows = yield* writer.prepare(input, base)
@@ -329,10 +250,13 @@ const make = (directory: string | null) =>
     const loadSearchData: Effect.Effect<SearchData, StoreError | NoIndexError | VectorDecodeError> =
       Effect.gen(function* () {
         const meta = yield* requireMeta()
-        const entries = (yield* readChunkMetadata(yield* readOverlay(meta))).map(toChunkMetadata)
+        const { reader } = yield* overlay.open(meta)
+        const rows = yield* reader
+          .selectChunkMetadata(undefined)
+          .pipe(Effect.mapError(asStoreError("read chunk metadata")))
         const indexes = yield* readRetrievalIndexes()
         return {
-          entries,
+          entries: rows.map(toChunkMetadata),
           bm25Index: indexes.bm25Index,
           identifierIndex: indexes.identifierIndex,
           importNames: indexes.importNames,
@@ -374,10 +298,10 @@ const make = (directory: string | null) =>
         const config = yield* configStore.readConfig.pipe(
           Effect.mapError(asStoreError("read vector search config")),
         )
-        const overlay = yield* readOverlay(meta)
+        const { reader, base } = yield* overlay.open(meta)
         const request = { embedding: new Float32Array(embedding.vector) }
-        const rank = (reader: IndexReader, quantized = false) =>
-          (quantized ? reader.quantizedDenseSearch : reader.exactDenseSearch)(request).pipe(
+        const rank = (search: IndexReader["exactDenseSearch"]) =>
+          search(request).pipe(
             Effect.map((matches) =>
               matches.map(({ ordinal, distance }) => ({
                 chunkIndex: ordinal,
@@ -389,12 +313,11 @@ const make = (directory: string | null) =>
         yield* local
           .initializeVectors(meta.dims)
           .pipe(Effect.mapError(asStoreError("initialize vector search")))
-        if (overlay !== null) {
-          const { reader } = overlay.base
-          yield* reader
+        if (base) {
+          yield* base.reader
             .initializeVectors(meta.dims)
             .pipe(Effect.mapError(asStoreError("initialize base vector search")))
-          return mergeRankings(overlay, yield* rank(local), yield* rank(reader))
+          return yield* rank(reader.exactDenseSearch)
         }
 
         const status = yield* local
@@ -409,7 +332,7 @@ const make = (directory: string | null) =>
             Effect.mapError(asStoreError("build TurboQuant index")),
           )
         }
-        return yield* rank(local, useQuantization)
+        return yield* rank(useQuantization ? local.quantizedDenseSearch : local.exactDenseSearch)
       })
 
     const searchSparse = (
@@ -424,19 +347,12 @@ const make = (directory: string | null) =>
         }
         if (query.tokenIds.length === 0) return []
 
-        const overlay = yield* readOverlay(yield* requireMeta())
+        const { reader } = yield* overlay.open(yield* requireMeta())
         return yield* Effect.gen(function* () {
-          // An index with a base does not repeat the weights, which are the same for both.
-          const weights = yield* (overlay?.base.reader ?? local).selectSparseWeights(query.tokenIds)
-          const rank = (reader: IndexReader) =>
-            Effect.map(reader.sparseSearch(weights), (matches) =>
-              matches.map(({ ordinal, score }) => ({ chunkIndex: ordinal, score })),
-            )
-          return mergeRankings(
-            overlay,
-            yield* rank(local),
-            overlay ? yield* rank(overlay.base.reader) : [],
+          const matches = yield* reader.sparseSearch(
+            yield* reader.selectSparseWeights(query.tokenIds),
           )
+          return matches.map(({ ordinal, score }) => ({ chunkIndex: ordinal, score }))
         }).pipe(Effect.mapError(asStoreError("search sparse index")))
       })
 
@@ -455,8 +371,8 @@ const make = (directory: string | null) =>
         .pipe(Effect.mapError(asStoreError("read sparse index metadata")))
       if (Option.isNone(sparseMeta)) return Option.none()
       // Without its base the index is incomplete. The next refresh builds it again.
-      const overlay = yield* Effect.option(readOverlay(meta.value))
-      if (Option.isNone(overlay)) return Option.none()
+      const index = yield* Effect.option(overlay.open(meta.value))
+      if (Option.isNone(index)) return Option.none()
       const files = yield* local
         .selectFileObservations(undefined)
         .pipe(Effect.mapError(asStoreError("read file manifest")))
@@ -465,7 +381,7 @@ const make = (directory: string | null) =>
         meta: toIndexMeta(meta.value),
         files,
         sparseContract,
-        overlay: overlay.value,
+        reader: index.value.reader,
       })
     })
 
@@ -500,26 +416,12 @@ const make = (directory: string | null) =>
         Effect.gen(function* () {
           const manifest = yield* readManifest
           if (Option.isNone(manifest)) return Option.none()
-          const { overlay, ...own } = manifest.value
-          let rows = yield* local.selectChunks(undefined)
-          let sparseRows = yield* local.selectSparseTerms(undefined)
-          if (overlay) {
-            const { reader } = overlay.base
-            rows = [
-              ...rows,
-              ...fromBase(overlay, yield* reader.selectChunks(undefined), "ordinal"),
-            ].sort((left, right) => left.ordinal - right.ordinal)
-            sparseRows = [
-              ...sparseRows,
-              ...fromBase(overlay, yield* reader.selectSparseTerms(undefined), "chunkOrdinal"),
-            ]
-          }
+          const { reader, ...own } = manifest.value
+          const rows = yield* reader.selectChunks(undefined)
+          const sparseRows = yield* reader.selectSparseTerms(undefined)
           const indexes = yield* readRetrievalIndexes()
           const files = yield* local.selectFiles(undefined)
-          const texts = new Map([
-            ...(overlay ? yield* readDocumentTexts(overlay.base.reader) : []),
-            ...(yield* readDocumentTexts(local)),
-          ])
+          const texts = yield* readDocumentTexts(reader)
           return Option.some({
             ...own,
             files,
@@ -533,7 +435,7 @@ const make = (directory: string | null) =>
             identifierIndex: indexes.identifierIndex,
             importNames: indexes.importNames,
             malformedLines: 0,
-            sparseIdf: yield* (overlay?.base.reader ?? local).selectSparseIdf(undefined),
+            sparseIdf: yield* reader.selectSparseIdf(undefined),
           })
         }),
       )
@@ -554,7 +456,7 @@ const make = (directory: string | null) =>
         const files = (yield* reader.selectFiles(undefined)).filter(
           ({ file }) => !skipped.has(file),
         )
-        currentBase = acquired.value
+        overlay.setBase(acquired.value)
         return Option.some({
           meta: toIndexMeta(meta),
           sparseContract,
@@ -594,22 +496,16 @@ const make = (directory: string | null) =>
         const own = yield* local.selectDocumentText(file)
         if (Option.isSome(own)) return own.value.text
         const meta = yield* readMeta()
-        const overlay = Option.isSome(meta) ? yield* readOverlay(meta.value) : null
-        const inherited = overlay
-          ? yield* overlay.base.reader.selectDocumentText(file)
-          : Option.none()
+        const base = Option.isSome(meta) ? (yield* overlay.open(meta.value)).base : undefined
+        const inherited = base ? yield* base.reader.selectDocumentText(file) : Option.none()
         return Option.isSome(inherited) ? inherited.value.text : ""
       })
 
     const loadVectors: IndexStore["Service"]["loadVectors"] = (file) =>
       Effect.gen(function* () {
         const meta = yield* readMeta()
-        const overlay = Option.isSome(meta) ? yield* readOverlay(meta.value) : null
-        const own = yield* local.selectFileChunks(file)
-        const inherited = overlay
-          ? fromBase(overlay, yield* overlay.base.reader.selectFileChunks(file), "ordinal")
-          : []
-        return [...own, ...inherited]
+        const { reader } = Option.isSome(meta) ? yield* overlay.open(meta.value) : { reader: local }
+        return [...(yield* reader.selectFileChunks(file))]
           .sort((left, right) => left.ordinal - right.ordinal)
           .map(({ embedding }) => ({ vector: embedding, dims: embedding.length }))
       }).pipe(Effect.mapError(asStoreError(`read the vectors of ${file}`)))
@@ -655,7 +551,7 @@ const make = (directory: string | null) =>
       { deletedChunks: boolean; deletedVectors: boolean; freedBytes: number },
       StoreError
     > = Effect.gen(function* () {
-      currentBase = undefined
+      overlay.setBase(undefined)
       yield* bases.clear
       const meta = yield* readMeta()
       if (Option.isNone(meta)) {
