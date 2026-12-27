@@ -56,7 +56,7 @@ interface EmbeddingInput {
 interface VectorPlan {
   /** Number of vectors to compute. `compute` advances the active progress bar by one for each. */
   readonly missing: number
-  /** Dense vectors that need no inference. */
+  /** Dense vectors of changed files that the previous index or the shared cache already has. */
   readonly cacheHits: number
   /** Dense vectors to compute. */
   readonly cacheMisses: number
