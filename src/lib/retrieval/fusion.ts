@@ -25,9 +25,14 @@ const relativeScores = (ranking: readonly RankedChunk[]): readonly number[] => {
   return ranking.map((entry) => clamp((entry.score - min) / (max - min)))
 }
 
-/** Map scores to 0 to 1 by their distance from the mean, in standard deviations (DBSF). */
+/**
+ * Map scores by their distance from the mean, in standard deviations (DBSF). Three of them below
+ * the mean are 0 and three above are 1. An `isOpen` ranking has no limit above, so that several
+ * hits far above the mean keep their distance.
+ */
 export const distributionScores = (
   ranking: readonly Pick<RankedChunk, "score">[],
+  isOpen = false,
 ): readonly number[] => {
   if (ranking.length <= 1) return ranking.map(() => NEUTRAL_NORMALIZED_SCORE)
   const mean = ranking.reduce((sum, entry) => sum + entry.score, 0) / ranking.length
@@ -36,17 +41,28 @@ export const distributionScores = (
   const standardDeviation = Math.sqrt(variance)
   if (standardDeviation === 0) return ranking.map(() => NEUTRAL_NORMALIZED_SCORE)
   const lowerBound = mean - 3 * standardDeviation
-  return ranking.map((entry) => clamp((entry.score - lowerBound) / (6 * standardDeviation)))
+  return ranking.map((entry) => {
+    const value = Math.max(0, (entry.score - lowerBound) / (6 * standardDeviation))
+    return isOpen ? value : Math.min(1, value)
+  })
 }
 
-const normalize = (method: FusionMethod, ranking: readonly RankedChunk[]): readonly number[] => {
+/** Word scores often have a few hits far above the others, see ADR-0038. */
+export const OPEN_CHANNELS: ReadonlySet<ChannelName> = new Set(["bm25", "sparse"])
+
+const normalize = (
+  method: FusionMethod,
+  lists: ChannelRankings,
+  channel: ChannelName,
+): readonly number[] => {
+  const ranking = lists[channel]
   switch (method) {
     case "rrf":
       return []
     case "relative-score":
       return relativeScores(ranking)
     case "dbsf":
-      return distributionScores(ranking)
+      return distributionScores(ranking, OPEN_CHANNELS.has(channel))
   }
 }
 
@@ -124,11 +140,11 @@ const normalizedRankings = (
   const cached = prepared.normalized[method]
   if (cached !== undefined) return cached
   const normalized: NormalizedByChannel = {
-    identity: normalize(method, prepared.lists.identity),
-    camelcase: normalize(method, prepared.lists.camelcase),
-    bm25: normalize(method, prepared.lists.bm25),
-    dense: normalize(method, prepared.lists.dense),
-    sparse: normalize(method, prepared.lists.sparse),
+    identity: normalize(method, prepared.lists, "identity"),
+    camelcase: normalize(method, prepared.lists, "camelcase"),
+    bm25: normalize(method, prepared.lists, "bm25"),
+    dense: normalize(method, prepared.lists, "dense"),
+    sparse: normalize(method, prepared.lists, "sparse"),
   }
   prepared.normalized[method] = normalized
   return normalized

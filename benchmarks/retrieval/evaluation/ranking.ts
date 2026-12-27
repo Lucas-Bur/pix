@@ -13,13 +13,14 @@ import { rankCamelCase } from "../../../src/lib/retrieval/camelcase.js"
 import {
   buildRoutingEvidence,
   productionWeights,
+  querySignals,
   type QueryTermCoverage,
   routeWithEvidence,
 } from "../../../src/lib/retrieval/evidence-router.js"
 import { fuseWithFiles } from "../../../src/lib/retrieval/fuse-with-files.js"
 import { fuseRankings } from "../../../src/lib/retrieval/fusion.js"
 import { rankIdentity } from "../../../src/lib/retrieval/identity.js"
-import { applyPathWeights } from "../../../src/lib/retrieval/path-weights.js"
+import { applyPathWeights, pathWeightsFor } from "../../../src/lib/retrieval/path-weights.js"
 import type { PreparedCorpus } from "../corpus/prepare.js"
 import { HISTORICAL_RRF_BASELINE_CONFIG } from "./baseline.js"
 import type { RetrievalVariant } from "./types.js"
@@ -113,6 +114,7 @@ export const rankLexicalChannels = (
 export const fuseProduction = (
   query: string,
   rankings: ChannelRankings,
+  coverage: readonly RankedChunk[],
   fileRankings: FileRankings,
   termCoverage: QueryTermCoverage,
   chunks: PreparedCorpus["chunks"],
@@ -120,11 +122,11 @@ export const fuseProduction = (
   applyPathWeights(
     fuseWithFiles(
       rankings,
-      productionWeights(buildRoutingEvidence(query, rankings, termCoverage)),
+      productionWeights(querySignals(query, termCoverage)),
       PRODUCTION_ROUTER_CONFIG,
-      { rankings: fileRankings, fileOf: (chunkIndex) => chunks[chunkIndex]?.file },
+      { coverage, rankings: fileRankings, fileOf: (chunkIndex) => chunks[chunkIndex]?.file },
     ).map((ranked) => ({ ...ranked, file: chunks[ranked.chunkIndex]!.file })),
-    DEFAULT_CONFIG.pathWeights,
+    pathWeightsFor(query, DEFAULT_CONFIG),
   )
 
 /** Fuse precomputed channel rankings with equal weights or the historical RRF routing. */

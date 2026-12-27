@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 2,
+  "id": "hono",
+  "repository": "https://github.com/honojs/hono.git",
+  "revision": "e5918fd32b515eae9fdc6660b2213e301ff51aaf",
+  "language": "TypeScript",
+  "size": "medium",
+  "includeRoots": [""],
+  "excludePaths": ["bun.lock"],
+  "extensions": [
+    ".c",
+    ".css",
+    ".go",
+    ".h",
+    ".html",
+    ".java",
+    ".jq",
+    ".js",
+    ".json",
+    ".kt",
+    ".l",
+    ".md",
+    ".mjs",
+    ".mod",
+    ".proto",
+    ".py",
+    ".rst",
+    ".sh",
+    ".toml",
+    ".ts",
+    ".tsx",
+    ".txt",
+    ".xml",
+    ".y",
+    ".yaml",
+    ".yml"
+  ],
+  "questions": [
+    {
+      "id": "hono-1",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does the framework pick between its routers at the first request?",
+        "searchPhrase": "smart router select fallback",
+        "identifier": "SmartRouter"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/router/smart-router/router.ts",
+            "text": "export class SmartRouter<T>"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "hono-2",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are all routes compiled into one regular expression?",
+        "searchPhrase": "regexp router trie build matcher",
+        "identifier": "RegExpRouter"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/router/reg-exp-router/trie.ts",
+            "text": "buildRegExp(): [RegExp, ReplacementMap, ReplacementMap] {"
+          },
+          {
+            "file": "src/router/reg-exp-router/node.ts",
+            "text": "buildRegExpStr(): string {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "hono-3",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are requests answered with not modified when the content did not change?",
+        "searchPhrase": "etag if-none-match 304",
+        "identifier": "etag"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/middleware/etag/index.ts",
+            "text": "return async function etag(c, next) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "hono-4",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How does a request with a signed token get checked before the handler?",
+        "searchPhrase": "jwt middleware verify bearer token",
+        "identifier": "jwt"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/middleware/jwt/jwt.ts",
+            "text": "return async function jwt(ctx, next) {"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "hono-5",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How are signed cookies verified?",
+        "searchPhrase": "signed cookie verify hmac",
+        "identifier": "getSignedCookie"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/utils/cookie.ts",
+            "text": "const verifySignature = async ("
+          },
+          {
+            "file": "src/utils/cookie.ts",
+            "text": "export const parseSigned = async ("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "hono-6",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How do handlers run one after another so that each can call the next?",
+        "searchPhrase": "compose middleware next dispatch",
+        "identifier": "compose"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/compose.ts",
+            "text": "export const compose = <E extends Env = Env>("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "hono-7",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How is a request body limited in size?",
+        "searchPhrase": "body limit max size 413",
+        "identifier": "bodyLimit"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/middleware/body-limit/index.ts",
+            "text": "export const bodyLimit = (options: BodyLimitOptions)"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "hono-8",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How does the typed client build the URL of a call?",
+        "searchPhrase": "rpc client proxy url path params",
+        "identifier": "hc"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/client/client.ts",
+            "text": "createProxy(function proxyCallback(opts) {"
+          },
+          {
+            "file": "src/client/utils.ts",
+            "text": "export const replaceUrlParam = ("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "hono-9",
+      "type": "single",
+      "queries": {
+        "naturalQuestion": "How are strings escaped in HTML templates?",
+        "searchPhrase": "html escape template literal raw",
+        "identifier": "escapeToBuffer"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/utils/html.ts",
+            "text": "export const escapeToBuffer = ("
+          }
+        ]
+      ]
+    },
+    {
+      "id": "hono-10",
+      "type": "any",
+      "queries": {
+        "naturalQuestion": "How does the server keep a stream open and send events to the client?",
+        "searchPhrase": "sse stream write event data",
+        "identifier": "streamSSE"
+      },
+      "parts": [
+        [
+          {
+            "file": "src/helper/streaming/sse.ts",
+            "text": "export class SSEStreamingApi extends StreamingApi {"
+          },
+          {
+            "file": "src/helper/streaming/sse.ts",
+            "text": "export const streamSSE = ("
+          }
+        ]
+      ]
+    }
+  ]
+}

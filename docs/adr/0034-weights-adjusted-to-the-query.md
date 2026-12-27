@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted. Adds to ADR-0032 and ADR-0033, and supersedes ADR-0021 for production.
+Accepted. Adds to ADR-0032 and ADR-0033, and supersedes ADR-0021 for production. ADR-0038 replaced the
+signals and the coefficients. The formula and the mean over several projects still apply.
 
 ## Context
 

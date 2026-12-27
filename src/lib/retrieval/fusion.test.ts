@@ -129,4 +129,14 @@ describe("fuseRankings", () => {
 
     expect(ranked.map((entry) => entry.chunkIndex)).toEqual([0, 2])
   })
+
+  it("keeps the distance of several word scores far above the others", () => {
+    const far = [30, 20, ...Array.from({ length: 60 }, () => 1)]
+    const ranking = far.map((score, chunkIndex) => ({ chunkIndex, score }))
+    const [first, second] = fuseRankings("dbsf", { ...emptyRankings, bm25: ranking }, weights)
+    expect(first!.score).toBeGreaterThan(second!.score)
+    expect(second!.score).toBeGreaterThan(1)
+    const [dense] = fuseRankings("dbsf", { ...emptyRankings, dense: ranking }, weights)
+    expect(dense!.score).toBe(1)
+  })
 })

@@ -139,3 +139,14 @@ test("signals for whole files count in the merged ranking", () => {
   expect(merge({ importNames: 4 })).toEqual([1, "/b", "c.ts"])
   expect(merge({ fileStart: 0.8 })).toEqual([1, "/b", "c.ts"])
 })
+
+test("coverage counts in the merged ranking", () => {
+  const covered = (file: string, dense: number, coverage: number) =>
+    result(file, 1, dense, { channels: { dense, coverage } })
+  expect(
+    locations([
+      response("/a", [covered("some-words.md", 0.9, 0.1)]),
+      response("/b", [covered("all-words.md", 0.89, 1), covered("none.md", 0.1, 0.1)]),
+    ]).map(([, , file]) => file),
+  ).toEqual(["all-words.md", "some-words.md", "none.md"])
+})
