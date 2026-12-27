@@ -900,16 +900,16 @@ it.effect("a changed import moves the files it names, although they did not chan
     const index = yield* IndexProject
     const fs = yield* FileSystem
     const query = yield* QueryProject
-    /** Scores for a query that finds the imported name only in the importing file. */
-    const scores = Effect.gen(function* () {
+    /** Ranks for a query that finds the imported name only in the importing file. */
+    const ranks = Effect.gen(function* () {
       const { results } = yield* query.queryProject("shared value or fetchInvoice", {
         onlyPaths: ["src/a.ts", "src/b.ts", "src/new.ts"],
       })
-      return new Map(results.map(({ file, score, channels }) => [file, { score, channels }]))
+      return new Map(results.map(({ file, rank, channels }) => [file, { rank, channels }]))
     })
     const expectImported = (imported: string, other: string) =>
-      Effect.map(scores, (found) => {
-        expect(found.get(imported)!.score).toBeGreaterThan(found.get(other)!.score)
+      Effect.map(ranks, (found) => {
+        expect(found.get(imported)!.rank).toBeLessThan(found.get(other)!.rank)
         expect(found.get(imported)!.channels.importNames).toBeGreaterThan(0)
         expect(found.get(other)!.channels).not.toHaveProperty("importNames")
       })
@@ -928,14 +928,14 @@ it.effect("a changed import moves the files it names, although they did not chan
 
     yield* fs.writeFileString("src/main.ts", 'import { fetchInvoice } from "./new.js"\n')
     yield* index.index()
-    expect([...(yield* scores).values()].some(({ channels }) => channels.importNames)).toBe(false)
+    expect([...(yield* ranks).values()].some(({ channels }) => channels.importNames)).toBe(false)
     yield* fs.writeFileString("src/new.ts", "export const added = 1 // a new shared value\n")
     yield* index.index()
     yield* expectImported("src/new.ts", "src/b.ts")
 
     yield* fs.remove("src/main.ts")
     yield* index.index()
-    expect([...(yield* scores).values()].some(({ channels }) => channels.importNames)).toBe(false)
+    expect([...(yield* ranks).values()].some(({ channels }) => channels.importNames)).toBe(false)
   }).pipe(
     Effect.provide(
       testLayer({

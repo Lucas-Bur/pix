@@ -121,6 +121,82 @@ to which pix had found nothing suitable, the second and a seven-signal variant w
 words of the project, so their scores look good. The variants also warned for 1 to 4 of the 4 German questions
 about English code that pix had answered correctly.
 
+## What a score can say
+
+Measured on 2026-12-27 for [ADR 0039](../docs/adr/0039-score-is-similarity.md), with the ranking before ADR 0038. 576 authored queries for ten repositories
+(fd, LevelDB, Petclinic, Alacritty, beets, tRPC, Now in Android, Umami, Django Oscar, and Wahllokalsystem), ranked with the
+production fusion and grouped by file. For the first nine repositories, 360 queries of other repositories and 72 questions
+about features that the repository does not have were added. No reranker, no path weights. "Right" means that the file is a needed one.
+The script and the 72 questions are not in this repository, so nobody can repeat the measurement from here alone.
+
+If a score is comparable between queries, right first results have higher scores than wrong ones and than the first results of
+queries without an answer. The table has the probability of that for a random pair (AUC). 0.5 is chance, 1 is perfect. The four values are
+F2LLM / Qwen3 / Bekko / Jina.
+
+| Right first file against         |                          Pairs of | Fused score (before)  | Cosine (now)          | 95 % interval of the difference           |
+| -------------------------------- | --------------------------------: | --------------------- | --------------------- | ----------------------------------------- |
+| a query about another repository |        365 to 385 and 360 queries | .78 / .78 / .78 / .79 | .94 / .97 / .95 / .95 | above 0 for all four, at least .13        |
+| the same, questions only         |           80 to 89 and 90 queries | .86 / .90 / .88 / .91 | .96 / .99 / .97 / .98 | above 0 for all four, at least .02        |
+| a missing feature                |         365 to 385 and 72 queries | .75 / .81 / .78 / .81 | .89 / .91 / .90 / .91 | above 0 for all four, at least .05        |
+| the same, questions only         |           80 to 89 and 72 queries | .82 / .88 / .85 / .88 | .84 / .91 / .90 / .93 | includes 0 for all four, from -.06 to .11 |
+| a wrong first file               | 365 to 385 and 191 to 211 queries | .62 / .64 / .65 / .66 | .68 / .62 / .65 / .66 | includes 0 for all four, from -.07 to .12 |
+
+- The cosine recognizes queries about another repository much better.
+- For missing features, part of the gain comes from the mix of queries. All 72 are questions, while the right first files also
+  come from names and keywords. For questions alone, the gain is not certain.
+- It does not tell right from wrong first files better than before.
+
+The intervals come from 1,000 samples of the questions, with all forms of a question together.
+
+Other values that a result could show, with the same queries:
+
+| Value                                                                                                                                      | Right or wrong first file | Right first file or missing feature | Right first file or other repository | Queries with a higher value further down the first 5 |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ----------------------------------- | ------------------------------------ | ---------------------------------------------------- |
+| share of the query words in the text, by rarity                                                                                            | .65 / .65 / .65 / .67     | .83 / .86 / .84 / .84               | .87 / .86 / .87 / .87                | 76 to 78 %                                           |
+| all channels as a share of their maximum, base weights                                                                                     | .69 / .67 / .69 / .73     | .94 / .95 / .95 / .96               | .95 / .96 / .95 / .97                | 76 to 79 %                                           |
+| all channels and the start of the file as a share of their maximum, weights of the query divided by the standard deviation of each ranking | .68 / .67 / .68 / .71     | .89 / .86 / .89 / .90               | .91 / .91 / .91 / .93                | 62 to 66 %                                           |
+| cosine of the result (chosen)                                                                                                              | .68 / .62 / .65 / .66     | .89 / .91 / .90 / .91               | .94 / .97 / .95 / .95                | 90 to 91 %                                           |
+| cosine of the first result, others by the ratio of their fused scores                                                                      | .68 / .62 / .65 / .66     | .89 / .91 / .90 / .91               | .94 / .97 / .95 / .95                | 0 %                                                  |
+
+- The shares depend on the form of the query. Median for right first files with F2LLM:
+
+  | Value                               | Name | Keywords | Question | All three |
+  | ----------------------------------- | ---: | -------: | -------: | --------: |
+  | fused score                         | 0.77 |     0.92 |     0.87 |      0.87 |
+  | share of the query words            | 1.00 |     0.65 |     0.29 |      0.34 |
+  | share of all channels, base weights | 0.77 |     0.26 |     0.18 |      0.24 |
+  | cosine                              | 0.51 |     0.55 |     0.46 |      0.52 |
+
+- The cosine is only roughly comparable. Its medians per repository are between 0.39 and 0.56 with F2LLM and between 0.59 and
+  0.72 with Qwen3.
+- In 15 to 28 % of the queries, a result among the first five has a cosine more than 0.10 above the one before it.
+- Sorting the first five results by the cosine puts a right file first for 54 to 59 % of the queries, instead of 63 to 67 % by rank.
+- The ratio of the fused scores estimates the cosine of the results 2 to 5 hardly better than a fixed factor per model.
+  Median error: .060 and .070 with F2LLM, .058 and .060 with Qwen3, .054 and .052 with Bekko, .059 and .064 with Jina.
+
+Cosine of the first result, median with the range of the middle 90 %:
+
+| Dense model | Right first file   | Wrong first file   | Missing feature    | Other repository   |
+| ----------- | ------------------ | ------------------ | ------------------ | ------------------ |
+| F2LLM       | 0.51 (0.28 - 0.69) | 0.42 (0.24 - 0.62) | 0.29 (0.14 - 0.43) | 0.24 (0.12 - 0.40) |
+| Qwen3       | 0.67 (0.50 - 0.80) | 0.62 (0.49 - 0.78) | 0.49 (0.34 - 0.63) | 0.42 (0.29 - 0.55) |
+| Bekko       | 0.57 (0.40 - 0.71) | 0.52 (0.39 - 0.63) | 0.39 (0.25 - 0.53) | 0.37 (0.26 - 0.48) |
+| Jina        | 0.59 (0.39 - 0.74) | 0.52 (0.33 - 0.68) | 0.36 (0.21 - 0.54) | 0.32 (0.17 - 0.50) |
+
+The fused score had 0.87, 0.83, 0.79, and 0.75 with F2LLM. A fixed limit does not work: with F2LLM, 12 % of the right first files
+for a name and 13 % of those for a question are below 0.3.
+
+**Real questions.** The 29 real questions behind [No warning for weak results](#no-warning-for-weak-results) were asked in three private
+projects each. The best first cosine had a median of 0.40 for the 14 questions with an answer and 0.38 for the 15 without,
+so it cannot say that an answer is missing. German questions about English code are rare here: 6 right first files with F2LLM,
+with a median cosine of 0.39.
+
+**Order and stability.** For 172 queries on the whole repositories of fd, beets, LevelDB, and Petclinic, 2.0.0 and the build with the cosine returned the
+same results in the same order: 48 without options, 48 with `--no-group`, `--ignore-path`, or `--only-path`, 16 in four
+projects, 22 with path weights, 22 with the managed reranker, and 16 with TurboQuant. Of these, 6 with path weights and 6 with the
+reranker covered two projects. A result that also appeared without options had exactly the same score each time. Only
+TurboQuant differed, by at most 0.016. In a linked worktree with a base index, 60 results had the scores of the main checkout.
+
 ## Signals for whole files
 
 Measured on 2026-12-23 with the variant `production`, no reranker. 328 questions: the router corpora without Effect, and

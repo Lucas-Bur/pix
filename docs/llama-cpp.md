@@ -184,7 +184,7 @@ pix config --reranker-url http://127.0.0.1:8091
 
 `pix config --reranker off` switches it off and keeps the URL and the number of candidates. The menu has the same choice.
 In the [latest measurement](../benchmarks/BASELINE.md#whole-repositories-with-the-built-cli), the right file came first less often with the reranker than without it.
-Results keep their fusion `score`, gain a `rerankScore`, and use the reranked order. Metadata-only output can
+Results keep their [`score`](./guide.md#scores), gain a `rerankScore`, and use the reranked order. Metadata-only output can
 still send shortlist text to the local reranking server. CLI and MCP pick up this toggle on the
 next query, without rebuilding the index. [Reranking results](../benchmarks/code-retrieval-staged-quality.md)
 

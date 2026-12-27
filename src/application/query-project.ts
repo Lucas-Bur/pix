@@ -59,6 +59,12 @@ interface RankedResult extends Omit<ProjectSearchResult, "rank" | "pathWeight"> 
   readonly contentHash: string
 }
 
+/** Result before it is ranked. Its `score` is the fused one, which only decides the order. */
+interface FusedResult extends RankedResult {
+  /** Cosine similarity to the query, or 0 if it is not positive. Users see it as `score`. */
+  readonly similarity: number
+}
+
 /**
  * Apply `--ignore` and `--only` path filters to ranked search results. Both filters are deny/allow
  * lists with gitignore-style patterns; `ignorePaths` removes matches, `onlyPaths` keeps only
@@ -81,7 +87,7 @@ const fuseResults = (
   coverage: readonly RankedChunk[],
   fileRankings: FileRankings,
   entryMap: Map<number, ChunkMetadata>,
-): RankedResult[] => {
+): FusedResult[] => {
   const channels = new Map<number, RankedResult["channels"]>()
   for (const channel of CHANNEL_NAMES) {
     for (const { chunkIndex, score } of rankings[channel].slice(0, config.candidateDepth)) {
@@ -97,7 +103,9 @@ const fuseResults = (
       fileScores.set(file, { ...fileScores.get(file), [signal]: score })
     }
   }
-  const results: RankedResult[] = []
+  // The complete ranking, because a chunk can be found by its words and be no Dense candidate.
+  const similarities = new Map(rankings.dense.map(({ chunkIndex, score }) => [chunkIndex, score]))
+  const results: FusedResult[] = []
   const fused = fuseWithFiles(rankings, weights, config, {
     coverage,
     rankings: fileRankings,
@@ -109,6 +117,7 @@ const fuseResults = (
     results.push({
       score,
       channels: { ...channels.get(chunkIndex), ...fileScores.get(entry.file) },
+      similarity: similarities.get(chunkIndex) ?? 0,
       file: entry.file,
       startLine: entry.startLine,
       endLine: entry.endLine,
@@ -309,7 +318,7 @@ const make = Effect.gen(function* () {
       const weighted = applyPathWeights(
         filterResults(results, options),
         pathWeightsFor(queryText, config),
-      )
+      ).map(({ similarity, ...result }) => ({ ...result, score: similarity }))
       const settings = activeReranker(config)
       const ranked = settings ? yield* rerank(settings, queryText, weighted) : weighted
 

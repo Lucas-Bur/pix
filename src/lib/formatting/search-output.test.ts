@@ -164,7 +164,7 @@ const outputOf = (...results: QueryResponse["results"]) =>
     warnings: [],
   }).results
 
-test("a reranked result shows its reranker score next to the fused score", () => {
+test("a reranked result shows its reranker score next to the similarity", () => {
   const fused: QueryResponse["results"][number] = {
     rank: 1,
     score: 0.42,
@@ -177,8 +177,8 @@ test("a reranked result shows its reranker score next to the fused score", () =>
   }
   const reranked = { ...fused, rerankScore: 2.5 }
 
-  expect(formatResult(fused)).toBe("#1  a.ts:1-3 (score: 0.420)")
-  expect(formatResult(reranked)).toBe("#1  a.ts:1-3 (rerank: 2.500, score: 0.420)")
+  expect(formatResult(fused)).toBe("#1  a.ts:1-3 (similarity: 0.42)")
+  expect(formatResult(reranked)).toBe("#1  a.ts:1-3 (rerank: 2.500, similarity: 0.42)")
   expect(outputOf(fused, reranked)).toEqual([
     { rank: 1, score: 0.42, file: "a.ts", startLine: 1, endLine: 3 },
     { rank: 1, score: 0.42, rerankScore: 2.5, file: "a.ts", startLine: 1, endLine: 3 },
@@ -200,7 +200,7 @@ test("grouped results list further matches of the file in text and JSON", () => 
     contextBefore: null,
     contextAfter: null,
   }
-  expect(formatResult(result)).toBe("#1  config.yaml:139-167, also 12-30, 80-95 (score: 0.500)")
+  expect(formatResult(result)).toBe("#1  config.yaml:139-167, also 12-30, 80-95 (similarity: 0.50)")
   expect(outputOf(result)[0]).toMatchObject({ otherRanges: result.otherRanges })
 })
 
@@ -217,7 +217,9 @@ test("a part of a declaration names the declaration and its lines in text and JS
     contextBefore: null,
     contextAfter: null,
   }
-  expect(formatResult(result)).toBe("#1  a.ts:30-60 in parse (12-90), also 100-120 (score: 0.500)")
+  expect(formatResult(result)).toBe(
+    "#1  a.ts:30-60 in parse (12-90), also 100-120 (similarity: 0.50)",
+  )
   expect(outputOf(result)[0]).toMatchObject({ within: result.within })
 })
 
@@ -237,7 +239,7 @@ test("shows the pages of a PDF instead of lines, and keeps the lines in JSON", (
     contextBefore: null,
     contextAfter: null,
   }
-  expect(formatResult(result)).toBe("#1  docs/pump.pdf page 7, also 12, 3 (score: 0.900)")
+  expect(formatResult(result)).toBe("#1  docs/pump.pdf page 7, also 12, 3 (similarity: 0.90)")
   const { results } = toQueryOutput({
     indexRefresh: { kind: "none", processedFiles: 0, reusedFiles: 1, cacheHits: 0, cacheMisses: 0 },
     results: [result],

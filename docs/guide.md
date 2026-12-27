@@ -1,6 +1,6 @@
 # Guide
 
-- Search: [write the query](#write-the-query), [results](#results), [tests above the code](#tests-above-the-code), [path weights](#path-weights), [similar places](#find-similar-places), [several projects](#search-several-projects), [aliases](#aliases)
+- Search: [write the query](#write-the-query), [results](#results), [scores](#scores), [tests above the code](#tests-above-the-code), [path weights](#path-weights), [similar places](#find-similar-places), [several projects](#search-several-projects), [aliases](#aliases)
 - Set up: [indexed files](#indexed-files), [parsers](#parsers), [PDF files](#pdf-files), [settings](#settings), [MCP server](#mcp-server)
 - Maintain: [index and status](#index-and-status), [check the setup](#check-the-setup), [stored data](#stored-data), [query log](#query-log)
 - Models: [choose a model](#choose-a-model), [reranker](./llama-cpp.md#optional-reranker), [llama.cpp setup](./llama-cpp.md)
@@ -47,6 +47,35 @@ With `--json`, `root` names the project that the paths belong to, and `otherRang
 | `TextTruncated`  | The results reached `maxCharacters`. The last one can be cut, and `omittedResults` are missing. `--no-content` lists all places |
 | `ParsersMissing` | A language first needs a [parser](#parsers) that is not installed                                                               |
 
+### Scores
+
+Each result shows how similar its text is to your query, from 0 to 1. The order also counts names and words, so a result further down can have a higher value:
+
+```console
+$ pix query "WriteBatch" --top 3 --no-content
+#1  db/write_batch.cc:24-84 (similarity: 0.43)
+#2  include/leveldb/write_batch.h:29-83, also 1-27 (similarity: 0.39)
+#3  db/dumpfile.cc:74-120 (similarity: 0.48)
+```
+
+In JSON and over MCP, the value is `score`, and `rank` is the position. Scripts and agents have to sort by `rank`.
+
+The value is the cosine similarity that the embedding model finds between the query and the text of the result. It belongs to this result alone and stays the same with other filters, path weights, further projects, or a reranker. It is 0 if the model finds no similarity, and approximate when `vectorSearch` uses TurboQuant, with `turboquant` or with `auto` in large projects.
+
+With the same embedding model, the values of different queries and projects are roughly comparable. These are the values of the first result in the [measurement](../benchmarks/BASELINE.md#what-a-score-can-say), as the median and the range of the middle 90 %:
+
+| Embedding model        | Right file first   | About another project |
+| ---------------------- | ------------------ | --------------------- |
+| `f2llm-v2-80m`         | 0.51 (0.28 - 0.69) | 0.24 (0.12 - 0.40)    |
+| `qwen3-embedding-0.6b` | 0.67 (0.50 - 0.80) | 0.42 (0.29 - 0.55)    |
+| `bekko-a25m`           | 0.57 (0.40 - 0.71) | 0.37 (0.26 - 0.48)    |
+| `jina-v2-code`         | 0.59 (0.39 - 0.74) | 0.32 (0.17 - 0.50)    |
+
+- Low values in all results can mean that the project has little about the topic. They do not prove it: the ranges overlap, and an exact name can be right with a low value. So do not drop results below a fixed value.
+- A high value does not mean that the text answers the question. In a test with 29 real questions about one group of projects, the median of the first result was 0.40 with an answer and 0.38 without one.
+
+An enabled reranker decides the order with a score of its own, shown as `rerank` and in JSON as `rerankScore`. Its scale depends on the reranker model and only compares the results of one query.
+
 ### Tests above the code
 
 Test files repeat the words of the code they test and can rank above it. pix therefore ranks them a little lower, unless the query itself is about tests, for example "where is the parser tested". This command switches it off:
@@ -71,7 +100,7 @@ Test files stay in the results. To leave them out of a single query, use `--igno
 
 ### Path weights
 
-`testFiles` in `.pix/config.json` holds the setting for [test files](#tests-above-the-code). They get the weight 0.9, which is multiplied with their score. For other paths and weights, use `pathWeights` in the same file. Every file stays in the results:
+`testFiles` in `.pix/config.json` holds the setting for [test files](#tests-above-the-code). They get the weight 0.9, which lowers their rank and leaves their [similarity](#scores) as it is. For other paths and weights, use `pathWeights` in the same file. Every file stays in the results:
 
 ```json
 {
@@ -117,7 +146,7 @@ A PDF has no lines, so it is always searched as a whole. As a result it shows th
 The two lists answer different questions, so their numbers cannot be compared:
 
 - **Same structure** lists copies, also with other names, values, comments, and formatting. The percentage says how much of the structure is equal, and places below 60 % are left out. This works for every programming language, also without a parser. It needs about 25 names, operators, and brackets, because shorter code looks alike everywhere. Imports do not count. Documents and data files have no structure to compare.
-- **Similar meaning** lists places about the same topic, which can look quite different. The score depends on the embedding model. The list always has results, so the last ones can be unrelated.
+- **Similar meaning** lists places about the same topic, which can look quite different. The score is the cosine similarity of the two places. It depends on the embedding model, and it cannot be compared with the [similarity to a query](#scores), because pix compares two places here and not a question with a place. The list always has results, so the last ones can be unrelated.
 
 `--top` sets the number of places in each list. `--ignore-path` and `--only-path` filter the results like in `pix query`. The command refreshes the index first and searches only the current project. The exit code is 0 also when nothing was found.
 
@@ -230,7 +259,7 @@ The next query reads the PDF files of the project. A result names the page, foll
 
 ```console
 $ pix query "integer division by zero" --top 1 --no-content
-#1  docs/riscv.pdf page 84, also 85, 65, 33 (score: 0.949)
+#1  docs/riscv.pdf page 84, also 85, 65, 33 (similarity: 0.42)
 ```
 
 Pages count from 1 at the start of the file, as in the page field of a PDF viewer. The numbers printed on the pages can differ. `--context-lines` stays on the page.
@@ -240,7 +269,7 @@ With `--json` and over MCP, results and their `otherRanges` have an additional `
 ```json
 {
   "rank": 1,
-  "score": 0.949,
+  "score": 0.423,
   "file": "docs/riscv.pdf",
   "page": 84,
   "startLine": 2395,

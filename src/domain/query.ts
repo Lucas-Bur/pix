@@ -152,7 +152,7 @@ const QueryResultSchema = Schema.Struct({
   score: Schema.Finite.pipe(
     Schema.annotate({
       description:
-        "Fused retrieval score after path weights, roughly 0 to 1. Defines the order unless rerankScore is present.",
+        "Similarity of this text to the query, 0 to 1. Order by rank instead, which also counts names and words. Roughly comparable between queries with the same embedding model. Does not say whether the text answers the query.",
     }),
   ),
   rerankScore: Schema.optional(
@@ -198,11 +198,11 @@ const QueryResultSchema = Schema.Struct({
 /** Fields of a result, shared with other searches. */
 export const QueryResultFields = QueryResultSchema.fields
 
-/** Result with the raw channel scores and path weight that `mergeProjects` needs to score it again. */
+/** Result with the raw channel scores and path weight that `mergeProjects` needs to rank it again. */
 const ProjectQueryResultSchema = Schema.Struct({
   ...QueryResultSchema.fields,
   channels: ChannelScoresSchema,
-  /** Factor already contained in `score`. */
+  /** Factor that counts for the rank and not for `score`. */
   pathWeight: Schema.Finite,
 })
 

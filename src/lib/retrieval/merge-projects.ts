@@ -52,7 +52,7 @@ const meanWeights = (responses: readonly ProjectQueryResponse[]): RankingWeights
  * Rank the results of several projects together. The fused scores of a project only compare its own
  * chunks, so an unrelated project also has a best result with a high score. The raw channel scores
  * are fused again over the results of all projects instead, and the path weights applied to the new
- * scores.
+ * scores. They only decide the order. Every result keeps the score from its project.
  */
 export const mergeProjects = (
   { groupByFile = QUERY_DEFAULTS.groupByFile }: QueryRequest,
@@ -100,9 +100,10 @@ export const mergeProjects = (
   })
     .map(({ chunkIndex, score }) => {
       const candidate = candidates[chunkIndex]!
-      return { ...candidate, score: score * candidate.pathWeight }
+      return { candidate, fused: score * candidate.pathWeight }
     })
-    .sort((left, right) => right.score - left.score)
+    .sort((left, right) => right.fused - left.fused)
+    .map(({ candidate }) => candidate)
 
   const isReranked = responses.every(
     ({ results }) => results.length === 0 || results[0]!.rerankScore !== undefined,
